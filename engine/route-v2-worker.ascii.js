@@ -11382,11 +11382,11 @@ function rsMonoPos(st, r, now, notes) {
     if (now >= dwEnd && !dw.dl) {                                    // s323: \uc2e4\uce21 \ucd9c\ubc1c(dwEnd)\uc774 \uacc4\ud68d \ucd9c\ubc1c\ubcf4\ub2e4 \ub2a6\uc73c\uba74 \uadf8\ub9cc\ud07c \uad6c\uac04 \ub05d(\ub2e4\uc74c \uc5ed \ub3c4\ucc29)\ub3c4 \ub2a6\ucd98\ub2e4 \u2014 \ub0a8\uc740 \uac70\ub9ac\ub97c \uac19\uc740 \uc18d\ub3c4\ub85c
       dw.dl = 1;
       var dlt = dwEnd - +g0s.t0;
-      if (dlt > 1000 && !dwNrt) { g0s.t1 = +g0s.t1 + dlt; st.dly = { key: key, i: dwf, d: dlt, to: +g0s.to, arr: g0s.t1 }; rsChainSegs(segs, 0); notes.push('\ucd9c\ubc1c ' + Math.round(dlt / 1000) + '\ucd08 \ub2a6\uc74c \u2192 \ub2e4\uc74c \uc5ed \ub3c4\ucc29\ub3c4 \uadf8\ub9cc\ud07c \ub2a6\ucda4'); }
       if (dlt > 1000 && dw.bd) {      // s483: real departure from the boarding station -> its pass time (= departure - dwell) anchors the stations ahead; the shown time of this station is already locked (rsFreeze)
         var bdS = rsLastStill(dwTr, dwStop, dw.s), bdP = eta.passes || [], bdM = (bdS != null ? Math.min(bdS, dwEnd) : dwEnd) - RS_DWELL_MS;
         for (var bq = 0; bq < bdP.length; bq++) if (bdP[bq] && +bdP[bq].idx === dwf && bdP[bq].ms != null && isFinite(bdP[bq].ms) && bdP[bq].ms < bdM) { bdP[bq].ms = bdM; notes.push('\uc2b9\ucc28\uc5ed ' + dwf + '\ubc88 \uc2e4\uc81c \ucd9c\ubc1c \ubc18\uc601 \u2014 \ub4a4 \uc5ed \uc2dc\uac01\uc744 \uadf8\ub9cc\ud07c \ub2a6\ucda4'); }
       }
+      if (dlt > 1000 && !dwNrt) { g0s.t1 = +g0s.t1 + dlt; st.dly = { key: key, i: dwf, d: dlt, to: +g0s.to, arr: g0s.t1 }; rsChainSegs(segs, 0); notes.push('\ucd9c\ubc1c ' + Math.round(dlt / 1000) + '\ucd08 \ub2a6\uc74c \u2192 \ub2e4\uc74c \uc5ed \ub3c4\ucc29\ub3c4 \uadf8\ub9cc\ud07c \ub2a6\ucda4'); }
     }
     var dwT0 = Math.min(dwEnd, +g0s.t1 - 1000);
     if (+g0s.t0 < dwT0) {

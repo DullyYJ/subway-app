@@ -1148,11 +1148,11 @@ function rsMonoPos(st, r, now, notes) {
     if (now >= dwEnd && !dw.dl) {                                    // s323: 실측 출발(dwEnd)이 계획 출발보다 늦으면 그만큼 구간 끝(다음 역 도착)도 늦춘다 — 남은 거리를 같은 속도로
       dw.dl = 1;
       var dlt = dwEnd - +g0s.t0;
-      if (dlt > 1000 && !dwNrt) { g0s.t1 = +g0s.t1 + dlt; st.dly = { key: key, i: dwf, d: dlt, to: +g0s.to, arr: g0s.t1 }; rsChainSegs(segs, 0); notes.push('출발 ' + Math.round(dlt / 1000) + '초 늦음 → 다음 역 도착도 그만큼 늦춤'); }
       if (dlt > 1000 && dw.bd) {      // s483: real departure from the boarding station -> its pass time (= departure - dwell) anchors the stations ahead; the shown time of this station is already locked (rsFreeze)
         var bdS = rsLastStill(dwTr, dwStop, dw.s), bdP = eta.passes || [], bdM = (bdS != null ? Math.min(bdS, dwEnd) : dwEnd) - RS_DWELL_MS;
         for (var bq = 0; bq < bdP.length; bq++) if (bdP[bq] && +bdP[bq].idx === dwf && bdP[bq].ms != null && isFinite(bdP[bq].ms) && bdP[bq].ms < bdM) { bdP[bq].ms = bdM; notes.push('승차역 ' + dwf + '번 실제 출발 반영 — 뒤 역 시각을 그만큼 늦춤'); }
       }
+      if (dlt > 1000 && !dwNrt) { g0s.t1 = +g0s.t1 + dlt; st.dly = { key: key, i: dwf, d: dlt, to: +g0s.to, arr: g0s.t1 }; rsChainSegs(segs, 0); notes.push('출발 ' + Math.round(dlt / 1000) + '초 늦음 → 다음 역 도착도 그만큼 늦춤'); }
     }
     var dwT0 = Math.min(dwEnd, +g0s.t1 - 1000);
     if (+g0s.t0 < dwT0) {
