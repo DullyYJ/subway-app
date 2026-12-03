@@ -277,7 +277,27 @@ final class RideStandbyJ {
     static boolean doneAt(Map<String, Object> st, double bi) { Map<String, Object> d = mm(st.get("rsDone")); return d != null && truthy(d.get(ik(bi))); }
 
     // s266 — engine/ride-standby.js rsAtBoard · rsXwait 의 환승역 도착 판단 그대로
-    static final double RS_XNEAR_M = 150, RS_XAUTO_MS = 20000;
+    static final double RS_XNEAR_M = 150, RS_XAUTO_MS = 20000, RS_XSTAY_MS = 30000;
+    // s483: last fix is a frozen (stale) coordinate (s457 rule: acc > 20m, >= 4 fixes within 3m for >= 30s) -- engine/ride-standby.js rsTrFrozen
+    static boolean trFrozen(List<Object> tr) {
+        if (tr.isEmpty()) return false;
+        Object q = tr.get(tr.size() - 1), a3 = at(q, 3); if (a3 == null || !fin(a3) || !(num(a3) > 20)) return false;
+        int n = 1; double first = num(at(q, 0));
+        for (int k = tr.size() - 2; k >= 0; k--) { Object p = tr.get(k); if (rsHav(num(at(p, 1)), num(at(p, 2)), num(at(q, 1)), num(at(q, 2))) > 3) break; n++; first = num(at(p, 0)); }
+        return n >= 4 && num(at(q, 0)) - first >= 30000;
+    }
+    // s483: time of the last fix still standing at the station since t0 (NaN if none) -- engine/ride-standby.js rsLastStill
+    static double lastStill(List<Object> tr, Map<String, Object> s, double t0) {
+        if (s == null || !fin(s.get("lat")) || !fin(s.get("lng")) || tr == null) return Double.NaN;
+        for (int i = tr.size() - 1; i >= 1; i--) {
+            Object q = tr.get(i), p = tr.get(i - 1); if (q == null || p == null || !(num(at(q, 0)) >= t0)) break;
+            Object a3 = at(q, 3); if (a3 != null && fin(a3) && num(a3) > DOOR_ACC_M) continue;
+            double acc = a3 != null && fin(a3) ? Math.min(num(a3), 100) * 0.5 : 0, dt = (num(at(q, 0)) - num(at(p, 0))) / 1000;
+            if (rsHav(num(at(q, 1)), num(at(q, 2)), num(s.get("lat")), num(s.get("lng"))) - acc > RS_XNEAR_M || !(dt > 0)) continue;
+            if (rsHav(num(at(p, 1)), num(at(p, 2)), num(at(q, 1)), num(at(q, 2))) / dt <= 2.5) return num(at(q, 0));
+        }
+        return Double.NaN;
+    }
     static boolean atBoard(Map<String, Object> st, List<Object> tr, double bi) {
         Map<String, Object> s = stopOf(st, bi);
         if (s == null || !fin(s.get("lat")) || !fin(s.get("lng")) || tr.isEmpty()) return false;
@@ -414,6 +434,12 @@ final class RideStandbyJ {
             if (bx != null && num(bx.get("i")) != L.bi) bx = null;
             Map<String, Object> xa = mm(st.get("xwAt"));
             if (xa == null || num(xa.get("i")) != L.bi) st.put("xwAt", obj("i", (double) L.bi, "at", now));
+            // s483: non-realtime line -- platform GPS after the timetable train time = late train; marker waits at this station (engine rsXwait)
+            List<Object> eNodes = l(eta.get("nodes")); if (eNodes == null) eNodes = new ArrayList<Object>();
+            if (nrtLeg(eNodes, L.bi, L.bi + 1) && now >= num(xwN.get("arrMs")) && !trFrozen(tr)) {
+                List<Object> trS = new ArrayList<Object>(); for (Object q : tr) if (now - num(at(q, 0)) <= RS_XSTAY_MS) trS.add(q);
+                if (atBoard(st, trS, L.bi)) st.put("xBd", (double) L.bi);
+            }
             Object[] go = xGo(st, tr, now, L.bi, num(xwN.get("arrMs")));      // s293: 안 눌러도 GPS 로 이동이 보이면 자동 승차
             if (go != null) { xCommit(st, L.bi, now, (Double) go[0]); notes.add("환승 열차 자동 탑승(" + L.bi + "번) — " + go[1]); return; }
             if (bx != null && bx.get("ms") != null && now - num(xwN.get("arrMs")) >= RS_XAUTO_MS) { xCommit(st, L.bi, now, num(xwN.get("arrMs"))); notes.add("환승 열차 시각표 출발(" + L.bi + "번) — 시각표대로 탔다고 보고 이어서 GPS 영점"); return; }
@@ -833,7 +859,8 @@ final class RideStandbyJ {
             // s322 — engine/ride-standby.js 와 같은 '문 열림(역 근처 GPS) 동안 서 있기': 마지막으로 들어온 시각을 dw.h 에 붙잡고 끊긴 뒤 10초가 지나면 출발
             Map<String, Object> dwStop = stopOf(st, dwf); List<Object> dwTr = trailOf(st);
             double dwEnd; Map<String, Object> g0s = mm(segs.get(0));
-            final boolean dwNrt = nrtLeg(nd, dwf, (int) num(g0s.get("to")));      // s379: 실시간 없는 노선 — 시각표가 기준(문 열림·속도로 정차를 늘리거나 다음 도착을 밀지 않는다)
+            if (st.get("xBd") != null && num(st.get("xBd")) == dwf) dw.put("bd", 1.0);      // s483: boarding station of a late transfer train
+            final boolean dwNrt = nrtLeg(nd, dwf, (int) num(g0s.get("to"))) && dw.get("bd") == null;      // s379: 실시간 없는 노선 — 시각표가 기준(문 열림·속도로 정차를 늘리거나 다음 도착을 밀지 않는다)
             if (dw.get("e") != null) dwEnd = num(dw.get("e"));            // 이미 출발로 굳은 정차 — 끝 시각 고정(다시 세우지 않는다)
             else {
                 if (dwStop != null && fin(dwStop.get("lat")) && fin(dwStop.get("lng"))) {
@@ -864,13 +891,17 @@ final class RideStandbyJ {
                 dwEnd = num(dw.get("s")) + DWELL_MS;
                 if (dwNrt) { }
                 else if (dw.get("go") != null) dwEnd = Math.max(dwEnd, num(dw.get("go")));
-                else if (dw.get("h") != null) dwEnd = Math.max(dwEnd, Math.min(num(dw.get("h")) + DOOR_LOST_MS, num(dw.get("s")) + DOOR_MAX_MS));
+                else if (dw.get("h") != null) dwEnd = Math.max(dwEnd, dw.get("bd") != null ? num(dw.get("h")) + DOOR_LOST_MS : Math.min(num(dw.get("h")) + DOOR_LOST_MS, num(dw.get("s")) + DOOR_MAX_MS));
                 if (now >= dwEnd) dw.put("e", dwEnd);
             }
             if (now >= dwEnd && dw.get("dl") == null) {                       // s323: 실측 출발이 계획보다 늦으면 구간 끝(다음 역 도착)도 그만큼 늦춘다
                 dw.put("dl", 1.0);
                 double dlt = dwEnd - num(g0s.get("t0"));
                 if (dlt > 1000 && !dwNrt) { g0s.put("t1", num(g0s.get("t1")) + dlt); st.put("dly", obj("key", key, "i", (double) dwf, "d", dlt, "to", num(g0s.get("to")), "arr", g0s.get("t1"))); chainSegs(segs, 0); notes.add("출발 " + Math.round(dlt / 1000) + "초 늦음 → 다음 역 도착도 그만큼 늦춤"); }
+                if (dlt > 1000 && dw.get("bd") != null && dwP != null) {      // s483: real departure from the boarding station re-anchors the stations ahead (engine rsMonoPos)
+                    double bdS = lastStill(dwTr, dwStop, num(dw.get("s"))), bdM = (!Double.isNaN(bdS) ? Math.min(bdS, dwEnd) : dwEnd) - DWELL_MS;
+                    for (Object px : dwP) { Map<String, Object> pm = mm(px); if (pm != null && (int) num(pm.get("idx")) == dwf && pm.get("ms") != null && fin(pm.get("ms")) && num(pm.get("ms")) < bdM) { pm.put("ms", bdM); notes.add("승차역 " + dwf + "번 실제 출발 반영 — 뒤 역 시각을 그만큼 늦춤"); } }
+                }
             }
             double dwT0 = Math.min(dwEnd, num(g0s.get("t1")) - 1000);
             if (num(g0s.get("t0")) < dwT0) {
