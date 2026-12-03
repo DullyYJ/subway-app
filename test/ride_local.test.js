@@ -139,6 +139,23 @@ const RIDE = ['RideJs', 'RideTrackJ', 'RideEtaJ', 'RideStandbyJ', 'RidePosFusion
     console.log('        s473: ' + r.stdout.split('\n').filter(l => /같음|ALL OK/.test(l)).join(' / '));
     try { fs.unlinkSync(f); } catch (e) { }
   });
+  // s483: 인천1호선(실시간 없음) 환승 열차가 7분 늦을 때 — 승강장에 아직 서 있으면(30초 안 위치 · 걷는 속도 이하) 마커를 승차역에 세워 두고, 실제 출발로 뒤 역 시각을 맞춘다.
+  await t('s483 늦은 환승 열차(실시간 없는 노선) 승강장 대기: 마커가 앞서 가지 않고(D2 최대 오차 600m 미만) · 폰 안 엔진(자바)이 서버 JS 와 걸음마다 같은 답 · 같은 상태', async () => {
+    const MS = require(path.join(__dirname, 'sim', 'multimodal_sim.js')), lines = [];
+    for (const k of ['C', 'D', 'D2']) {
+      const R = [], res = await MS.run(MS.SCENARIOS[k], R);
+      R.forEach((x) => lines.push(JSON.stringify({ fn: 'standby', in: x.in, out: x.out })));
+      if (k === 'D2') {
+        const li = res.W.legs.findIndex((L) => L.line === '인천1호선'), a = res.stat.errM.filter((x) => x.leg === li).map((x) => Math.abs(x.e));
+        assert.ok(a.length > 50 && Math.max.apply(null, a) < 600, 'D2 인천1호선 마커 최대 오차 ' + Math.round(Math.max.apply(null, a)) + 'm');
+        assert.ok(R.some((x) => x.out.state && x.out.state.xBd != null), '늦은 환승 열차 승강장 대기(xBd)가 기록돼야 한다');
+      }
+    }
+    const f = path.join(out, 'ride_corpus_s483.jsonl'); fs.writeFileSync(f, lines.join('\n') + '\n');
+    const r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstrict=1', '-cp', out, 'com.dullyyj.subway.RideLocalJvmTest', f], { env: ENV, encoding: 'utf8', maxBuffer: 1 << 26 });
+    assert.ok(/ALL OK \((\d+)\)/.test(r.stdout), (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-300));
+    console.log('        s483: ' + r.stdout.split('\n').filter(l => /같음|ALL OK/.test(l)).join(' / '));
+  });
   await t('계산 코어는 안드로이드·네트워크·시계를 쓰지 않는다(순수 자바)', async () => {
     for (const c of RIDE) {
       const src = fs.readFileSync(N(c + '.java'), 'utf8').replace(/System\.currentTimeMillis\(\)/g, '0');   // 서버 JS 의 'nowMs 없으면 Date.now()' 대비 줄만 허용(승차 엔진은 늘 nowMs 를 준다)
