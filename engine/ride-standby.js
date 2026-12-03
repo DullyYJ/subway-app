@@ -443,7 +443,26 @@ function rsBusXferFloor(st, tr, T, j) {
   if (!q || !isFinite(q[1]) || !isFinite(q[2]) || rsHav(q[1], q[2], spT.lat, spT.lng) >= rsBxAway(spT, spJ)) return null;
   return lp.ms + gap - RS_BX_LEAD_MS;
 }
-var RS_XNEAR_M = 150, RS_XAUTO_MS = 20000;
+var RS_XNEAR_M = 150, RS_XAUTO_MS = 20000, RS_XSTAY_MS = 30000;
+// s483: last fix is a frozen (stale) coordinate -- underground the phone keeps returning the last wifi/cell position with new timestamps (s457 rtFrozen rule: acc > 20m, >= 4 fixes within 3m for >= 30s). Not evidence of standing on the platform.
+function rsTrFrozen(tr) {
+  var q = tr.length ? tr[tr.length - 1] : null; if (!q || q[3] == null || !(+q[3] > 20)) return false;
+  var n = 1, first = q[0], k;
+  for (k = tr.length - 2; k >= 0; k--) { if (rsHav(tr[k][1], tr[k][2], q[1], q[2]) > 3) break; n++; first = tr[k][0]; }
+  return n >= 4 && q[0] - first >= 30000;
+}
+// s483: time of the last fix still standing at the station (within RS_XNEAR_M, walking speed from the fix before) since t0 = when the train left with the user. null if none.
+function rsLastStill(tr, s, t0) {
+  if (!s || !isFinite(s.lat) || !isFinite(s.lng) || !tr) return null;
+  for (var i = tr.length - 1; i >= 1; i--) {
+    var q = tr[i], p = tr[i - 1]; if (!q || !p || !(q[0] >= t0)) break;
+    if (q[3] != null && isFinite(q[3]) && q[3] > RS_DOOR_ACC_M) continue;
+    var acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 100) * 0.5 : 0, dt = (q[0] - p[0]) / 1000;
+    if (rsHav(q[1], q[2], s.lat, s.lng) - acc > RS_XNEAR_M || !(dt > 0)) continue;
+    if (rsHav(p[1], p[2], q[1], q[2]) / dt <= 2.5) return q[0];
+  }
+  return null;
+}
 function rsAtBoard(st, tr, bi) {
   var s = rsStopOf(st, bi); if (!s || !isFinite(s.lat) || !isFinite(s.lng) || !tr.length) return false;
   var i, j, q, o, acc;
@@ -560,6 +579,9 @@ function rsXwait(st, tr, now, notes) {
     // s266 (YJ: 사용자가 역에 있다고 판정되면 다음 열차 시간표대로 탔다고 가정하고 첫 열차는 일단 태워 — 그리고 영점을 맞춘다): 시각표 다음 차 시각이 지나면(RS_XAUTO_MS 뒤) 탄 것으로 하고 이후 GPS 영점이 바로잡는다.
     var bx = st.bl && st.bl.x && st.bl.x.i === L.bi ? st.bl.x : null;
     if (!st.xwAt || st.xwAt.i !== L.bi) st.xwAt = { i: L.bi, at: now };
+    // s483: non-realtime line -- after the timetable train time, fresh (30s) real fixes still at the boarding station at walking speed = the train is late (or standing with doors open).
+    //   Boarding is still assumed by timetable as before, but the marker waits at this station while the platform GPS lasts (st.xBd -> rsMonoPos dwell), and the real departure re-anchors the stations ahead.
+    if (rsNrtLeg(eta.nodes || [], L.bi, L.bi + 1) && now >= st.xw.arrMs && !rsTrFrozen(tr) && rsAtBoard(st, tr.filter(function (q) { return now - q[0] <= RS_XSTAY_MS; }), L.bi)) st.xBd = L.bi;
     var go = rsXGo(st, tr, now, L.bi, st.xw.arrMs);      // s293: 안 눌러도 GPS 로 이동이 보이면 자동 승차
     if (go) { rsXCommit(st, L.bi, now, go.ms); notes.push('환승 열차 자동 탑승(' + L.bi + '번) — ' + go.why); return; }
     if (bx && bx.ms != null && now - st.xw.arrMs >= RS_XAUTO_MS) { rsXCommit(st, L.bi, now, st.xw.arrMs); notes.push('환승 열차 시각표 출발(' + L.bi + '번) — 시각표대로 탔다고 보고 이어서 GPS 영점'); return; }
@@ -1087,7 +1109,8 @@ function rsMonoPos(st, r, now, notes) {
     // ★ s322 (YJ: "GPS 가 잡혔다는 건 문이 열려서다 — 잡히는 동안은 계속 추적하다가 끊기면 열차가 출발했다고 판단"): 역 근처(RS_DOOR_M) 좋은 위치(정확도 RS_DOOR_ACC_M 이하)가 정차 시작 뒤에 들어오는 동안은 문이 열린 것으로 보고 마커를 세워 둔다.
     //   마지막으로 들어온 시각을 dw.h 에 붙잡고, 끊긴 뒤 RS_DOOR_LOST_MS 가 지나면 출발로 본다(dw.h 는 그대로라 그 시각이 정차 끝으로 굳어 마커가 튀지 않는다). 기존 15초 정차는 바닥(최소) — GPS 가 없으면 예전 그대로. 길게 서 있어도 RS_DOOR_MAX_MS 에서 끝낸다.
     var dwStop = rsStopOf(st, dwf), dwTr = st.trail || [], dwEnd, g0s = segs[0];
-    var dwNrt = rsNrtLeg(nd, dwf, +g0s.to);      // s379: 실시간 없는 노선 — 시각표가 기준, 문 열림·속도로 정차를 늘리거나 다음 도착을 밀지 않는다
+    if (st.xBd === dwf) dw.bd = 1;      // s483: boarding station of a late transfer train (rsXwait) -- hold the marker while the platform GPS lasts, even on a non-realtime line
+    var dwNrt = rsNrtLeg(nd, dwf, +g0s.to) && !dw.bd;      // s379: 실시간 없는 노선 — 시각표가 기준, 문 열림·속도로 정차를 늘리거나 다음 도착을 밀지 않는다
     if (dw.e != null) dwEnd = dw.e;                                  // 이미 출발로 굳은 정차 — 끝 시각을 고정(그 뒤 역 근처에서 GPS 가 더 들어와도 마커를 다시 세우지 않는다 = 되돌아감 방지)
     else {
       if (dwStop && isFinite(dwStop.lat) && isFinite(dwStop.lng)) {
@@ -1118,7 +1141,7 @@ function rsMonoPos(st, r, now, notes) {
       dwEnd = dw.s + RS_DWELL_MS;
       if (dwNrt) { }
       else if (dw.go != null) dwEnd = Math.max(dwEnd, dw.go);
-      else if (dw.h != null) dwEnd = Math.max(dwEnd, Math.min(dw.h + RS_DOOR_LOST_MS, dw.s + RS_DOOR_MAX_MS));
+      else if (dw.h != null) dwEnd = Math.max(dwEnd, dw.bd ? dw.h + RS_DOOR_LOST_MS : Math.min(dw.h + RS_DOOR_LOST_MS, dw.s + RS_DOOR_MAX_MS));
       if (now >= dwEnd) dw.e = dwEnd;
     }
     // 정차 끝 시각부터 구간이 시작하도록 t0 를 미룬다(끝난 뒤에도 유지 → 마커가 0 에서 출발, 앞으로 튀지 않는다)
@@ -1126,6 +1149,10 @@ function rsMonoPos(st, r, now, notes) {
       dw.dl = 1;
       var dlt = dwEnd - +g0s.t0;
       if (dlt > 1000 && !dwNrt) { g0s.t1 = +g0s.t1 + dlt; st.dly = { key: key, i: dwf, d: dlt, to: +g0s.to, arr: g0s.t1 }; rsChainSegs(segs, 0); notes.push('출발 ' + Math.round(dlt / 1000) + '초 늦음 → 다음 역 도착도 그만큼 늦춤'); }
+      if (dlt > 1000 && dw.bd) {      // s483: real departure from the boarding station -> its pass time (= departure - dwell) anchors the stations ahead; the shown time of this station is already locked (rsFreeze)
+        var bdS = rsLastStill(dwTr, dwStop, dw.s), bdP = eta.passes || [], bdM = (bdS != null ? Math.min(bdS, dwEnd) : dwEnd) - RS_DWELL_MS;
+        for (var bq = 0; bq < bdP.length; bq++) if (bdP[bq] && +bdP[bq].idx === dwf && bdP[bq].ms != null && isFinite(bdP[bq].ms) && bdP[bq].ms < bdM) { bdP[bq].ms = bdM; notes.push('승차역 ' + dwf + '번 실제 출발 반영 — 뒤 역 시각을 그만큼 늦춤'); }
+      }
     }
     var dwT0 = Math.min(dwEnd, +g0s.t1 - 1000);
     if (+g0s.t0 < dwT0) {

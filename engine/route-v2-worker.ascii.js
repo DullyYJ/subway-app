@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-11-28s482";
+var ENGINE_VERSION = "route-v2-2026-12-03s483";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -10677,7 +10677,26 @@ function rsBusXferFloor(st, tr, T, j) {
   if (!q || !isFinite(q[1]) || !isFinite(q[2]) || rsHav(q[1], q[2], spT.lat, spT.lng) >= rsBxAway(spT, spJ)) return null;
   return lp.ms + gap - RS_BX_LEAD_MS;
 }
-var RS_XNEAR_M = 150, RS_XAUTO_MS = 20000;
+var RS_XNEAR_M = 150, RS_XAUTO_MS = 20000, RS_XSTAY_MS = 30000;
+// s483: last fix is a frozen (stale) coordinate -- underground the phone keeps returning the last wifi/cell position with new timestamps (s457 rtFrozen rule: acc > 20m, >= 4 fixes within 3m for >= 30s). Not evidence of standing on the platform.
+function rsTrFrozen(tr) {
+  var q = tr.length ? tr[tr.length - 1] : null; if (!q || q[3] == null || !(+q[3] > 20)) return false;
+  var n = 1, first = q[0], k;
+  for (k = tr.length - 2; k >= 0; k--) { if (rsHav(tr[k][1], tr[k][2], q[1], q[2]) > 3) break; n++; first = tr[k][0]; }
+  return n >= 4 && q[0] - first >= 30000;
+}
+// s483: time of the last fix still standing at the station (within RS_XNEAR_M, walking speed from the fix before) since t0 = when the train left with the user. null if none.
+function rsLastStill(tr, s, t0) {
+  if (!s || !isFinite(s.lat) || !isFinite(s.lng) || !tr) return null;
+  for (var i = tr.length - 1; i >= 1; i--) {
+    var q = tr[i], p = tr[i - 1]; if (!q || !p || !(q[0] >= t0)) break;
+    if (q[3] != null && isFinite(q[3]) && q[3] > RS_DOOR_ACC_M) continue;
+    var acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 100) * 0.5 : 0, dt = (q[0] - p[0]) / 1000;
+    if (rsHav(q[1], q[2], s.lat, s.lng) - acc > RS_XNEAR_M || !(dt > 0)) continue;
+    if (rsHav(p[1], p[2], q[1], q[2]) / dt <= 2.5) return q[0];
+  }
+  return null;
+}
 function rsAtBoard(st, tr, bi) {
   var s = rsStopOf(st, bi); if (!s || !isFinite(s.lat) || !isFinite(s.lng) || !tr.length) return false;
   var i, j, q, o, acc;
@@ -10794,6 +10813,9 @@ function rsXwait(st, tr, now, notes) {
     // s266 (YJ: \uc0ac\uc6a9\uc790\uac00 \uc5ed\uc5d0 \uc788\ub2e4\uace0 \ud310\uc815\ub418\uba74 \ub2e4\uc74c \uc5f4\ucc28 \uc2dc\uac04\ud45c\ub300\ub85c \ud0d4\ub2e4\uace0 \uac00\uc815\ud558\uace0 \uccab \uc5f4\ucc28\ub294 \uc77c\ub2e8 \ud0dc\uc6cc \u2014 \uadf8\ub9ac\uace0 \uc601\uc810\uc744 \ub9de\ucd98\ub2e4): \uc2dc\uac01\ud45c \ub2e4\uc74c \ucc28 \uc2dc\uac01\uc774 \uc9c0\ub098\uba74(RS_XAUTO_MS \ub4a4) \ud0c4 \uac83\uc73c\ub85c \ud558\uace0 \uc774\ud6c4 GPS \uc601\uc810\uc774 \ubc14\ub85c\uc7a1\ub294\ub2e4.
     var bx = st.bl && st.bl.x && st.bl.x.i === L.bi ? st.bl.x : null;
     if (!st.xwAt || st.xwAt.i !== L.bi) st.xwAt = { i: L.bi, at: now };
+    // s483: non-realtime line -- after the timetable train time, fresh (30s) real fixes still at the boarding station at walking speed = the train is late (or standing with doors open).
+    //   Boarding is still assumed by timetable as before, but the marker waits at this station while the platform GPS lasts (st.xBd -> rsMonoPos dwell), and the real departure re-anchors the stations ahead.
+    if (rsNrtLeg(eta.nodes || [], L.bi, L.bi + 1) && now >= st.xw.arrMs && !rsTrFrozen(tr) && rsAtBoard(st, tr.filter(function (q) { return now - q[0] <= RS_XSTAY_MS; }), L.bi)) st.xBd = L.bi;
     var go = rsXGo(st, tr, now, L.bi, st.xw.arrMs);      // s293: \uc548 \ub20c\ub7ec\ub3c4 GPS \ub85c \uc774\ub3d9\uc774 \ubcf4\uc774\uba74 \uc790\ub3d9 \uc2b9\ucc28
     if (go) { rsXCommit(st, L.bi, now, go.ms); notes.push('\ud658\uc2b9 \uc5f4\ucc28 \uc790\ub3d9 \ud0d1\uc2b9(' + L.bi + '\ubc88) \u2014 ' + go.why); return; }
     if (bx && bx.ms != null && now - st.xw.arrMs >= RS_XAUTO_MS) { rsXCommit(st, L.bi, now, st.xw.arrMs); notes.push('\ud658\uc2b9 \uc5f4\ucc28 \uc2dc\uac01\ud45c \ucd9c\ubc1c(' + L.bi + '\ubc88) \u2014 \uc2dc\uac01\ud45c\ub300\ub85c \ud0d4\ub2e4\uace0 \ubcf4\uace0 \uc774\uc5b4\uc11c GPS \uc601\uc810'); return; }
@@ -11321,7 +11343,8 @@ function rsMonoPos(st, r, now, notes) {
     // \u2605 s322 (YJ: "GPS \uac00 \uc7a1\ud614\ub2e4\ub294 \uac74 \ubb38\uc774 \uc5f4\ub824\uc11c\ub2e4 \u2014 \uc7a1\ud788\ub294 \ub3d9\uc548\uc740 \uacc4\uc18d \ucd94\uc801\ud558\ub2e4\uac00 \ub04a\uae30\uba74 \uc5f4\ucc28\uac00 \ucd9c\ubc1c\ud588\ub2e4\uace0 \ud310\ub2e8"): \uc5ed \uadfc\ucc98(RS_DOOR_M) \uc88b\uc740 \uc704\uce58(\uc815\ud655\ub3c4 RS_DOOR_ACC_M \uc774\ud558)\uac00 \uc815\ucc28 \uc2dc\uc791 \ub4a4\uc5d0 \ub4e4\uc5b4\uc624\ub294 \ub3d9\uc548\uc740 \ubb38\uc774 \uc5f4\ub9b0 \uac83\uc73c\ub85c \ubcf4\uace0 \ub9c8\ucee4\ub97c \uc138\uc6cc \ub454\ub2e4.
     //   \ub9c8\uc9c0\ub9c9\uc73c\ub85c \ub4e4\uc5b4\uc628 \uc2dc\uac01\uc744 dw.h \uc5d0 \ubd99\uc7a1\uace0, \ub04a\uae34 \ub4a4 RS_DOOR_LOST_MS \uac00 \uc9c0\ub098\uba74 \ucd9c\ubc1c\ub85c \ubcf8\ub2e4(dw.h \ub294 \uadf8\ub300\ub85c\ub77c \uadf8 \uc2dc\uac01\uc774 \uc815\ucc28 \ub05d\uc73c\ub85c \uad73\uc5b4 \ub9c8\ucee4\uac00 \ud280\uc9c0 \uc54a\ub294\ub2e4). \uae30\uc874 15\ucd08 \uc815\ucc28\ub294 \ubc14\ub2e5(\ucd5c\uc18c) \u2014 GPS \uac00 \uc5c6\uc73c\uba74 \uc608\uc804 \uadf8\ub300\ub85c. \uae38\uac8c \uc11c \uc788\uc5b4\ub3c4 RS_DOOR_MAX_MS \uc5d0\uc11c \ub05d\ub0b8\ub2e4.
     var dwStop = rsStopOf(st, dwf), dwTr = st.trail || [], dwEnd, g0s = segs[0];
-    var dwNrt = rsNrtLeg(nd, dwf, +g0s.to);      // s379: \uc2e4\uc2dc\uac04 \uc5c6\ub294 \ub178\uc120 \u2014 \uc2dc\uac01\ud45c\uac00 \uae30\uc900, \ubb38 \uc5f4\ub9bc\u00b7\uc18d\ub3c4\ub85c \uc815\ucc28\ub97c \ub298\ub9ac\uac70\ub098 \ub2e4\uc74c \ub3c4\ucc29\uc744 \ubc00\uc9c0 \uc54a\ub294\ub2e4
+    if (st.xBd === dwf) dw.bd = 1;      // s483: boarding station of a late transfer train (rsXwait) -- hold the marker while the platform GPS lasts, even on a non-realtime line
+    var dwNrt = rsNrtLeg(nd, dwf, +g0s.to) && !dw.bd;      // s379: \uc2e4\uc2dc\uac04 \uc5c6\ub294 \ub178\uc120 \u2014 \uc2dc\uac01\ud45c\uac00 \uae30\uc900, \ubb38 \uc5f4\ub9bc\u00b7\uc18d\ub3c4\ub85c \uc815\ucc28\ub97c \ub298\ub9ac\uac70\ub098 \ub2e4\uc74c \ub3c4\ucc29\uc744 \ubc00\uc9c0 \uc54a\ub294\ub2e4
     if (dw.e != null) dwEnd = dw.e;                                  // \uc774\ubbf8 \ucd9c\ubc1c\ub85c \uad73\uc740 \uc815\ucc28 \u2014 \ub05d \uc2dc\uac01\uc744 \uace0\uc815(\uadf8 \ub4a4 \uc5ed \uadfc\ucc98\uc5d0\uc11c GPS \uac00 \ub354 \ub4e4\uc5b4\uc640\ub3c4 \ub9c8\ucee4\ub97c \ub2e4\uc2dc \uc138\uc6b0\uc9c0 \uc54a\ub294\ub2e4 = \ub418\ub3cc\uc544\uac10 \ubc29\uc9c0)
     else {
       if (dwStop && isFinite(dwStop.lat) && isFinite(dwStop.lng)) {
@@ -11352,7 +11375,7 @@ function rsMonoPos(st, r, now, notes) {
       dwEnd = dw.s + RS_DWELL_MS;
       if (dwNrt) { }
       else if (dw.go != null) dwEnd = Math.max(dwEnd, dw.go);
-      else if (dw.h != null) dwEnd = Math.max(dwEnd, Math.min(dw.h + RS_DOOR_LOST_MS, dw.s + RS_DOOR_MAX_MS));
+      else if (dw.h != null) dwEnd = Math.max(dwEnd, dw.bd ? dw.h + RS_DOOR_LOST_MS : Math.min(dw.h + RS_DOOR_LOST_MS, dw.s + RS_DOOR_MAX_MS));
       if (now >= dwEnd) dw.e = dwEnd;
     }
     // \uc815\ucc28 \ub05d \uc2dc\uac01\ubd80\ud130 \uad6c\uac04\uc774 \uc2dc\uc791\ud558\ub3c4\ub85d t0 \ub97c \ubbf8\ub8ec\ub2e4(\ub05d\ub09c \ub4a4\uc5d0\ub3c4 \uc720\uc9c0 \u2192 \ub9c8\ucee4\uac00 0 \uc5d0\uc11c \ucd9c\ubc1c, \uc55e\uc73c\ub85c \ud280\uc9c0 \uc54a\ub294\ub2e4)
@@ -11360,6 +11383,10 @@ function rsMonoPos(st, r, now, notes) {
       dw.dl = 1;
       var dlt = dwEnd - +g0s.t0;
       if (dlt > 1000 && !dwNrt) { g0s.t1 = +g0s.t1 + dlt; st.dly = { key: key, i: dwf, d: dlt, to: +g0s.to, arr: g0s.t1 }; rsChainSegs(segs, 0); notes.push('\ucd9c\ubc1c ' + Math.round(dlt / 1000) + '\ucd08 \ub2a6\uc74c \u2192 \ub2e4\uc74c \uc5ed \ub3c4\ucc29\ub3c4 \uadf8\ub9cc\ud07c \ub2a6\ucda4'); }
+      if (dlt > 1000 && dw.bd) {      // s483: real departure from the boarding station -> its pass time (= departure - dwell) anchors the stations ahead; the shown time of this station is already locked (rsFreeze)
+        var bdS = rsLastStill(dwTr, dwStop, dw.s), bdP = eta.passes || [], bdM = (bdS != null ? Math.min(bdS, dwEnd) : dwEnd) - RS_DWELL_MS;
+        for (var bq = 0; bq < bdP.length; bq++) if (bdP[bq] && +bdP[bq].idx === dwf && bdP[bq].ms != null && isFinite(bdP[bq].ms) && bdP[bq].ms < bdM) { bdP[bq].ms = bdM; notes.push('\uc2b9\ucc28\uc5ed ' + dwf + '\ubc88 \uc2e4\uc81c \ucd9c\ubc1c \ubc18\uc601 \u2014 \ub4a4 \uc5ed \uc2dc\uac01\uc744 \uadf8\ub9cc\ud07c \ub2a6\ucda4'); }
+      }
     }
     var dwT0 = Math.min(dwEnd, +g0s.t1 - 1000);
     if (+g0s.t0 < dwT0) {
