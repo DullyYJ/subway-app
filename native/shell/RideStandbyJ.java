@@ -897,11 +897,11 @@ final class RideStandbyJ {
             if (now >= dwEnd && dw.get("dl") == null) {                       // s323: 실측 출발이 계획보다 늦으면 구간 끝(다음 역 도착)도 그만큼 늦춘다
                 dw.put("dl", 1.0);
                 double dlt = dwEnd - num(g0s.get("t0"));
-                if (dlt > 1000 && !dwNrt) { g0s.put("t1", num(g0s.get("t1")) + dlt); st.put("dly", obj("key", key, "i", (double) dwf, "d", dlt, "to", num(g0s.get("to")), "arr", g0s.get("t1"))); chainSegs(segs, 0); notes.add("출발 " + Math.round(dlt / 1000) + "초 늦음 → 다음 역 도착도 그만큼 늦춤"); }
                 if (dlt > 1000 && dw.get("bd") != null && dwP != null) {      // s483: real departure from the boarding station re-anchors the stations ahead (engine rsMonoPos)
                     double bdS = lastStill(dwTr, dwStop, num(dw.get("s"))), bdM = (!Double.isNaN(bdS) ? Math.min(bdS, dwEnd) : dwEnd) - DWELL_MS;
                     for (Object px : dwP) { Map<String, Object> pm = mm(px); if (pm != null && (int) num(pm.get("idx")) == dwf && pm.get("ms") != null && fin(pm.get("ms")) && num(pm.get("ms")) < bdM) { pm.put("ms", bdM); notes.add("승차역 " + dwf + "번 실제 출발 반영 — 뒤 역 시각을 그만큼 늦춤"); } }
                 }
+                if (dlt > 1000 && !dwNrt) { g0s.put("t1", num(g0s.get("t1")) + dlt); st.put("dly", obj("key", key, "i", (double) dwf, "d", dlt, "to", num(g0s.get("to")), "arr", g0s.get("t1"))); chainSegs(segs, 0); notes.add("출발 " + Math.round(dlt / 1000) + "초 늦음 → 다음 역 도착도 그만큼 늦춤"); }
             }
             double dwT0 = Math.min(dwEnd, num(g0s.get("t1")) - 1000);
             if (num(g0s.get("t0")) < dwT0) {
