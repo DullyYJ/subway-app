@@ -382,9 +382,11 @@ t('역 이름·planMin 이 일부 비어도 죽지 않는다(planMin 없는 노�
 });
 t('빈 입력에도 죽지 않는다', () => { const r = rideEta({}); assert.ok(Array.isArray(r.arr)); assert.doesNotThrow(() => rideEta()); });
 t('호출 1000번이 1초 안쪽(순수 계산이라 Worker 에서도 부담이 없다)', () => {
-  const ps = [P(1, 17, 35, 48, 'board'), P(2, 17, 39, 0), P(3, 17, 41, 5), P(4, 17, 43, 0), P(5, 17, 44, 30, 'cell')], nodes = scene(), t0 = Date.now();
-  for (let i = 0; i < 1000; i++) run(nodes, ps);
-  assert.ok(Date.now() - t0 < 2000, (Date.now() - t0) + 'ms');
+  // s484: 다른 시험과 동시에 돌려도(CPU 를 나눠 쓰면 벽시계 시간만 늘어난다) 흔들리지 않게 — 이 프로세스가 실제로 쓴 CPU 시간(process.cpuUsage)을 재고,
+  //   1000번 묶음을 3번 돌려 가장 빠른 값으로 본다(잠깐의 방해는 한 묶음에만 걸린다). 기준 1초(단독 약 0.3초).
+  const ps = [P(1, 17, 35, 48, 'board'), P(2, 17, 39, 0), P(3, 17, 41, 5), P(4, 17, 43, 0), P(5, 17, 44, 30, 'cell')], nodes = scene(), runs = [];
+  for (let k = 0; k < 3; k++) { const c0 = process.cpuUsage(); for (let i = 0; i < 1000; i++) run(nodes, ps); const c = process.cpuUsage(c0); runs.push(Math.round((c.user + c.system) / 1000)); }
+  assert.ok(Math.min.apply(null, runs) < 1000, 'CPU ' + runs.join(' / ') + 'ms'); if (process.env.SHOW_CPU) console.log('        CPU ' + runs.join(' / ') + 'ms');
 });
 
 console.log('[시뮬 회귀 — test/fuzz/ride_eta_sim.js 를 짧게 돌려 오라클 편차·규칙 위반을 본다]');
