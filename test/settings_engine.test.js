@@ -150,14 +150,14 @@ ok(odd.ok && all(odd).find(n => n.t === 'field').value.length === 12, '이상한
     const sc = PG(p, {});
     ok(sc.ok && sc.screen === 'settings' && sc.cover === 'tab' && sc.info.page === p && /^s2p:/.test(sc.rev), p + ': 기본 모양/정보/rev');
     if (p === 'notif' || p === 'conv') ok(sc.body[0].t === 'panel' && JSON.stringify(sc).includes('pg.back'), p + ': 팝업은 위 뒤로 가기 줄 없이 [닫기] 단추');
-    else if (p === 'locd' || p === 'cmb' || /^ask/.test(p)) ok(sc.body[0].t === 'panel' && !JSON.stringify(sc).includes('pg.back'), p + ': 안내 화면은 뒤로 가기 단추가 없다(단추 둘만)');
+    else if (p === 'locd' || p === 'cmb' || p === 'wl' || /^ask/.test(p)) ok(sc.body[0].t === 'panel' && !JSON.stringify(sc).includes('pg.back'), p + ': 안내 화면은 뒤로 가기 단추가 없다(단추 둘만)');
     else ok(sc.body[0].t === 'button' && sc.body[0].s === '\u2039 \uc124\uc815' && sc.body[0].act.v === 'pg.back', p + ': 맨 위가 ‹ 설정(pg.back)');
     ok(!texts(sc).some(x => EMOJI.test(x)), p + ': 이모지 없음');
     ok(JSON.stringify(PG(p, {})) === JSON.stringify(sc) && PG(p, { x: 1 }).rev === sc.rev, p + ': 같은 입력 → 같은 출력, 모르는 사실은 무시');
   });
   ok(PG('cm', { sub: 'tp', tp: { t: 'morn', ap: 'am', h: 7, m: 30 } }).body[0].s === '\u2039 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \uc54c\ub9bc' && PG('cm', { sub: 'pick', pick: { k: 'to', q: '' } }).body[0].s === '\u2039 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \uc54c\ub9bc', '시각/장소 고르기의 뒤로 단추는 출퇴근 브리핑 알림으로 돌아간다');
   // 행동 이름은 허용 목록 모양만
-  const ALLOW = /^(pg\.(back|arr|gw|sam)|pol\.(privacy|location|opensource)|erl\.(copy|clear)|locd\.(ok|no)|ask\.(ok|no)|sam\.open|bat\.req|ovl\.diag|pf\.(live|rec)|dev\.(start\.(all|plain|reco|alert2|alert1|quit)|stop)|arr\.(t\.(morning|lunch|night|shop)|demo|stat)|gw\.(add\.(hb|hw|vb|vw)|roam\.(dn|up)|left\.(on|off))|cm\.(day\.[0-6]|preset\.(weekday|weekend|all)|tp\.(morn|eve)|test|pick\.(from|to|eFrom|eTo))|cmb\.(ok|go)|tp\.(ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.([0-9]|[1-5][05])|ok|cancel)|pk\.(save|clear|cancel|u\.\d{1,2}|b\.\d{1,2}))$/;
+  const ALLOW = /^(pg\.(back|arr|gw|sam)|wl\.(add|edit\.[0-5]|del|save|cancel|day\.[0-6]|preset\.(weekday|weekend|all)|ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.(0|5|10|15|20|25|30|35|40|45|50|55|dn|up))|pol\.(privacy|location|opensource)|erl\.(copy|clear)|locd\.(ok|no)|ask\.(ok|no)|sam\.open|bat\.req|ovl\.diag|pf\.(live|rec)|dev\.(start\.(all|plain|reco|alert2|alert1|quit)|stop)|arr\.(t\.(morning|lunch|night|shop)|demo|stat)|gw\.(add\.(hb|hw|vb|vw)|roam\.(dn|up)|left\.(on|off))|cm\.(day\.[0-6]|preset\.(weekday|weekend|all)|tp\.(morn|eve)|test|pick\.(from|to|eFrom|eTo))|cmb\.(ok|go)|tp\.(ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.([0-9]|[1-5][05])|ok|cancel)|pk\.(save|clear|cancel|u\.\d{1,2}|b\.\d{1,2}))$/;
   names.concat(['tp', 'pick']).forEach(p => {
     const sc = p === 'tp' ? PG('cm', { sub: 'tp', tp: { t: 'eve', ap: 'pm', h: 6, m: 30 } }) : p === 'pick' ? PG('cm', { sub: 'pick', pick: { k: 'to', q: '강' }, bus: ['강남역', '강남역', '강동'] }) : PG(p, {});
     const bad = acts(sc).filter(a => !(a.a === 'call' && ALLOW.test(a.v)));
@@ -285,6 +285,43 @@ ok(odd.ok && all(odd).find(n => n.t === 'field').value.length === 12, '이상한
     const lf = n => flat(PG('gw', n).body).filter(x => x.t === 'button' && /^gw\.left\./.test(x.act && x.act.v)).map(x => x.act.v + ':' + (x.fill === 'gold' ? 1 : 0)).join(',');
     ok(lf({}) === 'gw.left.on:0,gw.left.off:1' && lf({ wleft: 1 }) === 'gw.left.on:1,gw.left.off:0' && lf({ wleft: true }) === 'gw.left.on:1,gw.left.off:0', '시계 위젯: 남은 시간 켜기/끄기 단추(기본 꺼짐)');
     ok(texts(PG('gw', {})).some(x => /퇴근까지 00시간00분/.test(x) && /출근까지 00시간00분/.test(x)), '시계 위젯: 남은 시간 안내 글');
+  }
+  // s486: 남은 시간 알림 카드(설정 첫 화면) · 추가/수정 팝업(p=wl)
+  {
+    const MAIN = f => E.settingsScreen({ cap: 8 }, Object.assign({ pgs: ['sam', 'ovl', 'arr', 'cm', 'gw', 'dev', 'notif', 'conv', 'wl'], wlc: 1, cmi: 1, cmh: 1, cmf: { on: true } }, f));
+    const ttl = sc => sc.body.map(n => n.t === 'panel' ? (n.kids.find(k => k.t === 'text' || k.t === 'toggle') || {}) : {}).map(k => k.title || k.s || '');
+    let sc2 = MAIN({}), tt = ttl(sc2);
+    ok(tt.indexOf('남은 시간 알림') === tt.indexOf('출퇴근 브리핑 알림') + 1 && tt.indexOf('출퇴근 브리핑 알림') > 0, '남은 시간 알림 카드: 출퇴근 브리핑 카드 바로 아래');
+    ok(tt.indexOf('남은 시간 알림') < tt.indexOf('테마 설정'), '남은 시간 알림 카드: 테마 위');
+    ok(ttl(E.settingsScreen({ cap: 8 }, { pgs: ['cm', 'gw'], cmi: 1, cmf: { on: true } })).indexOf('남은 시간 알림') < 0, '옛 앱(wlc 없음 · 하위 화면 목록에 wl 없음)에는 카드가 없다');
+    ok(ttl(MAIN({ pgs: ['cm', 'gw', 'notif', 'conv'] })).indexOf('남은 시간 알림') < 0, '하위 화면 목록에 wl 이 없으면 카드를 감춘다');
+    const card = sc2.body.find(n => n.t === 'panel' && n.kids.some(k => k.t === 'toggle' && k.key === 'wleft'));
+    ok(card && card.kids[0].on === false && card.kids.some(k => k.t === 'button' && k.act.v === 'wl.add'), '카드: 스위치(wleft · 기본 꺼짐) · [+ 추가]');
+    ok(MAIN({ wleft: 1 }).body.some(n => n.t === 'panel' && n.kids.some(k => k.key === 'wleft' && k.on === true)), '카드: 켜면 스위치가 켜짐');
+    sc2 = MAIN({ wl: [{ n: '점심식사시간이다', t: '12:00', d: [1, 2, 3, 4, 5] }, { n: '휴식', t: '15:30', d: [] }, { n: '주말', t: '07:05', d: [6, 0] }, { n: '화수', t: '23:59', d: [2, 3] }, { n: 'bad', t: '25:99' }] });
+    const rows = flat(sc2.body).filter(n => n.t === 'navrow' && /^wl\.edit\./.test(n.act.v)).map(n => n.title + '|' + n.sub + '|' + n.act.v);
+    ok(rows.join('~') === '점심식사시간|오후 12:00 · 평일|wl.edit.0~휴식|오후 3:30 · 매일|wl.edit.1~주말|오전 7:05 · 주말|wl.edit.2~화수|오후 11:59 · 화 수|wl.edit.3', '카드: 항목 줄(이름 6글자로 자름 · 시각 글 · 요일 글 · 이상한 시각은 버림): ' + rows.join('~'));
+    const six = MAIN({ wl: [1, 2, 3, 4, 5, 6, 7].map(i => ({ n: 'n' + i, t: '0' + i + ':00', d: [] })) });
+    ok(flat(six.body).filter(n => n.t === 'navrow' && /^wl\.edit\./.test(n.act.v)).length === 6 && !flat(six.body).some(n => n.t === 'button' && n.act && n.act.v === 'wl.add') && JSON.stringify(six.body).includes('6개까지'), '카드: 6개가 최대 — 넘으면 [+ 추가] 대신 안내');
+    ok(E.settingsPageFacts({ wl: [{ n: '  ab\u0001c  ', t: '7:05', d: [9, 1, 1, '2'] }] }).wl[0].n === 'abc' && E.settingsPageFacts({ wl: [{ n: '', t: '07:05' }] }).wl[0].n === '일정', '항목 이름: 제어문자·공백 정리 · 비면 일정');
+    // 팝업
+    const PW = pf => E.settingsScreen({ cap: 8, p: 'wl' }, { pf: pf });
+    let pw = PW({ pop: true }), fl = flat(pw.body);
+    ok(pw.ok && pw.info.page === 'wl' && !fl.some(n => n.t === 'button' && /^‹/.test(n.s)), '팝업: 뒤로 가기 줄 없음');
+    const fld = fl.find(n => n.t === 'field');
+    ok(fld && fld.key === 'wln' && fld.maxlen === 6 && texts(pw).includes('남은 시간 알림 추가') && texts(pw).some(x => /최대 6글자/.test(x)), '팝업: 이름 입력칸(wln · 최대 6)');
+    ok(!fl.some(n => n.t === 'button' && n.act && n.act.v === 'wl.del') && fl.some(n => n.t === 'button' && n.s === '추가' && n.act.v === 'wl.save'), '팝업(새로): 삭제 없음 · [추가]');
+    ok(fl.find(n => n.t === 'row' && n.kids.length === 7).kids.every(k => k.fill !== 'gold') && texts(pw).includes('요일을 하나도 고르지 않으면 매일 나와요.') && texts(pw).includes('오전 9:00'), '팝업(새로): 요일 없음 = 매일 · 기본 오전 9:00');
+    pw = PW({ pop: true, wd: { i: 2, n: '점심', ap: 'pm', h: 12, m: 7, d: [1, 2, 3, 4, 5] } }); fl = flat(pw.body);
+    ok(fl.find(n => n.t === 'field').value === '점심' && texts(pw).includes('남은 시간 알림 수정') && texts(pw).includes('오후 12:07') && texts(pw).includes('07분'), '팝업(수정): 이름 · 시각 글 그대로');
+    ok(fl.some(n => n.t === 'button' && n.act && n.act.v === 'wl.del') && fl.some(n => n.t === 'button' && n.s === '저장' && n.act.v === 'wl.save') && fl.some(n => n.t === 'button' && n.act && n.act.v === 'wl.cancel'), '팝업(수정): 삭제 · 저장 · 취소');
+    ok(fl.find(n => n.t === 'row' && n.kids.length === 7).kids.map(k => k.fill === 'gold' ? 1 : 0).join('') === '0111110' && fl.find(n => n.t === 'row' && n.kids.length === 3 && n.kids[0].s === '평일').kids.map(k => k.fill === 'gold' ? 1 : 0).join('') === '100', '팝업: 요일 칸 · 평일 묶음');
+    const sel = g => fl.filter(n => n.t === 'button' && n.grp === g && n.fill === 'gold').map(n => n.s).join();
+    ok(sel('ap') === '오후' && sel('h') === '12' && sel('m') === '', '팝업: 오전/오후 · 시 · 분 칸(분 7 은 5분 칸에 없다 → 눈금 선택 없음)');
+    ok(flat(PW({ pop: true, wd: { i: 0, n: '', ap: 'am', h: 7, m: 30, d: [] } }).body).filter(n => n.t === 'button' && n.grp === 'm' && n.fill === 'gold').map(n => n.s).join() === '30', '팝업: 분 30 선택');
+    ok(['wl.m.dn', 'wl.m.up', 'wl.ap.am', 'wl.ap.pm', 'wl.h.1', 'wl.h.12', 'wl.m.0', 'wl.m.55', 'wl.preset.weekday', 'wl.preset.weekend', 'wl.preset.all', 'wl.day.0', 'wl.day.6'].every(v => fl.some(n => n.act && n.act.v === v)), '팝업: 행동 이름이 모두 있다');
+    ok(E.settingsPageFacts({ wd: { i: 99, n: '가나다라마바사아', ap: 'xx', h: 99, m: 99, d: [7, 3] } }).wd.n === '가나다라마바' && E.settingsPageFacts({ wd: { i: 99, ap: 'xx', h: 99, m: 99, d: [7, 3] } }).wd.h === 9 && E.settingsPageFacts({ wd: { d: [7, 3] } }).wd.d.join() === '3', '팝업 초안: 이상한 값은 고친다');
+    ok(E.settingsScreen({ cap: 7, p: 'wl' }, {}).ok === false, '팝업: cap 8 미만이면 만들지 않는다');
   }
   // 출퇴근 브리핑
   sc = PG('cm', { on: 1, from: '아라', to: '강남', morn: '07:30', eve: '18:05', days: [1, 2, 3, 4, 5] }); tx = texts(sc);

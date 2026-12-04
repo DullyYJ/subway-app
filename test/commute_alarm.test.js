@@ -7,7 +7,7 @@ process.env.TZ = 'Asia/Seoul';
 const assert = require('assert');
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
-const { cmWidgetScenes, cmWidgetLeft, cmDue, cmOccurrences, cmPreDue, handleCommuteAlarm } = require(path.join(root, 'engine/commute-alarm.js'));
+const { cmWidgetScenes, cmWidgetLeft, cmWlItems, cmWlName, cmDue, cmOccurrences, cmPreDue, handleCommuteAlarm } = require(path.join(root, 'engine/commute-alarm.js'));
 let pass = 0, fail = 0;
 function t(name, fn) { try { fn(); pass++; console.log('  ok  ' + name); } catch (e) { fail++; console.log('  FAIL ' + name + '\n     ' + (e && e.message)); } }
 
@@ -280,6 +280,56 @@ t('lt: 기준(한 분씩 훑기)과 같다 — 평일 · 밤샘 · 하루 · 매
 t('lt: 시각이 이상하면 기본(07:30 · 18:30)', () => {
   const now = new Date(2026, 11, 7, 6, 0, 0).getTime(), a = cmWidgetLeft({ morn: 'zz', eve: '25:00', days: [1] }, now);
   assert.strictEqual(a[0].k, 'morn'); assert.strictEqual(a[0].at, new Date(2026, 11, 7, 7, 30, 0).getTime());
+});
+// ── s486: 내 남은 시간 알림(wl) — 출근 · 퇴근과 섞인 한 목록에서 '지금 다음 첫 시각' ──
+t('lt wl: 내 알림은 { k:c, nm, at } 로 더해지고 출근 · 퇴근과 시각순으로 섞인다', () => {
+  const now = new Date(2026, 11, 7, 6, 0, 0).getTime();                               // 월 06:00
+  const r = cmWidgetLeft({ morn: '07:30', eve: '18:30', days: [1, 2, 3, 4, 5], wl: [{ n: '점심', t: '12:00', d: [1, 2, 3, 4, 5] }] }, now);
+  assert.deepStrictEqual(r.slice(0, 3).map(x => x.k + (x.nm || '')), ['morn', 'c점심', 'eve']);
+  assert.strictEqual(r[1].at, new Date(2026, 11, 7, 12, 0, 0).getTime());
+  for (let i = 1; i < r.length; i++) assert.ok(r[i].at >= r[i - 1].at);
+});
+t('lt wl: 시각이 지나면 다음 것으로 넘어가고, 다 지나면 다음 요일에 되풀이된다', () => {
+  const cfg = { morn: '07:30', eve: '18:30', days: [1, 2, 3, 4, 5], wl: [{ n: '점심', t: '12:00', d: [1, 2, 3, 4, 5] }] };
+  const at = (d, h, mi) => new Date(2026, 11, d, h, mi, 0).getTime();
+  const first = (now) => { const x = cmWidgetLeft(cfg, now)[0]; return x.k + (x.nm || '') + '@' + x.at; };
+  assert.strictEqual(first(at(7, 11, 59) + 30000), 'c점심@' + at(7, 12, 0));       // 11:59:30 → 점심 30초 뒤(지금 분 기준 1분)
+  assert.strictEqual(first(at(7, 12, 0)), 'eve@' + at(7, 18, 30));                    // 12:00 정각 = 이미 그 분 → 다음은 퇴근
+  assert.strictEqual(first(at(7, 18, 30) + 1000), 'morn@' + at(8, 7, 30));            // 퇴근 지나면 내일 출근
+  assert.strictEqual(first(at(11, 19, 0)), 'morn@' + at(14, 7, 30));                  // 금요일 밤 → 월요일 출근(주말 건너뜀)
+});
+t('lt wl: 요일 선택 — 일요일만 · 비면 매일 · 자정 직후 · 6개까지', () => {
+  const now = new Date(2026, 11, 7, 6, 0, 0).getTime();                               // 월
+  const sun = cmWidgetLeft({ wl: [{ n: '일', t: '10:00', d: [0] }] }, now).filter(x => x.k === 'c');
+  assert.ok(sun.length === 2 && sun.every(x => new Date(x.at).getDay() === 0 && new Date(x.at).getHours() === 10));
+  const all = cmWidgetLeft({ wl: [{ n: '매', t: '00:00', d: [] }] }, now).filter(x => x.k === 'c');
+  assert.ok(all.length >= 13 && all.every(x => new Date(x.at).getHours() === 0 && new Date(x.at).getMinutes() === 0));
+  const many = cmWidgetLeft({ wl: [1, 2, 3, 4, 5, 6, 7, 8].map(i => ({ n: 'n' + i, t: '1' + (i % 10) + ':00', d: [1] })) }, now).filter(x => x.k === 'c');
+  assert.strictEqual(new Set(many.map(x => x.nm)).size, 6);
+});
+t('lt wl: 이름 정리(6글자 · 제어문자 · 비면 일정) · 이상한 시각/항목은 건너뜀 · 기준(한 분씩 훑기)과 같다', () => {
+  assert.strictEqual(cmWlName('  점심식사시간이다  '), '점심식사시간');
+  assert.strictEqual(cmWlName('a\u0001b'), 'ab'); assert.strictEqual(cmWlName(''), '일정'); assert.strictEqual(cmWlName(null), '일정');
+  assert.strictEqual(cmWlItems([null, 5, { n: 'x', t: '24:00' }, { n: 'y', t: 'zz' }, { n: 'ok', t: '07:05', d: [3, 3, 9, '1'] }]).map(x => x.n + x.m + ':' + x.d.join()).join(), 'ok425:1,3');
+  const wl = [{ n: '밤', t: '23:45', d: [1, 3, 5] }, { n: '새벽', t: '00:10', d: [2] }];
+  const base = new Date(2026, 11, 6, 0, 0, 0).getTime();
+  for (let k = 0; k < 14 * 1440; k += 53) {
+    const now = base + k * 60000 + (k % 5) * 7000, from = Math.floor(now / 60000) * 60000;
+    let want = null;
+    for (let x = from + 60000, n = 0; n < 13 * 1440 && !want; x += 60000, n++) {
+      const d = new Date(x), tod = d.getHours() * 60 + d.getMinutes();
+      for (const it of wl) if (!want && tod === (+it.t.slice(0, 2)) * 60 + +it.t.slice(3) && it.d.indexOf(d.getDay()) >= 0) want = { k: 'c', nm: it.n, at: x };
+    }
+    const got = cmWidgetLeft({ wl }, now).filter(x => x.k === 'c')[0];
+    assert.deepStrictEqual(got, want, new Date(now).toString());
+  }
+});
+t('wscene: left:true 일 때만 lt 가 오고 wl 이 들어간다(없으면 기존과 같다)', () => {
+  const now = new Date(2026, 11, 7, 6, 0, 0).getTime();
+  assert.strictEqual(cmWidgetScenes({ nowMs: now, on: false, wl: [{ n: 'a', t: '10:00' }] }).lt, undefined);
+  const r = cmWidgetScenes({ nowMs: now, on: false, left: true, wl: [{ n: 'a', t: '10:00' }] });
+  assert.ok(r.lt.some(x => x.k === 'c' && x.nm === 'a'));
+  assert.deepStrictEqual(cmWidgetScenes({ nowMs: now, on: false, left: true }).lt.map(x => x.k).filter(k => k === 'c'), []);
 });
 (async () => {
   const c0 = configs[0], nowMs = D0 + (7 * 60 + 30) * 60000 + 3000;

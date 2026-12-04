@@ -87,7 +87,7 @@ const RES = path.join(ROOT, 'shell-android', 'app', 'src', 'main', 'res');
     assert.ok(/\/commute-alarm/.test(wc) && /wsPlan/.test(wc), '엔진 목록을 받아 기기에 둔다');
   });
   await t('순수 코드는 안드로이드를 쓰지 않는다', async () => {
-    for (const f of ['WidgetGeo.java', 'WidgetSim.java', 'WidgetArt.java', 'GwCore.java']) assert.ok(!/import\s+android\./.test(fs.readFileSync(N(f), 'utf8')), f);
+    for (const f of ['WidgetGeo.java', 'WidgetSim.java', 'WidgetArt.java', 'GwCore.java', 'WlCore.java']) assert.ok(!/import\s+android\./.test(fs.readFileSync(N(f), 'utf8')), f);
   });
   await t('매니페스트: 위젯 4종(APPWIDGET_UPDATE + provider) · 알람/재부팅 수신기', async () => {
     const m = fs.readFileSync(path.join(ROOT, 'shell-android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
