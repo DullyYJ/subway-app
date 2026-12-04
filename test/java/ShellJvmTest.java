@@ -194,7 +194,8 @@ public class ShellJvmTest {
                 ok(cj.contains("\"on\":true") && cj.contains("\"mOn\":true") && cj.contains("\"eOn\":false") && cj.contains("\"mLat\":37.5") && cj.contains("\"mLng\":126.7") && !cj.contains("eLat") && cj.contains("\"roam\":6") && cj.contains("\"days\":[1,2,3,4,5]") && cj.contains("\"morn\":\"07:30\""), "위젯 설정 JSON: " + cj);
                 gs.put(CmCore.K_DAYS, ""); ok(GwCore.configJson(gs).contains("\"days\":[0,1,2,3,4,5,6]"), "요일이 비면 매일");
                 GwCore.putOrigin(gs, "morn", null); ok(!GwCore.mOn(gs), "장소를 지우면 다시 꺼진다");
-                ok(GwCore.pageFacts(gs).equals("{\"pf\":{\"nat\":true,\"nv\":true,\"roam\":6,\"mOn\":false,\"eOn\":false,\"morn\":\"07:30\",\"eve\":\"18:30\"}}"), "gw 화면 기기 사실");
+                ok(GwCore.pageFacts(gs).equals("{\"pf\":{\"nat\":true,\"nv\":true,\"roam\":6,\"wleft\":false,\"mOn\":false,\"eOn\":false,\"morn\":\"07:30\",\"eve\":\"18:30\"}}"), "gw 화면 기기 사실");
+                gs.put(GwCore.K_LEFT, "0"); ok(!GwCore.left(gs) && GwCore.setLeft(gs, "gw.left.on") && GwCore.left(gs) && GwCore.configJson(gs).contains("\"left\":true") && GwCore.pageFacts(gs).contains("\"wleft\":true") && GwCore.setLeft(gs, "gw.left.off") && !GwCore.left(gs) && !GwCore.setLeft(gs, "gw.left.x"), "gw 남은 시간 켬/끔(기본 꺼짐) · 설정 JSON · 기기 사실");
             }
             {
                 ShellCore.MemStore cs = new ShellCore.MemStore();
