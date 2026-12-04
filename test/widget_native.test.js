@@ -36,11 +36,49 @@ const RES = path.join(ROOT, 'shell-android', 'app', 'src', 'main', 'res');
       return best;
     };
     const args = []; for (let k = 0; k < 6 * 24; k++) { const now = NOW0 + k * 20 * 60000; args.push(now + ':' + ref(now)); }
-    let r = spawnSync('javac', ['-encoding', 'UTF-8', '-d', o, N('ScreenCore.java'), N('WidgetSceneCore.java'), path.join(__dirname, 'java', 'WidgetSceneJvmTest.java')], { env: ENV, encoding: 'utf8' });
+    let r = spawnSync('javac', ['-encoding', 'UTF-8', '-d', o, N('ScreenCore.java'), N('WidgetSceneCore.java'), N('WidgetLeft.java'), path.join(__dirname, 'java', 'WidgetSceneJvmTest.java')], { env: ENV, encoding: 'utf8' });
     assert.strictEqual(r.status, 0, (r.stderr || '').slice(0, 1500));
     r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', o, 'com.dullyyj.subway.WidgetSceneJvmTest', path.join(o, 'plan.json')].concat(args), { env: ENV, encoding: 'utf8' });
     assert.strictEqual(r.status, 0, (r.stdout || '').split('\n').filter(l => /^FAIL/.test(l)).join(' / ').slice(0, 1500));
     assert.ok(/ALL OK/.test(r.stdout), 'ALL OK');
+  });
+  await t('남은 시간(s485): 엔진 lt 목록을 앱이 읽어 고른 \'다음 출근/퇴근까지 분\' 이 독립 계산과 같다 · 켜지 않으면 lt 가 없다', async () => {
+    const { cmWidgetScenes } = require(path.join(ROOT, 'engine', 'commute-alarm.js'));
+    const o = fs.mkdtempSync(path.join(os.tmpdir(), 'wljvm-'));
+    const cfg = { on: false, mOn: false, eOn: false, morn: '07:30', eve: '18:30', days: [1, 2, 3, 4, 5], left: true };
+    const NOW0 = Date.UTC(2026, 11, 3, 20, 0, 0);                       // KST 12/4(금) 05:00
+    const resp = Object.assign(cmWidgetScenes(Object.assign({ nowMs: NOW0 }, cfg)), { ok: true });
+    assert.ok(Array.isArray(resp.lt) && resp.lt.length >= 18, 'lt 목록');
+    assert.ok(!('lt' in cmWidgetScenes(Object.assign({ nowMs: NOW0 }, cfg, { left: false }))), 'left 가 꺼져 있으면 lt 없음');
+    fs.writeFileSync(path.join(o, 'plan.json'), JSON.stringify(resp));
+    const KST = 9 * 3600000;
+    const ref = now => {   // 독립 계산: KST 달력으로 앞으로 가장 가까운 평일 07:30(출근) · 18:30(퇴근)
+      const nm = Math.floor(now / 60000) * 60000; let best = null;
+      for (let d = -1; d <= 15; d++) {
+        const base = Math.floor((nm + KST) / 86400000) * 86400000 + d * 86400000, dow = new Date(base).getUTCDay();
+        if (cfg.days.indexOf(dow) < 0) continue;
+        [['morn', 450], ['eve', 1110]].forEach(([k, m]) => { const at = base + m * 60000 - KST; if (at > nm && (!best || at < best.at)) best = { k, at }; });
+      }
+      return best ? best.k + '|' + (best.at - nm) / 60000 : 'none';
+    };
+    const nows = [], exp = []; for (let k = 0; k < 9 * 24; k++) { const now = NOW0 + k * 17 * 60000 + 31000; nows.push(String(now)); exp.push(now + '|' + ref(now)); }
+    let r = spawnSync('javac', ['-encoding', 'UTF-8', '-d', o, N('ScreenCore.java'), N('WidgetSceneCore.java'), N('WidgetLeft.java'), N('WidgetGeo.java'), path.join(__dirname, 'java', 'WidgetLeftJvmTest.java')], { env: ENV, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, (r.stderr || '').slice(0, 1500));
+    r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', o, 'com.dullyyj.subway.WidgetLeftJvmTest', 'plan', path.join(o, 'plan.json')].concat(nows), { env: ENV, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, (r.stdout || '').slice(0, 500) + (r.stderr || '').slice(0, 500));
+    const got = r.stdout.trim().split('\n').filter(l => /^\d+\|/.test(l));
+    assert.strictEqual(got.length, exp.length);
+    for (let i = 0; i < exp.length; i++) assert.strictEqual(got[i], exp[i], 'i=' + i);
+    r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', o, 'com.dullyyj.subway.WidgetLeftJvmTest'], { env: ENV, encoding: 'utf8' });
+    assert.ok(/ALL OK/.test(r.stdout), (r.stdout || '').split('\n').filter(l => /^FAIL/.test(l)).join(' / ').slice(0, 800));
+  });
+  await t('남은 시간 글(s485): 레이아웃 4종에 gw_left · 자바에는 요일/시각 규칙이 없고 · 설정 켬/끔이 위젯 설정에 실린다', async () => {
+    for (const h of ['h', 'v']) for (const c of ['dark', 'light']) assert.ok(fs.readFileSync(path.join(RES, 'layout', 'gdm_widget_' + h + '_' + c + '.xml'), 'utf8').includes('@+id/gw_left'), h + c);
+    const wl = fs.readFileSync(N('WidgetLeft.java'), 'utf8');
+    assert.ok(!/import\s+android\./.test(wl) && !/Calendar|DAY_OF_WEEK|HOUR_OF_DAY|getDay/.test(wl), 'WidgetLeft: 순수 · 달력 규칙 없음');
+    const gc = fs.readFileSync(N('GwCore.java'), 'utf8');
+    assert.ok(/\\"left\\":/.test(gc) && /gw\.left\.on/.test(gc) && /gw\.left\.off/.test(gc), 'GwCore: left 설정/토글');
+    assert.ok(/GwCore\.setLeft\(st, v\)/.test(fs.readFileSync(N('ShellCore.java'), 'utf8')), 'ShellCore: gw.left 눌림');
   });
   await t('위젯 자바에는 출퇴근 요일·시각·대기 분·버튼 이름 규칙이 없다(엔진 목록만 따른다)', async () => {
     const wc = fs.readFileSync(N('WidgetCore.java'), 'utf8'), ws = fs.readFileSync(N('WidgetSceneCore.java'), 'utf8');

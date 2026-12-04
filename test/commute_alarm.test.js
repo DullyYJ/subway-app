@@ -7,7 +7,7 @@ process.env.TZ = 'Asia/Seoul';
 const assert = require('assert');
 const fs = require('fs'), path = require('path');
 const root = path.join(__dirname, '..');
-const { cmWidgetScenes, cmDue, cmOccurrences, cmPreDue, handleCommuteAlarm } = require(path.join(root, 'engine/commute-alarm.js'));
+const { cmWidgetScenes, cmWidgetLeft, cmDue, cmOccurrences, cmPreDue, handleCommuteAlarm } = require(path.join(root, 'engine/commute-alarm.js'));
 let pass = 0, fail = 0;
 function t(name, fn) { try { fn(); pass++; console.log('  ok  ' + name); } catch (e) { fail++; console.log('  FAIL ' + name + '\n     ' + (e && e.message)); } }
 
@@ -243,6 +243,43 @@ t('위젯 장면 목록: 예전 위젯 규칙(오늘 시작 ≤ 지금 < 시작+
       assert.deepStrictEqual(got, refWidgetActive(cfg, now), new Date(now).toString() + ' ' + JSON.stringify(cfg));
     }
   });
+});
+
+// ── s485: 위젯 '남은 시간' 목록(lt) — 한 분씩 앞으로 가며 처음 오는 출근/퇴근 분을 찾는 따로 만든 기준과 같은지 ──
+t('lt: 꺼져 있으면(left 없음) 응답에 lt 가 없다 · 켜면 장소와 상관없이 시각 목록이 온다', () => {
+  const now = new Date(2026, 11, 7, 12, 0, 0).getTime();
+  assert.strictEqual(cmWidgetScenes({ nowMs: now, on: true, morn: '07:30', eve: '18:30', days: [1, 2, 3, 4, 5] }).lt, undefined);
+  const r = cmWidgetScenes({ nowMs: now, on: false, left: true, morn: '07:30', eve: '18:30', days: [1, 2, 3, 4, 5] });
+  assert.ok(Array.isArray(r.lt) && r.lt.length >= 18, 'lt ' + (r.lt || []).length);
+  assert.deepStrictEqual(r.list, []);                                   // 장면 목록은 장소(on)가 있을 때만 — 예전과 같다
+  for (let i = 1; i < r.lt.length; i++) assert.ok(r.lt[i].at >= r.lt[i - 1].at);
+  assert.strictEqual(r.lt[0].k, 'eve');                                  // 월요일 낮 12:00 → 다음은 오늘 퇴근
+});
+t('lt: 기준(한 분씩 훑기)과 같다 — 평일 · 밤샘 · 하루 · 매일 · 자정 걸침', () => {
+  const dayOn = (days, d) => !Array.isArray(days) || !days.length || days.indexOf(d) >= 0;
+  const cfgs = [
+    { morn: '07:30', eve: '18:30', days: [1, 2, 3, 4, 5] }, { morn: '22:00', eve: '06:00', days: [1, 2, 3, 4, 5] }, { morn: '09:00', eve: '09:01', days: [3] },
+    { morn: '00:00', eve: '23:59', days: [] }, { morn: '23:30', eve: '00:30', days: [1, 3, 5] }, { morn: '07:30', eve: '18:30', days: [0, 6] }
+  ];
+  cfgs.forEach(c => {
+    const mm = +c.morn.slice(0, 2) * 60 + +c.morn.slice(3), em = +c.eve.slice(0, 2) * 60 + +c.eve.slice(3);
+    const base = new Date(2026, 11, 6, 0, 0, 0).getTime();
+    for (let k = 0; k < 14 * 1440; k += 37) {
+      const now = base + k * 60000 + (k % 7) * 8000, from = Math.floor(now / 60000) * 60000;
+      let want = null;
+      for (let x = from + 60000, n = 0; n < 13 * 1440 && !want; x += 60000, n++) {                       // 한 분씩 앞으로: 그 분이 출근/퇴근 시각인가
+        const d = new Date(x), tod = d.getHours() * 60 + d.getMinutes(), prev = new Date(x - 86400000);
+        if (tod === mm && dayOn(c.days, d.getDay())) want = { k: 'morn', at: x };
+        else if (tod === em && dayOn(c.days, em > mm ? d.getDay() : prev.getDay())) want = { k: 'eve', at: x };
+      }
+      const got = cmWidgetLeft(Object.assign({}, c), now)[0];
+      assert.deepStrictEqual(got, want, JSON.stringify(c) + ' ' + new Date(now).toString());
+    }
+  });
+});
+t('lt: 시각이 이상하면 기본(07:30 · 18:30)', () => {
+  const now = new Date(2026, 11, 7, 6, 0, 0).getTime(), a = cmWidgetLeft({ morn: 'zz', eve: '25:00', days: [1] }, now);
+  assert.strictEqual(a[0].k, 'morn'); assert.strictEqual(a[0].at, new Date(2026, 11, 7, 7, 30, 0).getTime());
 });
 (async () => {
   const c0 = configs[0], nowMs = D0 + (7 * 60 + 30) * 60000 + 3000;

@@ -157,7 +157,7 @@ ok(odd.ok && all(odd).find(n => n.t === 'field').value.length === 12, '이상한
   });
   ok(PG('cm', { sub: 'tp', tp: { t: 'morn', ap: 'am', h: 7, m: 30 } }).body[0].s === '\u2039 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \uc54c\ub9bc' && PG('cm', { sub: 'pick', pick: { k: 'to', q: '' } }).body[0].s === '\u2039 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \uc54c\ub9bc', '시각/장소 고르기의 뒤로 단추는 출퇴근 브리핑 알림으로 돌아간다');
   // 행동 이름은 허용 목록 모양만
-  const ALLOW = /^(pg\.(back|arr|gw|sam)|pol\.(privacy|location|opensource)|erl\.(copy|clear)|locd\.(ok|no)|ask\.(ok|no)|sam\.open|bat\.req|ovl\.diag|pf\.(live|rec)|dev\.(start\.(all|plain|reco|alert2|alert1|quit)|stop)|arr\.(t\.(morning|lunch|night|shop)|demo|stat)|gw\.(add\.(hb|hw|vb|vw)|roam\.(dn|up))|cm\.(day\.[0-6]|preset\.(weekday|weekend|all)|tp\.(morn|eve)|test|pick\.(from|to|eFrom|eTo))|cmb\.(ok|go)|tp\.(ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.([0-9]|[1-5][05])|ok|cancel)|pk\.(save|clear|cancel|u\.\d{1,2}|b\.\d{1,2}))$/;
+  const ALLOW = /^(pg\.(back|arr|gw|sam)|pol\.(privacy|location|opensource)|erl\.(copy|clear)|locd\.(ok|no)|ask\.(ok|no)|sam\.open|bat\.req|ovl\.diag|pf\.(live|rec)|dev\.(start\.(all|plain|reco|alert2|alert1|quit)|stop)|arr\.(t\.(morning|lunch|night|shop)|demo|stat)|gw\.(add\.(hb|hw|vb|vw)|roam\.(dn|up)|left\.(on|off))|cm\.(day\.[0-6]|preset\.(weekday|weekend|all)|tp\.(morn|eve)|test|pick\.(from|to|eFrom|eTo))|cmb\.(ok|go)|tp\.(ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.([0-9]|[1-5][05])|ok|cancel)|pk\.(save|clear|cancel|u\.\d{1,2}|b\.\d{1,2}))$/;
   names.concat(['tp', 'pick']).forEach(p => {
     const sc = p === 'tp' ? PG('cm', { sub: 'tp', tp: { t: 'eve', ap: 'pm', h: 6, m: 30 } }) : p === 'pick' ? PG('cm', { sub: 'pick', pick: { k: 'to', q: '강' }, bus: ['강남역', '강남역', '강동'] }) : PG(p, {});
     const bad = acts(sc).filter(a => !(a.a === 'call' && ALLOW.test(a.v)));
@@ -280,6 +280,12 @@ ok(odd.ok && all(odd).find(n => n.t === 'field').value.length === 12, '이상한
   ok(texts(PG('gw', {})).includes('출·퇴근 장소를 설정하면 그 쪽 버튼이 나와요.'), '시계 위젯: 장소 없을 때');
   ok(flat(PG('gw', {}).body).filter(n => n.t === 'row').slice(0, 2).map(r => r.kids.map(k => k.act.v).join()).join('|') === 'gw.add.hb,gw.add.hw|gw.add.vb,gw.add.vw', '시계 위젯: 추가 단추 2줄');
   ok(PG('gw', { roam: 99 }).body.length === PG('gw', { roam: 6 }).body.length && texts(PG('gw', { roam: 99 })).includes('6분 (추천)'), '시계 위젯: 이상한 값(99)은 6분');
+  // s485: 남은 시간 표시(켜기/끄기) — 기본 꺼짐, 켜면 '켜기' 쪽이 선택 모양
+  {
+    const lf = n => flat(PG('gw', n).body).filter(x => x.t === 'button' && /^gw\.left\./.test(x.act && x.act.v)).map(x => x.act.v + ':' + (x.fill === 'gold' ? 1 : 0)).join(',');
+    ok(lf({}) === 'gw.left.on:0,gw.left.off:1' && lf({ wleft: 1 }) === 'gw.left.on:1,gw.left.off:0' && lf({ wleft: true }) === 'gw.left.on:1,gw.left.off:0', '시계 위젯: 남은 시간 켜기/끄기 단추(기본 꺼짐)');
+    ok(texts(PG('gw', {})).some(x => /퇴근까지 00시간00분/.test(x) && /출근까지 00시간00분/.test(x)), '시계 위젯: 남은 시간 안내 글');
+  }
   // 출퇴근 브리핑
   sc = PG('cm', { on: 1, from: '아라', to: '강남', morn: '07:30', eve: '18:05', days: [1, 2, 3, 4, 5] }); tx = texts(sc);
   ok(flat(sc.body).find(n => n.t === 'toggle').key === 'cm' && flat(sc.body).find(n => n.t === 'toggle').on === true, '출퇴근: 스위치 키 cm');
