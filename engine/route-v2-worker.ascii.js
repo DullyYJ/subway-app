@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-04s486";
+var ENGINE_VERSION = "route-v2-2026-12-04s487";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -12387,6 +12387,12 @@ function rideStandby(req) {
   rsMtqTick(st, now, notes);                         // s337: \ud0d1\uc2b9 \ub54c \ub0b4 \uc5f4\ucc28 \ubc88\ud638\ub97c \ubabb \ubd99\uc600\uc73c\uba74 \uace7 \ud55c \ubc88 \uc2e4\uc2dc\uac04\uc73c\ub85c \ud655\uc778
   if (rsTtNow(st, eta, eta.passes || [])) rsRtWatch(st, tr, now, r.etaMs, notes);      // s334: \ud3c9\uc0c1\uc2dc 0\ud68c \u2014 \ub85c\uceec \uc2dc\uac01\ud45c\uc640 GPS \uac00 2\ubd84 \ubc18 \ub118\uac8c \uc5b4\uae0b\ub0a0 \ub54c\ub9cc(\ucfe8\ud0c0\uc784 1\ubd84)
   var askRt = rsRtAsk(st, now);                     // s231 \uc2e4\uc2dc\uac04 \ub178\uc120\uc758 \uc601\uc810 \uac15\uc81c \uc9c1\ud6c4 \ud55c \ubc88(\ucd5c\ub300 2\ud68c) \ub0b4 \uc5f4\ucc28\ub97c \ubb3b\ub294\ub2e4
+  // s487 (YJ: \ubaa9\uc801\uc9c0 \uadfc\ucc98\uc5d0\uc11c \uc54c\ub78c\uc744 \uac78\uba74 \ubc14\ub85c \uc6b8\ub9ac\uc9c0 \uc54a\uac8c): \ucc98\uc74c \ud0c4 \uc21c\uac04(\ub300\uae30\uac00 \ub05d\ub098\uace0 \uccab \uad50\ud1b5 \ub178\ub4dc = \uc2b9\ucc28\uc5ed\uc5d0 \uc788\ub294 \uccab \uac78\uc74c) \uc774\ubbf8 2\uc815\uac70\uc7a5 \ub0a8\uc740 \ub300\uc0c1\uc758 '2\uc815\uac70\uc7a5 \uc804'\uc740 \uac74\ub108\ub6f4\ub2e4 \u2014 '1\uc815\uac70\uc7a5 \uc804 \u00b7 \ub3c4\ucc29'\uc740 \uadf8\ub300\ub85c.
+  if (!st.wait && !st.al0) {
+    var p0 = -1, sq0 = cfg.seq || [];
+    for (var q0 = 0; q0 < sq0.length; q0++) { if (sq0[q0] <= curIdx) p0 = q0; else break; }
+    if (p0 >= 0) { st.al0 = 1; if (p0 === 0) (cfg.targets || []).forEach(function (tg) { if (tg && tg.seqPos === 2) fired[tg.nodeIdx + '_2'] = 1; }); }     // \uccab \uac78\uc74c\uc774 \uc2b9\ucc28\uc5ed \uadf8 \uc790\ub9ac\uc77c \ub54c\ub9cc(\ub2a6\uac8c \uc7a1\ud78c \ud0d1\uc2b9\uc5d0\uc11c \uc815\uc0c1 \uc54c\ub9bc\uc744 \uc9c0\uc6b0\uc9c0 \uc54a\uac8c)
+  }
   var al = rsAlerts(cfg, fired, curIdx, r.etaMs, now);
   // \u2605 2026-10-14 (YJ: "\uace0\uce58\uc9c0 \ubabb\ud55c \uac83 \uc804\ubd80 \uc9c4\ud589 \u2014 \uce74\uce74\uc624\uc9c0\ud558\ucca0\ucc98\ub7fc \ub124\uc774\ud2f0\ube0c \ud65c\uc6a9"): \uc571\uc744 \ub2eb\uc740 \ub4a4\uc5d0\ub3c4 \uacbd\ub85c\ub97c \ubc97\uc5b4\ub098\uba74(\uc911\uac04\uc5d0 \ub0b4\ub824 \uac77\uac70\ub098 \ud0dd\uc2dc) \uc54c\ub9bc\uc73c\ub85c \uc54c\ub9b0\ub2e4.
   //   \ud310\uc815\uc740 ride-track rtOff(\uc9c0\ud558\ucca0 \ud0d1\uc2b9 \ud655\uc815 \uc911\uc5d0\ub294 '\uc2e0\uc120\ud558\uace0 \uc815\ud655\ud55c \uc88c\ud45c\uac00 2\ubd84 \uac00\uae4c\uc774 \uc804\ubd80 \uacbd\ub85c\uc120 600m \ubc16'\uc77c \ub54c\ub9cc). \ubc97\uc5b4\ub09c \ub3d9\uc548\uc5d0\ub294 \ud558\ucc28 \uc54c\ub9bc\uc744 \uc6b8\ub9ac\uc9c0 \uc54a\ub294\ub2e4(\ub0b4\ub9b0 \uc0ac\ub78c\uc5d0\uac8c '\uace7 \ud558\ucc28'\ub294 \uac70\uc9d3).
@@ -14663,6 +14669,7 @@ function settingsFacts(f) {
     cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false),                                                      // s278: \uc0c8 \uc571\uc740 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551\uc744 \uc124\uc815 \ud654\uba74 \uc548\uc5d0 \uadf8\ub300\ub85c \ud3bc\uce5c\ub2e4(\uc61b \uc571\uc740 '\uc2dc\uac04 \u00b7 \uc7a5\uc18c \u00b7 \uc694\uc77c \uc124\uc815' \uc904 \u2192 \ud558\uc704 \ud654\uba74)
     cmf: f.cmf && typeof f.cmf === 'object' ? settingsPageFacts(f.cmf) : null,
     cmb: (f.cmf && Array.isArray(f.cmf.bus)) ? f.cmf.bus.slice(0, 12).map(function (x) { return settingsStr(x, 60).trim(); }) : [],
+    nloud: f.nloud == null ? null : settingsFlag(f.nloud, false),                                  // s487: \ubb34\uc74c\uc77c \ub54c\ub3c4 \uc18c\ub9ac(\uc0c8 \uc571\ub9cc \ubcf4\ub0b8\ub2e4)
     wlc: settingsFlag(f.wlc, false), wleft: settingsFlag(f.wleft, false), wl: settingsWlList(f.wl),                      // s486: \ub0a8\uc740 \uc2dc\uac04 \uc54c\ub9bc \uce74\ub4dc(\uc0c8 \uc571\ub9cc wlc=1) \u00b7 \ucf2c/\ub054 \u00b7 \ub0b4 \uc54c\ub9bc \ubaa9\ub85d
     pgs: Array.isArray(f.pgs) ? f.pgs.filter(function (x) { return typeof x === 'string'; }).slice(0, 12) : null          // \uc571\uc774 \uc2e4\uc81c\ub85c \uc5f4 \uc218 \uc788\ub294 \ud558\uc704 \ud654\uba74 \uc774\ub984\ub4e4(\uc5c6\uc73c\uba74 \ubaa8\ub450 \ubcf4\uc778\ub2e4)
   };
@@ -15342,6 +15349,7 @@ function settingsPageNotif(f) {
     var t = n.key === 'arrive_reco' ? '\ud558\ucc28 7\ubd84 \uc804 \ucd94\ucc9c' : n.title;
     k.push({ t: 'toggle', key: 'n.' + n.key, title: t, sub: d, on: !!f.np[n.key], top: true, vp: 9, size: 13.5, ssize: 11, onc: '#30d158' });
   });
+  if (f.nloud !== null) k.push({ t: 'toggle', key: 'nloud', title: '\ubb34\uc74c\uc77c \ub54c\ub3c4 \uc18c\ub9ac', sub: '\ud558\ucc28 \u00b7 \ud658\uc2b9 \uc54c\ub9bc\uc744 \ubb34\uc74c \u00b7 \uc9c4\ub3d9 \ubaa8\ub4dc\uc5d0\uc11c\ub3c4 \uc54c\ub78c \uc18c\ub9ac\ub85c \uc6b8\ub824\uc694. \uc9c4\ub3d9\uc740 \ubb34\uc74c\uc5d0\uc11c\ub3c4 \ub298 \uc6b8\ub824\uc694.', on: f.nloud, top: true, vp: 9, size: 13.5, ssize: 11, onc: '#30d158' });      // s487
   k.push(settingsNavN('\ud558\ucc28 7\ubd84 \uc804 \ucd94\ucc9c \uc2dc\ud5d8 \u00b7 \uc0c1\ud0dc \ud655\uc778', '', settingsCall('pg.arr'), true));
   return [settingsPanelN(k, 8), settingsBtnN('\ub2eb\uae30', 'pg.back', { size: 14, h: 44, mb: 0 })];
 }

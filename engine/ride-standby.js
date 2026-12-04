@@ -2153,6 +2153,12 @@ function rideStandby(req) {
   rsMtqTick(st, now, notes);                         // s337: 탑승 때 내 열차 번호를 못 붙였으면 곧 한 번 실시간으로 확인
   if (rsTtNow(st, eta, eta.passes || [])) rsRtWatch(st, tr, now, r.etaMs, notes);      // s334: 평상시 0회 — 로컬 시각표와 GPS 가 2분 반 넘게 어긋날 때만(쿨타임 1분)
   var askRt = rsRtAsk(st, now);                     // s231 실시간 노선의 영점 강제 직후 한 번(최대 2회) 내 열차를 묻는다
+  // s487 (YJ: 목적지 근처에서 알람을 걸면 바로 울리지 않게): 처음 탄 순간(대기가 끝나고 첫 교통 노드 = 승차역에 있는 첫 걸음) 이미 2정거장 남은 대상의 '2정거장 전'은 건너뛴다 — '1정거장 전 · 도착'은 그대로.
+  if (!st.wait && !st.al0) {
+    var p0 = -1, sq0 = cfg.seq || [];
+    for (var q0 = 0; q0 < sq0.length; q0++) { if (sq0[q0] <= curIdx) p0 = q0; else break; }
+    if (p0 >= 0) { st.al0 = 1; if (p0 === 0) (cfg.targets || []).forEach(function (tg) { if (tg && tg.seqPos === 2) fired[tg.nodeIdx + '_2'] = 1; }); }     // 첫 걸음이 승차역 그 자리일 때만(늦게 잡힌 탑승에서 정상 알림을 지우지 않게)
+  }
   var al = rsAlerts(cfg, fired, curIdx, r.etaMs, now);
   // ★ 2026-10-14 (YJ: "고치지 못한 것 전부 진행 — 카카오지하철처럼 네이티브 활용"): 앱을 닫은 뒤에도 경로를 벗어나면(중간에 내려 걷거나 택시) 알림으로 알린다.
   //   판정은 ride-track rtOff(지하철 탑승 확정 중에는 '신선하고 정확한 좌표가 2분 가까이 전부 경로선 600m 밖'일 때만). 벗어난 동안에는 하차 알림을 울리지 않는다(내린 사람에게 '곧 하차'는 거짓).

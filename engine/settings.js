@@ -78,6 +78,7 @@ function settingsFacts(f) {
     cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false),                                                      // s278: 새 앱은 출퇴근 브리핑을 설정 화면 안에 그대로 펼친다(옛 앱은 '시간 · 장소 · 요일 설정' 줄 → 하위 화면)
     cmf: f.cmf && typeof f.cmf === 'object' ? settingsPageFacts(f.cmf) : null,
     cmb: (f.cmf && Array.isArray(f.cmf.bus)) ? f.cmf.bus.slice(0, 12).map(function (x) { return settingsStr(x, 60).trim(); }) : [],
+    nloud: f.nloud == null ? null : settingsFlag(f.nloud, false),                                  // s487: 무음일 때도 소리(새 앱만 보낸다)
     wlc: settingsFlag(f.wlc, false), wleft: settingsFlag(f.wleft, false), wl: settingsWlList(f.wl),                      // s486: 남은 시간 알림 카드(새 앱만 wlc=1) · 켬/끔 · 내 알림 목록
     pgs: Array.isArray(f.pgs) ? f.pgs.filter(function (x) { return typeof x === 'string'; }).slice(0, 12) : null          // 앱이 실제로 열 수 있는 하위 화면 이름들(없으면 모두 보인다)
   };
@@ -757,6 +758,7 @@ function settingsPageNotif(f) {
     var t = n.key === 'arrive_reco' ? '하차 7분 전 추천' : n.title;
     k.push({ t: 'toggle', key: 'n.' + n.key, title: t, sub: d, on: !!f.np[n.key], top: true, vp: 9, size: 13.5, ssize: 11, onc: '#30d158' });
   });
+  if (f.nloud !== null) k.push({ t: 'toggle', key: 'nloud', title: '무음일 때도 소리', sub: '하차 · 환승 알림을 무음 · 진동 모드에서도 알람 소리로 울려요. 진동은 무음에서도 늘 울려요.', on: f.nloud, top: true, vp: 9, size: 13.5, ssize: 11, onc: '#30d158' });      // s487
   k.push(settingsNavN('하차 7분 전 추천 시험 · 상태 확인', '', settingsCall('pg.arr'), true));
   return [settingsPanelN(k, 8), settingsBtnN('닫기', 'pg.back', { size: 14, h: 44, mb: 0 })];
 }
