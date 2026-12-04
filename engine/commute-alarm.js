@@ -127,8 +127,36 @@ function cmWidgetLeft(o, now) {
     if (m0 > nowMin) lt.push({ k: 'morn', at: m0 });
     if (e0 > nowMin) lt.push({ k: 'eve', at: e0 });
   }
+  // s486 (YJ: 남은 시간 알림을 내가 더 만든다 — 이름 6글자 · 시각 · 요일): o.wl = [{ n:이름, t:'HH:MM', d:[요일…] }…] 한 개마다 그 요일(비면 매일)의 그 시각이 lt 에 { k:'c', nm:이름, at } 로 더해진다.
+  //   위젯은 출근 · 퇴근 · 내 알림을 모두 섞은 목록에서 '지금 다음 첫 시각'을 골라 글을 만든다 → 시각이 지나면 다음 것으로 저절로 넘어가고, 요일마다 되풀이된다.
+  cmWlItems(o.wl).forEach(function (it) {
+    for (var i = -1; i < CM_WS_DAYS; i++) {
+      var dd = new Date(Date.UTC(p.y, p.mo, p.d + i, 12, 0, 0, 0));
+      if (it.d.length && it.d.indexOf(dd.getUTCDay()) < 0) continue;
+      var c0 = Date.UTC(p.y, p.mo, p.d + i, 0, it.m, 0, 0) - CM_KST;
+      if (c0 > nowMin) lt.push({ k: 'c', nm: it.n, at: c0 });
+    }
+  });
   lt.sort(function (a, b) { return a.at - b.at; });
   return lt;
+}
+// 내 남은 시간 알림 목록 정리 — 최대 6개, 이름 최대 6글자(앞뒤 공백 · 제어문자 제거, 비면 '일정'), 시각 HH:MM(아니면 건너뜀), 요일 0~6(중복 제거)
+var CM_WL_MAX = 6, CM_WL_NAME = 6;
+function cmWlName(v) {
+  var s = String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, '').trim(), a = Array.from(s);
+  return a.length ? a.slice(0, CM_WL_NAME).join('') : '일정';
+}
+function cmWlItems(wl) {
+  var out = [];
+  (Array.isArray(wl) ? wl : []).forEach(function (x) {
+    if (out.length >= CM_WL_MAX || !x || typeof x !== 'object') return;
+    var m = cmHm(x.t); if (m == null || m >= 1440) return;
+    var d = [];
+    (Array.isArray(x.d) ? x.d : []).forEach(function (v) { v = Math.floor(Number(v)); if (v >= 0 && v <= 6 && d.indexOf(v) < 0) d.push(v); });
+    d.sort();
+    out.push({ n: cmWlName(x.n), m: m, d: d });
+  });
+  return out;
 }
 function cmWidgetScenes(o) {
   o = o || {};
@@ -168,4 +196,4 @@ function handleCommuteAlarm(request) {
   }, function () { return new Response(JSON.stringify({ ok: false, error: 'read-fail' }), { status: 400, headers: H }); });
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { cmWidgetScenes: cmWidgetScenes, cmWidgetLeft: cmWidgetLeft, cmDue: cmDue, cmOccurrences: cmOccurrences, cmPreDue: cmPreDue, handleCommuteAlarm: handleCommuteAlarm, CM_ALARM_V: CM_ALARM_V, CM_OS_DAYS: CM_OS_DAYS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { cmWidgetScenes: cmWidgetScenes, cmWidgetLeft: cmWidgetLeft, cmWlItems: cmWlItems, cmWlName: cmWlName, cmDue: cmDue, cmOccurrences: cmOccurrences, cmPreDue: cmPreDue, handleCommuteAlarm: handleCommuteAlarm, CM_ALARM_V: CM_ALARM_V, CM_OS_DAYS: CM_OS_DAYS };

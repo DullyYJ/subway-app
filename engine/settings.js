@@ -37,6 +37,37 @@ var SETTINGS_NOTIF = [
 // 규칙 엔진(rules.js): Worker 에서는 같은 범위의 함수, Node 시험에서는 불러온다
 function settingsFlag(v, def) { return v == null ? def : (v === 1 || v === true || v === '1'); }
 function settingsStr(v, n) { return typeof v === 'string' ? v.slice(0, n) : ''; }
+// ── s486: 남은 시간 알림(내가 만드는 시각 목록) — 이름 최대 6글자 · 시작 시각 · 요일. 위젯 시계 아래에 '이름까지 00시간00분' 으로 나온다 ──
+var SETTINGS_WL_MAX = 6, SETTINGS_WL_NAME = 6;
+function settingsWlName(v) {
+  var a = Array.from(String(v == null ? '' : v).replace(/[\u0000-\u001f\u007f]/g, '').trim());
+  return a.slice(0, SETTINGS_WL_NAME).join('');
+}
+function settingsWlDays(d) {
+  var out = [];
+  (Array.isArray(d) ? d : []).forEach(function (v) { v = Math.floor(Number(v)); if (v >= 0 && v <= 6 && out.indexOf(v) < 0) out.push(v); });
+  return out.sort();
+}
+function settingsWlList(a) {
+  var out = [];
+  (Array.isArray(a) ? a : []).forEach(function (x) {
+    if (out.length >= SETTINGS_WL_MAX || !x || typeof x !== 'object') return;
+    var t = settingsHm(x.t, ''); if (!t) return;
+    out.push({ n: settingsWlName(x.n) || '일정', t: t, d: settingsWlDays(x.d) });
+  });
+  return out;
+}
+function settingsWlDraft(x) {
+  if (!x || typeof x !== 'object') return null;
+  return { i: settingsInt(x.i, -1, SETTINGS_WL_MAX - 1, -1), n: settingsWlName(x.n), ap: x.ap === 'pm' ? 'pm' : 'am', h: settingsInt(x.h, 1, 12, 9), m: settingsInt(x.m, 0, 59, 0), d: settingsWlDays(x.d) };
+}
+function settingsWlDaysTxt(d) {                                       // [] · 7개 → 매일 / 1~5 → 평일 / 0·6 → 주말 / 그 밖엔 요일 이름
+  var k = d.join(',');
+  if (!d.length || d.length === 7) return '매일';
+  if (k === '1,2,3,4,5') return '평일';
+  if (k === '0,6') return '주말';
+  return d.map(function (x) { return SETTINGS_DAY_NM[x]; }).join(' ');
+}
 function settingsFacts(f) {
   f = (f && typeof f === 'object') ? f : {};
   var np = (f.np && typeof f.np === 'object') ? f.np : {};
@@ -47,7 +78,8 @@ function settingsFacts(f) {
     cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false),                                                      // s278: 새 앱은 출퇴근 브리핑을 설정 화면 안에 그대로 펼친다(옛 앱은 '시간 · 장소 · 요일 설정' 줄 → 하위 화면)
     cmf: f.cmf && typeof f.cmf === 'object' ? settingsPageFacts(f.cmf) : null,
     cmb: (f.cmf && Array.isArray(f.cmf.bus)) ? f.cmf.bus.slice(0, 12).map(function (x) { return settingsStr(x, 60).trim(); }) : [],
-    pgs: Array.isArray(f.pgs) ? f.pgs.filter(function (x) { return typeof x === 'string'; }).slice(0, 8) : null          // 앱이 실제로 열 수 있는 하위 화면 이름들(없으면 모두 보인다)
+    wlc: settingsFlag(f.wlc, false), wleft: settingsFlag(f.wleft, false), wl: settingsWlList(f.wl),                      // s486: 남은 시간 알림 카드(새 앱만 wlc=1) · 켬/끔 · 내 알림 목록
+    pgs: Array.isArray(f.pgs) ? f.pgs.filter(function (x) { return typeof x === 'string'; }).slice(0, 12) : null          // 앱이 실제로 열 수 있는 하위 화면 이름들(없으면 모두 보인다)
   };
   SETTINGS_NOTIF.forEach(function (n) { o.np[n.key] = settingsFlag(np[n.key], true); });          // 알림은 기본 켜짐(저장값이 0 일 때만 꺼짐)
   return o;
@@ -133,6 +165,7 @@ function settingsScreen(inp, factsIn) {
     var cmd = settingsBoldN([['설정한 시각에 ', 0], [f.pgs ? '날씨 + 혼잡도 + 준비물 한마디' : '날씨 + AI 역무원 요약', 1], ['를 알림으로 보내드려요.', 0]]);
     body.push(settingsPanelN([settingsTitleN('출퇴근 브리핑 알림', 4), settingsDescN(cmd.s, 6, cmd.hl), settingsNavN('시간 · 장소 · 요일 설정', onTxt(f.cm), pgAct('cm'), true)]));
   }
+  if (f.wlc && pgHas('wl')) body.push(settingsWlPanel(f));                              // s486: 출퇴근 브리핑 카드 바로 아래 — 남은 시간 알림
   if (pgHas('gw') && !menu) body.push(settingsPanelN([settingsTitleN('캐릭터 시계 위젯', 4),
     settingsDescN('평소엔 캐릭터들이 각자 집에서 자고 있다가, 화면을 켜면 일어나 시계 주변을 돌아다니며 시계에 매달리고 응가도 해요. 출·퇴근 시각이 되면 캐릭터가 모여 응원하고 [출근하기]·[퇴근하기] 버튼이 나와요.', 6),
     settingsNavN('위젯 추가 · 돌아다니는 시간', '', pgAct('gw'), true)]));
@@ -180,7 +213,7 @@ function settingsScreen(inp, factsIn) {
 //   gw.add.<hb|hw|vb|vw> · gw.roam.<dn|up> · erl.copy · erl.clear · locd.ok · locd.no · ask.ok · ask.no · cm.day.<0-6> · cm.preset.<weekday|weekend|all> · cm.tp.<morn|eve> · cm.test · cm.pick.<from|to|eFrom|eTo> ·
 //   tp.ap.<am|pm> · tp.h.<1-12> · tp.m.<0-55> · tp.ok · tp.cancel · pk.save · pk.clear · pk.u.<번호> · pk.b.<번호> · pk.cancel.   스위치(toggle) 키: cm · ovl.
 // ══════════════════════════════════════════════════════════════════════════
-var SETTINGS_PAGES = { notif: '알림 설정', conv: '편의 기능', cmb: '출퇴근 브리핑', sam: '갤럭시 백그라운드 유지', ovl: '다른 앱 위에 표시', dev: '개발자 도구', arr: '하차 5분 전 추천', gw: '캐릭터 시계 위젯', cm: '출퇴근 브리핑 알림', polp: '개인정보처리방침', poll: '위치기반서비스 이용약관', polo: '데이터 출처 및 고지', erl: '오류 로그', locd: '위치 정보 이용 안내', askbat: '화면을 꺼도 끊기지 않게', asksam: '갤럭시 절전 제외', askovl: '다른 앱 위에 표시' };
+var SETTINGS_PAGES = { notif: '알림 설정', conv: '편의 기능', cmb: '출퇴근 브리핑', sam: '갤럭시 백그라운드 유지', ovl: '다른 앱 위에 표시', dev: '개발자 도구', arr: '하차 5분 전 추천', gw: '캐릭터 시계 위젯', wl: '남은 시간 알림', cm: '출퇴근 브리핑 알림', polp: '개인정보처리방침', poll: '위치기반서비스 이용약관', polo: '데이터 출처 및 고지', erl: '오류 로그', locd: '위치 정보 이용 안내', askbat: '화면을 꺼도 끊기지 않게', asksam: '갤럭시 절전 제외', askovl: '다른 앱 위에 표시' };
 var SETTINGS_ASK = { askbat: 1, asksam: 1, askovl: 1 };      // 처음 설치 때 이어서 묻는 기기 설정 안내 — 뒤로 가기 없이 [나중에]/[설정하기] 만
 var SETTINGS_DAY_NM = ['일', '월', '화', '수', '목', '금', '토'];
 var SETTINGS_BK = ['알 수 없음', '활성', '작업 집합', '자주 사용', '드물게 사용', '제한'];
@@ -242,7 +275,7 @@ function settingsPageFacts(pf) {
     ph: ['plain', 'reco', 'alert2', 'alert1', 'quit'].indexOf(pf.ph) >= 0 ? pf.ph : '', left: settingsInt(pf.left, 0, 600, 0), stopped: settingsFlag(pf.stopped, false),
     more: Math.max(0, Math.min(999, Math.round(Number(pf.more)) || 0)),
     errs: (Array.isArray(pf.errs) ? pf.errs : []).slice(-40).map(function (e) { e = e && typeof e === 'object' ? e : {}; return { t: settingsStr(e.t, 24), m: settingsStr(e.m, 300), f: settingsStr(e.f, 200), s: settingsStr(e.s, 600), n: settingsInt(e.n, 1, 9999, 1) }; }),
-    roam: settingsInt(pf.roam, 2, 10, 6), wleft: settingsFlag(pf.wleft, false), mOn: settingsFlag(pf.mOn, false), eOn: settingsFlag(pf.eOn, false),
+    roam: settingsInt(pf.roam, 2, 10, 6), wleft: settingsFlag(pf.wleft, false), wl: settingsWlList(pf.wl), wd: settingsWlDraft(pf.wd), mOn: settingsFlag(pf.mOn, false), eOn: settingsFlag(pf.eOn, false),
     morn: settingsHm(pf.morn, '07:30'), eve: settingsHm(pf.eve, '18:30'), days: days,
     from: settingsStr(pf.from, 60), to: settingsStr(pf.to, 60), eFrom: settingsStr(pf.eFrom, 60), eTo: settingsStr(pf.eTo, 60),
     pop: settingsFlag(pf.pop, false),                                                       // 팝업(가운데 창)으로 열린 화면 — 뒤로 가기 줄 없이
@@ -423,6 +456,52 @@ function settingsPageGw(f) {
 }
 
 // ── 출퇴근 브리핑 ──
+// s486: 남은 시간 알림 카드(설정 첫 화면, 출퇴근 브리핑 카드 아래). 스위치 하나로 위젯 시계 아래 글을 켜고 끄며, 아래에 내가 만든 알림이 줄로 나온다(누르면 수정 팝업) · [+ 추가] 는 새 알림 팝업.
+function settingsWlPanel(f) {
+  var d = settingsBoldN([['위젯 시계 아래에 ', 0], ['다음 시각까지 남은 시간', 1], ['을 보여줘요. 출근·퇴근은 위 브리핑 시각을 따르고, 아래에서 나만의 알림을 더할 수 있어요.', 0]]);
+  var k = [{ t: 'toggle', key: 'wleft', title: '남은 시간 알림', on: f.wleft, big: true, size: 15, vp: 0, onc: '#30d158', pad: [0, 0, 0, 4] }, settingsDescN(d.s, 10, d.hl)];
+  f.wl.forEach(function (it, i) { k.push(settingsNavN(it.n, settingsFmtTime(it.t) + ' · ' + settingsWlDaysTxt(it.d), settingsCall('wl.edit.' + i), true)); });
+  if (f.wl.length < SETTINGS_WL_MAX) k.push(settingsBtnN('+ 추가', 'wl.add', { size: 13, h: 42, mb: 0 }));
+  else k.push(settingsSmallN('남은 시간 알림은 ' + SETTINGS_WL_MAX + '개까지 만들 수 있어요.', 4, 0));
+  if (!f.wl.length) k.push(settingsSmallN('예: 점심 12:00 · 휴식 15:30 처럼 시작 시각만 정하면 지금부터 남은 시간이 나와요. 시각이 지나면 다음 알림으로 넘어가고, 정한 요일마다 되풀이돼요.', 8, 0));
+  return settingsPanelN(k);
+}
+// s486: 남은 시간 알림 추가·수정 팝업(가운데 창) — 이름(최대 6글자) · 요일 · 시작 시각. 고른 값은 앱이 임시로 쥐고(wd) 눌릴 때마다 다시 받아 그린다.
+function settingsPageWl(f) {
+  var w = f.wd || { i: -1, n: '', ap: 'am', h: 9, m: 0, d: [] }, edit = w.i >= 0;
+  var g = function (n, grp) { if (f.pop) n.grp = grp; return n; };
+  var k = [settingsTitleN(edit ? '남은 시간 알림 수정' : '남은 시간 알림 추가', 4),
+    settingsDescN('시작 시각까지 남은 시간이 위젯 시계 아래에 나와요. 그 시각이 지나면 다음 알림으로 넘어가고, 정한 요일마다 되풀이돼요.', 12),
+    settingsLabelN('이름 (최대 ' + SETTINGS_WL_NAME + '글자)', 6),
+    { t: 'field', key: 'wln', hint: '예: 점심', value: w.n, maxlen: SETTINGS_WL_NAME, h: 42, size: 14, r: 9, pad: [0, 0, 0, 12] },
+    settingsLabelN('요일', 6)];
+  k.push({ t: 'row', gap: 5, pad: [0, 0, 0, 6], kids: SETTINGS_DAY_NM.map(function (nm, di) {
+    var sel = w.d.indexOf(di) >= 0, n = settingsBtnN(nm, 'wl.day.' + di, { size: 13, h: 38, on: sel });
+    if (!sel && di === 0) n.tc = '#e5484d'; else if (!sel && di === 6) n.tc = '#2f6fed';
+    return n;
+  }) });
+  var key = w.d.join(','), presets = [['weekday', '평일', '1,2,3,4,5'], ['weekend', '주말', '0,6'], ['all', '매일', '0,1,2,3,4,5,6']];
+  k.push({ t: 'row', gap: 6, pad: [0, 0, 0, 6], kids: presets.map(function (q) { return settingsBtnN(q[1], 'wl.preset.' + q[0], { size: 13, h: 38, on: key === q[2] }); }) });
+  k.push(settingsSmallN(w.d.length ? ('선택한 ' + w.d.length + '일에만 나와요.') : '요일을 하나도 고르지 않으면 매일 나와요.', 0, 12));
+  var now = (w.ap === 'pm' ? '오후' : '오전') + ' ' + w.h + ':' + ('0' + w.m).slice(-2);
+  k.push(settingsLabelN('시작 시각', 4));
+  k.push({ t: 'text', s: now, size: 26, bold: true, color: 'gold', lh: 1.25, pad: [0, 0, 0, 10] });
+  k.push(settingsRowN([g(settingsBtnN('오전', 'wl.ap.am', { size: 13, on: w.ap === 'am' }), 'ap'), g(settingsBtnN('오후', 'wl.ap.pm', { size: 13, on: w.ap === 'pm' }), 'ap')], 10));
+  k.push(settingsLabelN('시', 6));
+  [[1, 6], [7, 12]].forEach(function (r, i) {
+    var ks = []; for (var h = r[0]; h <= r[1]; h++) ks.push(g(settingsBtnN(String(h), 'wl.h.' + h, { size: 14, h: 40, on: w.h === h }), 'h'));
+    k.push({ t: 'row', gap: 7, pad: [0, 0, 0, i ? 10 : 7], kids: ks });
+  });
+  k.push(settingsLabelN('분', 6));
+  [[0, 25], [30, 55]].forEach(function (r, i) {
+    var ks = []; for (var m = r[0]; m <= r[1]; m += 5) ks.push(g(settingsBtnN(('0' + m).slice(-2), 'wl.m.' + m, { size: 14, h: 40, on: w.m === m }), 'm'));
+    k.push({ t: 'row', gap: 7, pad: [0, 0, 0, i ? 8 : 7], kids: ks });
+  });
+  k.push(settingsRowN([settingsBtnN('− 1분', 'wl.m.dn', { size: 13, h: 40 }), { t: 'box', s: ('0' + w.m).slice(-2) + '분', size: 14, bold: false, lh: 1.3, color: 'gold', fill: 'bg', line: 'border', r: 10, ip: [8, 9, 8, 9] }, settingsBtnN('+ 1분', 'wl.m.up', { size: 13, h: 40 })], 14));
+  if (edit) k.push(settingsBtnN('삭제', 'wl.del', { size: 13, h: 42, tc: '#ff453a', mb: 8 }));
+  k.push(settingsRowN([settingsBtnN('취소', 'wl.cancel', { size: 14, h: 46, tc: 'sub' }), settingsBtnN(edit ? '저장' : '추가', 'wl.save', { size: 14, h: 46, gold: true })], 0));
+  return [settingsPanelN(k, f.pop ? 24 : 8)];
+}
 function settingsEveHint(f) {                                       // 예전 _cmRenderEveHint
   var ef = f.eFrom.trim(), et = f.eTo.trim();
   if (!ef && !et) {
@@ -714,8 +793,8 @@ function settingsPageScreen(inp, factsIn) {
   if (p === 'cm' && pf.sub === 'tp') { info.sub = 'tp'; kids = settingsPageTp(pf); }
   else if (p === 'cm' && pf.sub === 'pick') { info.sub = 'pick'; kids = settingsPagePick(pf, info); }
   else if (p.indexOf('pol') === 0) kids = settingsPagePol(p);
-  else kids = ({ sam: settingsPageSam, ovl: settingsPageOvl, dev: settingsPageDev, arr: settingsPageArr, gw: settingsPageGw, cm: settingsPageCm, cmb: settingsPageCmb, erl: settingsPageErl, locd: settingsPageLocd, askbat: settingsPageAskBat, asksam: settingsPageAskSam, askovl: settingsPageAskOvl })[p](pf);
-  var body = (p === 'locd' || p === 'cmb' || SETTINGS_ASK[p] || (p === 'cm' && info.sub === 'tp' && pf.pop) ? [] : [settingsBackN(info.sub ? SETTINGS_PAGES.cm : '')]).concat(kids, [{ t: 'spacer', h: 28 }]);
+  else kids = ({ sam: settingsPageSam, ovl: settingsPageOvl, dev: settingsPageDev, arr: settingsPageArr, gw: settingsPageGw, wl: settingsPageWl, cm: settingsPageCm, cmb: settingsPageCmb, erl: settingsPageErl, locd: settingsPageLocd, askbat: settingsPageAskBat, asksam: settingsPageAskSam, askovl: settingsPageAskOvl })[p](pf);
+  var body = (p === 'locd' || p === 'cmb' || p === 'wl' || SETTINGS_ASK[p] || (p === 'cm' && info.sub === 'tp' && pf.pop) ? [] : [settingsBackN(info.sub ? SETTINGS_PAGES.cm : '')]).concat(kids, [{ t: 'spacer', h: 28 }]);
   var out = { ok: true, v: 1, screen: 'settings', cover: 'tab', head: [], body: body, info: info };
   out.rev = 's' + SETTINGS_SCREEN_V + 'p:' + settingsHash(JSON.stringify(body));
   return out;
