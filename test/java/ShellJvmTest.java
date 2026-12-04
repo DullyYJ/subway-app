@@ -197,6 +197,11 @@ public class ShellJvmTest {
                 ok(GwCore.pageFacts(gs).equals("{\"pf\":{\"nat\":true,\"nv\":true,\"roam\":6,\"wleft\":false,\"mOn\":false,\"eOn\":false,\"morn\":\"07:30\",\"eve\":\"18:30\"}}"), "gw 화면 기기 사실");
                 gs.put(GwCore.K_LEFT, "0"); ok(!GwCore.left(gs) && GwCore.setLeft(gs, "gw.left.on") && GwCore.left(gs) && GwCore.configJson(gs).contains("\"left\":true") && GwCore.pageFacts(gs).contains("\"wleft\":true") && GwCore.setLeft(gs, "gw.left.off") && !GwCore.left(gs) && !GwCore.setLeft(gs, "gw.left.x"), "gw 남은 시간 켬/끔(기본 꺼짐) · 설정 JSON · 기기 사실");
             }
+            {                                                                  // s487: 무음일 때도 소리(알림 설정 팝업)
+                ShellCore.MemStore ls = new ShellCore.MemStore();
+                ok(ShellCore.popFacts(ls, false, true, true, false).contains("\"nloud\":0") && ShellCore.routePage(ls, "notif", "set", null, "nloud", true, true) == ShellCore.PG_RENDER && "1".equals(ls.get(ShellCore.K_LOUD, "0")) && ShellCore.popFacts(ls, false, true, true, false).contains("\"nloud\":1"), "무음일 때도 소리: 기본 꺼짐 · 켜면 저장 · 팝업 사실");
+                ok(ShellCore.routePage(ls, "conv", "set", null, "nloud", false, true) == ShellCore.PG_NONE && "1".equals(ls.get(ShellCore.K_LOUD, "0")) && ShellCore.routePage(ls, "notif", "set", null, "nloud", false, true) == ShellCore.PG_RENDER && "0".equals(ls.get(ShellCore.K_LOUD, "1")), "무음일 때도 소리: 알림 설정 팝업에서만 · 끄기");
+            }
             {                                                                  // s486: 남은 시간 알림(WlCore)
                 ShellCore.MemStore ws = new ShellCore.MemStore();
                 ok(WlCore.items(ws).isEmpty() && WlCore.itemsJson(ws).equals("[]") && !WlCore.full(ws), "남은 시간 알림: 처음엔 비어 있다");
