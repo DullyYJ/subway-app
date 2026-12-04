@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-03s483";
+var ENGINE_VERSION = "route-v2-2026-12-04s485";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -14827,7 +14827,7 @@ function settingsPageFacts(pf) {
     ph: ['plain', 'reco', 'alert2', 'alert1', 'quit'].indexOf(pf.ph) >= 0 ? pf.ph : '', left: settingsInt(pf.left, 0, 600, 0), stopped: settingsFlag(pf.stopped, false),
     more: Math.max(0, Math.min(999, Math.round(Number(pf.more)) || 0)),
     errs: (Array.isArray(pf.errs) ? pf.errs : []).slice(-40).map(function (e) { e = e && typeof e === 'object' ? e : {}; return { t: settingsStr(e.t, 24), m: settingsStr(e.m, 300), f: settingsStr(e.f, 200), s: settingsStr(e.s, 600), n: settingsInt(e.n, 1, 9999, 1) }; }),
-    roam: settingsInt(pf.roam, 2, 10, 6), mOn: settingsFlag(pf.mOn, false), eOn: settingsFlag(pf.eOn, false),
+    roam: settingsInt(pf.roam, 2, 10, 6), wleft: settingsFlag(pf.wleft, false), mOn: settingsFlag(pf.mOn, false), eOn: settingsFlag(pf.eOn, false),
     morn: settingsHm(pf.morn, '07:30'), eve: settingsHm(pf.eve, '18:30'), days: days,
     from: settingsStr(pf.from, 60), to: settingsStr(pf.to, 60), eFrom: settingsStr(pf.eFrom, 60), eTo: settingsStr(pf.eTo, 60),
     pop: settingsFlag(pf.pop, false),                                                       // \ud31d\uc5c5(\uac00\uc6b4\ub370 \ucc3d)\uc73c\ub85c \uc5f4\ub9b0 \ud654\uba74 \u2014 \ub4a4\ub85c \uac00\uae30 \uc904 \uc5c6\uc774
@@ -14998,6 +14998,9 @@ function settingsPageGw(f) {
   k.push(settingsSmallN('2\ubd84 \u00b7 6\ubd84 \ucd94\ucc9c \u00b7 10\ubd84 \uc0ac\uc774\uc5d0\uc11c \uace8\ub77c\uc694', 0, 4));
   k.push(settingsSmallN(note + '\n\uc790\uace0 \uc788\ub294 \ub3d9\ubb3c\ub4e4\uc740 \uc2dc\uacc4 \uc704\uc82f\uc744 \ub20c\ub7ec \uc571\uc5d0 \ub4e4\uc5b4\uac14\ub2e4 \ub098\uc624\uba74 \uae68\uc5b4\ub098\uc694.', 0, 8));
   k.push(settingsSmallN(gwNote, 4, 8));
+  k.push({ t: 'text', s: '\ub0a8\uc740 \uc2dc\uac04 \ud45c\uc2dc', size: 13, bold: true, color: 'text', lh: 1.3, pad: [0, 6, 0, 6] });
+  k.push(settingsRowN([settingsBtnN('\ucf1c\uae30', 'gw.left.on', { size: 13, h: 40, on: !!f.wleft }), settingsBtnN('\ub044\uae30', 'gw.left.off', { size: 13, h: 40, on: !f.wleft })]));
+  k.push(settingsSmallN('\ucf1c\uba74 \uc704\uc82f\uc758 \ud604\uc7ac \uc2dc\uac04 \uc544\ub798\uc5d0 \'\ud1f4\uadfc\uae4c\uc9c0 00\uc2dc\uac0400\ubd84\' \u00b7 \ucd9c\uadfc\uc774 \ub354 \uac00\uae4c\uc6b0\uba74 \'\ucd9c\uadfc\uae4c\uc9c0 00\uc2dc\uac0400\ubd84\' \uc774 \ub098\uc640\uc694(\uc704\uc758 \ucd9c\uadfc\u00b7\ud1f4\uadfc \uc2dc\uac01\uacfc \uc694\uc77c \uae30\uc900, 1\ubd84\ub9c8\ub2e4 \ubc14\ub00c\uc5b4\uc694).', 0, 8));
   k.push(settingsSmallN('\uc571\uc774 \ubc31\uadf8\ub77c\uc6b4\ub4dc\uc5d0\uc11c \uaebc\uc9c0\uba74 \uce90\ub9ad\ud130\uac00 \ud654\uba74\uc744 \ucf1c\ub3c4 \uc790\uace0 \uc788\uc744 \uc218 \uc788\uc5b4\uc694(3\ubd84 \uc548\uc5d0 \ub2e4\uc2dc \uae68\uc6cc\uc694). \ub35c \uaebc\uc9c0\uac8c \ud558\ub824\uba74 \uc544\ub798\ub97c \ub20c\ub7ec \ubcf4\uc138\uc694.', 0, 2));
   k.push(settingsNavN('\ubc30\ud130\ub9ac \ucd5c\uc801\ud654 \uc81c\uc678', '', settingsCall('bat.req'), true));
   k.push(settingsNavN('\uac24\ub7ed\uc2dc \uc808\uc804 \uc124\uc815 \uc5f4\uae30', '', settingsCall('sam.open'), true));
@@ -18189,10 +18192,28 @@ var CM_WS_DAYS = 14, CM_WS_VALID_MS = 90 * 60000, CM_WS_SHOW_MS = 3 * 60000;
 var CM_WS_BTN = { morn: '\ucd9c\uadfc\ud558\uae30', eve: '\ud1f4\uadfc\ud558\uae30' };
 var CM_WS_SAY = { morn: ['\uc624\ub298\ub3c4 \ud654\uc774\ud305!', ''], eve: ['\uc624\ub298\ub3c4 \uc218\uace0 \ub9ce\uc558\uc5b4\uc694', ''] };
 function cmWsMin(str, def) { var m = cmHm(str); return (m == null || m >= 1440) ? def : m; }
+// \u2500\u2500 s485 (YJ: \uc704\uc82f \ud604\uc7ac\uc2dc\uac04 \uc544\ub798 '\ud1f4\uadfc\uae4c\uc9c0 00\uc2dc\uac0400\ubd84 / \ucd9c\uadfc\uae4c\uc9c0 00\uc2dc\uac0400\ubd84'): \ub0a8\uc740 \uc2dc\uac04 \uae00\uc774 \uc140 \ub2e4\uc74c \ucd9c\uadfc\u00b7\ud1f4\uadfc \uc2dc\uac01 \ubaa9\ub85d \u2500\u2500
+//   cmWidgetScenes \uc758 \uc694\uccad\uc5d0 left:true \uac00 \uc788\uc73c\uba74 \uc751\ub2f5\uc5d0 lt:[{ k:'morn'|'eve', at }\u2026] \uac00 \ub354 \uc2e4\ub9b0\ub2e4(at \uc624\ub984\ucc28\uc21c, \uc9c0\uae08 \ubd84 \uc774\ud6c4\ub9cc, 14\uc77c\uce58).
+//   \u00b7 \uc124\uc815\ud55c \uc694\uc77c(days)\uc5d0 \ucd9c\uadfc\ud558\ub294 \ub0a0\ub9c8\ub2e4 \ucd9c\uadfc(morn) \uc2dc\uac01\uacfc \ud1f4\uadfc(eve) \uc2dc\uac01 \u2014 \uc7a5\uc18c\ub97c \uc815\ud588\ub294\uc9c0(on \u00b7 mOn \u00b7 eOn)\uc640\ub294 \uc0c1\uad00\uc5c6\ub2e4(\uc2dc\uac01\ub9cc \uc788\uc73c\uba74 \ub41c\ub2e4).
+//   \u00b7 \ud1f4\uadfc \uc2dc\uac01\uc774 \ucd9c\uadfc \uc2dc\uac01\ubcf4\ub2e4 \uc774\ub974\uac70\ub098 \uac19\uc73c\uba74(\ubc24\uc0d8 \uadfc\ubb34 22:00 \u2192 06:00) \ud1f4\uadfc\uc740 \ub2e4\uc74c \ub0a0\uc774\ub2e4. \uc5b4\uc81c \uc2dc\uc791\ud55c \ubc24\uc0d8 \uadfc\ubb34\uac00 \uc544\uc9c1 \uc548 \ub05d\ub0ac\uc744 \uc218 \uc788\uc5b4 \uc5b4\uc81c\ubd80\ud130 \uc13c\ub2e4.
+//   \uc571\uc740 '\ub2e4\uc74c \uc2dc\uac01\uc774 \ud1f4\uadfc\uc774\uba74 \ud1f4\uadfc\uae4c\uc9c0 \u00b7 \ucd9c\uadfc\uc774\uba74 \ucd9c\uadfc\uae4c\uc9c0' \uc640 \uadf8 \uc2dc\uac01\uae4c\uc9c0\uc758 \ubd84\ub9cc \ubcf4\uc5ec \uc900\ub2e4(\uacc4\uc0b0 \uaddc\uce59\uc740 \uc5ec\uae30 \ud55c \uacf3).
+function cmWidgetLeft(o, now) {
+  var days = cmDaysOf(o.days), p = cmParts(now), mm = cmWsMin(o.morn, 450), em = cmWsMin(o.eve, 1110), eAdd = em > mm ? 0 : 1440, nowMin = Math.floor(now / 60000) * 60000, lt = [];
+  for (var i = -1; i < CM_WS_DAYS; i++) {
+    var dd = new Date(Date.UTC(p.y, p.mo, p.d + i, 12, 0, 0, 0));
+    if (days.indexOf(dd.getUTCDay()) < 0) continue;
+    var m0 = Date.UTC(p.y, p.mo, p.d + i, 0, mm, 0, 0) - CM_KST, e0 = Date.UTC(p.y, p.mo, p.d + i, 0, em + eAdd, 0, 0) - CM_KST;
+    if (m0 > nowMin) lt.push({ k: 'morn', at: m0 });
+    if (e0 > nowMin) lt.push({ k: 'eve', at: e0 });
+  }
+  lt.sort(function (a, b) { return a.at - b.at; });
+  return lt;
+}
 function cmWidgetScenes(o) {
   o = o || {};
   var r = { v: CM_ALARM_V, validMs: CM_WS_VALID_MS, showMs: CM_WS_SHOW_MS, btn: CM_WS_BTN, say: CM_WS_SAY, list: [] };
   var now = Number(o.nowMs);
+  if (o.left === true && isFinite(now)) r.lt = cmWidgetLeft(o, now);
   if (!isFinite(now) || o.on !== true) return r;
   var days = cmDaysOf(o.days), p = cmParts(now), mm = cmWsMin(o.morn, 450), em = cmWsMin(o.eve, 1110);
   for (var i = 0; i < CM_WS_DAYS; i++) {

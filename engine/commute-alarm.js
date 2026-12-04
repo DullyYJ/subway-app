@@ -113,10 +113,28 @@ var CM_WS_DAYS = 14, CM_WS_VALID_MS = 90 * 60000, CM_WS_SHOW_MS = 3 * 60000;
 var CM_WS_BTN = { morn: '출근하기', eve: '퇴근하기' };
 var CM_WS_SAY = { morn: ['오늘도 화이팅!', ''], eve: ['오늘도 수고 많았어요', ''] };
 function cmWsMin(str, def) { var m = cmHm(str); return (m == null || m >= 1440) ? def : m; }
+// ── s485 (YJ: 위젯 현재시간 아래 '퇴근까지 00시간00분 / 출근까지 00시간00분'): 남은 시간 글이 셀 다음 출근·퇴근 시각 목록 ──
+//   cmWidgetScenes 의 요청에 left:true 가 있으면 응답에 lt:[{ k:'morn'|'eve', at }…] 가 더 실린다(at 오름차순, 지금 분 이후만, 14일치).
+//   · 설정한 요일(days)에 출근하는 날마다 출근(morn) 시각과 퇴근(eve) 시각 — 장소를 정했는지(on · mOn · eOn)와는 상관없다(시각만 있으면 된다).
+//   · 퇴근 시각이 출근 시각보다 이르거나 같으면(밤샘 근무 22:00 → 06:00) 퇴근은 다음 날이다. 어제 시작한 밤샘 근무가 아직 안 끝났을 수 있어 어제부터 센다.
+//   앱은 '다음 시각이 퇴근이면 퇴근까지 · 출근이면 출근까지' 와 그 시각까지의 분만 보여 준다(계산 규칙은 여기 한 곳).
+function cmWidgetLeft(o, now) {
+  var days = cmDaysOf(o.days), p = cmParts(now), mm = cmWsMin(o.morn, 450), em = cmWsMin(o.eve, 1110), eAdd = em > mm ? 0 : 1440, nowMin = Math.floor(now / 60000) * 60000, lt = [];
+  for (var i = -1; i < CM_WS_DAYS; i++) {
+    var dd = new Date(Date.UTC(p.y, p.mo, p.d + i, 12, 0, 0, 0));
+    if (days.indexOf(dd.getUTCDay()) < 0) continue;
+    var m0 = Date.UTC(p.y, p.mo, p.d + i, 0, mm, 0, 0) - CM_KST, e0 = Date.UTC(p.y, p.mo, p.d + i, 0, em + eAdd, 0, 0) - CM_KST;
+    if (m0 > nowMin) lt.push({ k: 'morn', at: m0 });
+    if (e0 > nowMin) lt.push({ k: 'eve', at: e0 });
+  }
+  lt.sort(function (a, b) { return a.at - b.at; });
+  return lt;
+}
 function cmWidgetScenes(o) {
   o = o || {};
   var r = { v: CM_ALARM_V, validMs: CM_WS_VALID_MS, showMs: CM_WS_SHOW_MS, btn: CM_WS_BTN, say: CM_WS_SAY, list: [] };
   var now = Number(o.nowMs);
+  if (o.left === true && isFinite(now)) r.lt = cmWidgetLeft(o, now);
   if (!isFinite(now) || o.on !== true) return r;
   var days = cmDaysOf(o.days), p = cmParts(now), mm = cmWsMin(o.morn, 450), em = cmWsMin(o.eve, 1110);
   for (var i = 0; i < CM_WS_DAYS; i++) {
@@ -150,4 +168,4 @@ function handleCommuteAlarm(request) {
   }, function () { return new Response(JSON.stringify({ ok: false, error: 'read-fail' }), { status: 400, headers: H }); });
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { cmWidgetScenes: cmWidgetScenes, cmDue: cmDue, cmOccurrences: cmOccurrences, cmPreDue: cmPreDue, handleCommuteAlarm: handleCommuteAlarm, CM_ALARM_V: CM_ALARM_V, CM_OS_DAYS: CM_OS_DAYS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { cmWidgetScenes: cmWidgetScenes, cmWidgetLeft: cmWidgetLeft, cmDue: cmDue, cmOccurrences: cmOccurrences, cmPreDue: cmPreDue, handleCommuteAlarm: handleCommuteAlarm, CM_ALARM_V: CM_ALARM_V, CM_OS_DAYS: CM_OS_DAYS };

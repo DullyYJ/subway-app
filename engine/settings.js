@@ -242,7 +242,7 @@ function settingsPageFacts(pf) {
     ph: ['plain', 'reco', 'alert2', 'alert1', 'quit'].indexOf(pf.ph) >= 0 ? pf.ph : '', left: settingsInt(pf.left, 0, 600, 0), stopped: settingsFlag(pf.stopped, false),
     more: Math.max(0, Math.min(999, Math.round(Number(pf.more)) || 0)),
     errs: (Array.isArray(pf.errs) ? pf.errs : []).slice(-40).map(function (e) { e = e && typeof e === 'object' ? e : {}; return { t: settingsStr(e.t, 24), m: settingsStr(e.m, 300), f: settingsStr(e.f, 200), s: settingsStr(e.s, 600), n: settingsInt(e.n, 1, 9999, 1) }; }),
-    roam: settingsInt(pf.roam, 2, 10, 6), mOn: settingsFlag(pf.mOn, false), eOn: settingsFlag(pf.eOn, false),
+    roam: settingsInt(pf.roam, 2, 10, 6), wleft: settingsFlag(pf.wleft, false), mOn: settingsFlag(pf.mOn, false), eOn: settingsFlag(pf.eOn, false),
     morn: settingsHm(pf.morn, '07:30'), eve: settingsHm(pf.eve, '18:30'), days: days,
     from: settingsStr(pf.from, 60), to: settingsStr(pf.to, 60), eFrom: settingsStr(pf.eFrom, 60), eTo: settingsStr(pf.eTo, 60),
     pop: settingsFlag(pf.pop, false),                                                       // 팝업(가운데 창)으로 열린 화면 — 뒤로 가기 줄 없이
@@ -413,6 +413,9 @@ function settingsPageGw(f) {
   k.push(settingsSmallN('2분 · 6분 추천 · 10분 사이에서 골라요', 0, 4));
   k.push(settingsSmallN(note + '\n자고 있는 동물들은 시계 위젯을 눌러 앱에 들어갔다 나오면 깨어나요.', 0, 8));
   k.push(settingsSmallN(gwNote, 4, 8));
+  k.push({ t: 'text', s: '남은 시간 표시', size: 13, bold: true, color: 'text', lh: 1.3, pad: [0, 6, 0, 6] });
+  k.push(settingsRowN([settingsBtnN('켜기', 'gw.left.on', { size: 13, h: 40, on: !!f.wleft }), settingsBtnN('끄기', 'gw.left.off', { size: 13, h: 40, on: !f.wleft })]));
+  k.push(settingsSmallN('켜면 위젯의 현재 시간 아래에 \'퇴근까지 00시간00분\' · 출근이 더 가까우면 \'출근까지 00시간00분\' 이 나와요(위의 출근·퇴근 시각과 요일 기준, 1분마다 바뀌어요).', 0, 8));
   k.push(settingsSmallN('앱이 백그라운드에서 꺼지면 캐릭터가 화면을 켜도 자고 있을 수 있어요(3분 안에 다시 깨워요). 덜 꺼지게 하려면 아래를 눌러 보세요.', 0, 2));
   k.push(settingsNavN('배터리 최적화 제외', '', settingsCall('bat.req'), true));
   k.push(settingsNavN('갤럭시 절전 설정 열기', '', settingsCall('sam.open'), true));
