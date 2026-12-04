@@ -4388,3 +4388,13 @@ YJ: "닫기버튼은 지워줘. 스크롤시 저 부분은 유지하고 현시�
 - **고침(`test/ride_eta.test.js`)**: 벽시계(Date.now) 대신 이 프로세스가 실제로 쓴 CPU 시간(`process.cpuUsage`)을 재고, 1000번 묶음을 3번 돌려 가장 빠른 값이 1초 미만인지 본다(`SHOW_CPU=1` 이면 값 출력).
 - **확인**: CPU 2개에 바쁜 프로세스 8개를 같이 돌려도 1000번 CPU 290~490ms(기준 1초). CI 시험 53개를 6개씩 동시에 두 번 돌려 모두 통과.
 - **보류(준비만 함)**: 지연 필터 `hmmStep` 가우시안 번짐 반복을 범위 안 칸만 돌게 바꾸면(같은 항 · 같은 순서라 결과 비트까지 같음 — 시뮬 12,738걸음 출력 해시 같음) 1000번 CPU 약 400 → 300ms. `engine/ride-eta.js` · `native/shell/RideEtaJ.java` · 워커 사본 각 한 줄 + 버전 s484 — 워커 배포 확인을 받지 못해 이번엔 올리지 않음.
+
+## s485 (2026-12-04) — 캐릭터 시계 위젯: 현재 시간 아래 '퇴근까지 00시간00분 / 출근까지 00시간00분' (설정 > 캐릭터 시계 위젯 > 남은 시간 표시 켜기/끄기 · 기본 꺼짐 · 새 APK + 엔진 `route-v2-2026-12-04s485`)
+- **YJ 요구**: 설정에서 켜면 위젯 시계 아래에 지금 기준 다음 퇴근/출근까지 남은 시간이 글로 나온다. 시각은 설정 > 출퇴근 브리핑의 출근·퇴근 시각과 요일을 그대로 쓴다(새 입력 없음). 기상 시각은 이번에 넣지 않았다.
+- **계산은 엔진(★ 엔진이 계산 · 앱은 그림만)**: `engine/commute-alarm.js` `cmWidgetLeft(o, now)` — 앞으로 14일(어제 밤샘 퇴근 포함)의 `{k:'morn'|'eve', at}` 목록 `lt`. `POST /commute-alarm {op:'wscene', left:true}` 응답에만 실린다(`left` 없으면 `lt` 없음 · 장소 설정(`on`)과 무관). 퇴근이 출근보다 이르면(밤샘) 퇴근은 다음 날로 본다.
+- **앱(자바, 요일·시각 규칙 없음)**: `WidgetLeft.next(now, lt)` 가 지금 분(초 버림) 다음 첫 시각을 골라 `퇴근까지 00시간00분`(가로 1줄) · `퇴근까지\n00시간00분`(세로 2줄)을 만든다. 100시간 넘어도 그대로. 목록이 다 지나면 글을 숨기고 다음 갱신(12시간 · 설정 변경 · 화면 켜짐) 때 다시 받는다.
+- **위젯 배치(`WidgetGeo` `setSub`)**: 글 줄만큼 시계를 위로 올리고 캐릭터 바닥(`ground`)도 줄여 겹치지 않는다. 꺼짐 · 출퇴근 장면(말풍선)일 땐 예전 배치와 똑같다. 레이아웃 4종에 `gw_left` TextView.
+- **갱신**: `WidgetCore` SCREEN 수신기에 `ACTION_TIME_TICK` — 화면이 켜져 있고 앱 프로세스가 살아 있으면 1분마다 글만 부분 갱신(`tickLeft`). 프로세스가 죽었으면 3분 로밍 알람 · 화면 켜짐 때 새로 그린다(최대 몇 분 늦을 수 있음). 글이 생기거나 사라질 땐 전체 다시 그림.
+- **설정 저장**: `GwCore.K_LEFT="gw_left"`(기본 0) · `setLeft`(gw.left.on/off) · `configJson` 의 `left` · `pageFacts` 의 `wleft`(`left` 는 개발자 화면 남은 초와 겹쳐 `wleft`). `ShellCore` 'gw' 화면이 눌림을 `PG_GWCFG` 로 보낸다. 엔진 `settingsPageGw` 에 '남은 시간 표시' 켜기/끄기 + 안내 글.
+- **시험**: `commute_alarm` +3 · `settings_engine` +2(허용 행동 목록 포함) · `widget_native` +2(엔진 `lt` → 자바 판독을 독립 계산과 9일·약 200시점 비교 · 레이아웃/순수성) · `WidgetLeftJvmTest`(82) · `ShellJvmTest` +1 · `shell_native` 컴파일 목록에 `WidgetLeft.java`.
+- **배포**: 앱은 `native-shell` 푸시 → CI APK. 엔진은 `sync-module.js engine/commute-alarm.js` + 설정 엔진 사본 교체 후 운영 route-v2 에 대시보드로 반영(운영 `/health` 버전 `route-v2-2026-12-04s485`).
