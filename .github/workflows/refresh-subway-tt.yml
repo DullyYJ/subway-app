@@ -28,7 +28,7 @@ concurrency:
   cancel-in-progress: false
 jobs:
   refresh:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04          # ubuntu-latest 가 26.04 로 바뀌자 Playwright 1.56.1 이 크롬을 못 깔아 실패(2026-12-03 #12) — 24.04 로 고정
     timeout-minutes: 170
     env:
       OUT: tools/collect-tt/out
