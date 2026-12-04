@@ -180,6 +180,10 @@ ok(odd.ok && all(odd).find(n => n.t === 'field').value.length === 12, '이상한
     ok(tg(N).map(n => n.key).join() === 'n.arrive,n.transfer,n.arrive_reco' && tg(N).map(n => n.on).join() === 'true,false,true', '알림 설정 팝업: 알림 알약 3개와 켜짐 상태');
     ok(tg(N).some(n => n.title === '하차 7분 전 추천') && !JSON.stringify(N).includes('5분') && texts(N).some(x => /알림 권한이 꺼져/.test(x)), '알림 설정 팝업: 하차 7분 전 추천 · 권한 안내');
     ok(flat(N.body).some(n => n.t === 'navrow' && n.act.v === 'pg.arr') && flat(N.body).some(n => n.t === 'button' && n.act.v === 'pg.back'), '알림 설정 팝업: 시험 줄 · 닫기');
+    {                                                                                   // s487: 무음일 때도 소리 — 새 앱(nloud 를 보냄)만 · 기본 꺼짐
+      const NL = v => tg(E.settingsScreen({ cap: 8, p: 'notif' }, Object.assign({}, F, { nloud: v })));
+      ok(NL(0).map(n => n.key).join() === 'n.arrive,n.transfer,n.arrive_reco,nloud' && NL(0)[3].on === false && NL(1)[3].on === true && /무음/.test(NL(1)[3].title), '알림 설정 팝업: 무음일 때도 소리 스위치(새 앱만)');
+    }
     ok(tg(C).map(n => n.key).join() === 'ovl,bg,rl' && tg(C).map(n => n.on).join() === 'true,false,true', '편의 기능 팝업: 오버레이 · 백그라운드 유지 · 안내 정확도 알약');
     ok(flat(C.body).some(n => n.t === 'navrow' && n.act.v === 'pg.gw') && flat(C.body).some(n => n.t === 'navrow' && n.act.v === 'pg.sam') && texts(C).some(x => /제한됨/.test(x)), '편의 기능 팝업: 캐릭터 시계 위젯 줄 · 갤럭시 절전 줄 · 배터리 제한 안내');
     ok(!flat(E.settingsScreen({ cap: 8, p: 'conv' }, Object.assign({}, F, { sam: 0, samw: 0 })).body).some(n => n.act && n.act.v === 'pg.sam') && tg(E.settingsScreen({ cap: 8, p: 'conv' }, Object.assign({}, F, { ig: 1 }))).find(n => n.key === 'bg').on === true, '편의 기능 팝업: 갤럭시가 아니면 절전 줄 없음 · 배터리 최적화 제외면 켜짐');
