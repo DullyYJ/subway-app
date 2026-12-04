@@ -58,6 +58,8 @@ public final class ShellCore {
     /** 처음 설치 때 이어서 묻는 기기 설정 안내를 이미 보여 줬는가(평생 한 번 — 웹 gdm_bat_asked_at · gdm_sam_asked_at · gdm_ovl_asked_at). 알림 권한은 한 번만 묻는다. */
     public static final String K_SETUPV = "setup_v", K_BATASK = "bat_ask", K_SAMASK = "sam_ask", K_OVLASK = "ovl_ask", K_NOTIFASK = "notif_ask";
     public static final String K_ID = "comm_id", K_THEME = "theme", K_RIDELOG_OFF = "ride_log_off";
+    /** s487: 하차 · 환승 알림을 무음 · 진동 모드에서도 알람 소리로(기본 꺼짐). RideService 가 같은 설정 파일에서 읽는다. */
+    public static final String K_LOUD = "ride_loud";
     public static final String[] NOTIF = { "arrive", "transfer", "arrive_reco" };
     public static final String THEME_DEFAULT = "pastel";
 
@@ -91,7 +93,7 @@ public final class ShellCore {
             if (i > 0) b.append(',');
             b.append(q(NOTIF[i])).append(':').append("0".equals(st.get("np_" + NOTIF[i], "1")) ? 0 : 1);
         }
-        b.append('}').append(",\"npd\":").append(notifDenied ? 1 : 0);
+        b.append('}').append(",\"npd\":").append(notifDenied ? 1 : 0).append(",\"nloud\":").append("1".equals(st.get(K_LOUD, "0")) ? 1 : 0);
         b.append(",\"ovl\":").append(ovlOn(st.get(K_OVL, "")) ? 1 : 0).append(",\"gr\":").append(granted ? 1 : 0).append(",\"sup\":").append(supported ? 1 : 0);
         b.append(",\"sam\":").append("1".equals(st.get(K_SAM, "0")) ? 1 : 0).append(",\"samw\":").append("1".equals(st.get(K_SAMW, "0")) ? 1 : 0);
         b.append(",\"ig\":").append(ig ? 1 : 0);
@@ -243,6 +245,7 @@ public final class ShellCore {
                     for (String n : NOTIF) if (n.equals(k)) { st.put("np_" + k, on ? "1" : "0"); return PG_RENDER; }
                     return PG_NONE;
                 }
+                if ("nloud".equals(key) && "notif".equals(page)) { st.put(K_LOUD, on ? "1" : "0"); return PG_RENDER; }      // s487: 무음일 때도 소리
                 if (!"conv".equals(page)) return PG_NONE;
                 if ("rl".equals(key)) { st.put(K_RIDELOG_OFF, on ? "0" : "1"); return PG_RENDER; }
                 if ("ovl".equals(key)) { st.put(K_OVL, on ? "1" : "0"); return on && !granted ? PG_NEEDPERM : PG_RENDER; }

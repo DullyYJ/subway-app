@@ -118,9 +118,18 @@ public class RideService extends Service {
     static void clearSaved(Context c) { try { c.getSharedPreferences(PREFS, MODE_PRIVATE).edit().remove(KEY_SAVED).apply(); } catch (Throwable ignored) { } }
     static void start(Context c) {
         endReason = "";
-        Intent i = new Intent(c, RideService.class).setAction(ACT_START);
+        go(c, false);
+    }
+    /** fresh = 새 경로로 막 시작했다 — 서비스가 아직 살아 있으면(이전 안내를 끝내자마자 다시 시작) 이전 경로 대신 방금 저장한 새 경로로 바꾼다(s487). */
+    static void start(Context c, boolean fresh) {
+        endReason = "";
+        go(c, fresh);
+    }
+    private static void go(Context c, boolean fresh) {
+        Intent i = new Intent(c, RideService.class).setAction(ACT_START).putExtra(EX_FRESH, fresh);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }
+    static final String EX_FRESH = "fresh";
     static void stop(Context c) {
         endReason = "user";
         clearSaved(c);
@@ -145,6 +154,11 @@ public class RideService extends Service {
             stopSelf(); return START_NOT_STICKY;
         }
         if (core == null) core = restored;
+        else if (intent != null && intent.getBooleanExtra(EX_FRESH, false) && core != restored) {
+            final RideCore nc = restored;                                          // s487: 걸음 스레드에서 바꾼다 — 걷던 걸음이 끝난 뒤에 이전 경로를 새 경로로(이전 경로의 알림 기록은 버린다)
+            if (h != null && running) h.postAtFrontOfQueue(new Runnable() { @Override public void run() { core = nc; save(RideService.this, nc); publish(); updateOngoing(); } });
+            else core = nc;
+        }
         inst = this;
         ensureChannels();
         startFg(ongoing());
@@ -449,8 +463,26 @@ public class RideService extends Service {
         try {
             Vibrator v = (Vibrator) getSystemService(Context.VIBRATOR_SERVICE);
             if (v != null && v.hasVibrator()) {
-                if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(s.vib, -1)); else v.vibrate(s.vib, -1);
+                // s487 (YJ: 무음 · 잠금 화면에서도 소리 · 진동): '알람' 용도로 울려야 무음 모드에서도 기기가 진동을 막지 않는다
+                if (Build.VERSION.SDK_INT >= 33) v.vibrate(VibrationEffect.createWaveform(s.vib, -1), android.os.VibrationAttributes.createForUsage(android.os.VibrationAttributes.USAGE_ALARM));
+                else if (Build.VERSION.SDK_INT >= 26) v.vibrate(VibrationEffect.createWaveform(s.vib, -1), new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+                else v.vibrate(s.vib, -1);
             }
+        } catch (Throwable ignored) { }
+        loudIfSilent();
+    }
+    /** s487: 설정 > 알림 설정 > '무음일 때도 소리'를 켰고 지금 무음 · 진동 모드면 알람 소리 길로 한 번 울린다(소리 모드면 알림 채널 소리가 이미 난다). */
+    private void loudIfSilent() {
+        try {
+            if (!"1".equals(getSharedPreferences(ShellActivity.PREFS, MODE_PRIVATE).getString(ShellCore.K_LOUD, "0"))) return;
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(Context.AUDIO_SERVICE);
+            if (am == null || am.getRingerMode() == android.media.AudioManager.RINGER_MODE_NORMAL) return;
+            final android.media.Ringtone r = android.media.RingtoneManager.getRingtone(this, android.provider.Settings.System.DEFAULT_NOTIFICATION_URI);
+            if (r == null) return;
+            if (Build.VERSION.SDK_INT >= 28) r.setAudioAttributes(new android.media.AudioAttributes.Builder().setUsage(android.media.AudioAttributes.USAGE_ALARM).setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION).build());
+            else r.setStreamType(android.media.AudioManager.STREAM_ALARM);
+            r.play();
+            if (h != null) h.postDelayed(new Runnable() { @Override public void run() { try { r.stop(); } catch (Throwable ignored) { } } }, 4000L);
         } catch (Throwable ignored) { }
     }
 }

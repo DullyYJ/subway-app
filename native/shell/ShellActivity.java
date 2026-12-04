@@ -5316,7 +5316,7 @@ public class ShellActivity extends Activity {
             if (err.length() > 0) { toast(err); try { ErrLog.record(this, new IllegalStateException("RIDE_START " + err), false); } catch (Throwable ignored) { } return; }
             RideService.save(ShellActivity.this, ride);
             store.put(ShellCore.K_RIDESNAP, home.rideSnapshot());
-            try { RideService.start(ShellActivity.this); } catch (Throwable t) { toast("탑승 안내를 켜지 못했어요"); try { ErrLog.record(this, t, false); } catch (Throwable ignored) { } return; }
+            try { RideService.start(ShellActivity.this, true); } catch (Throwable t) { toast("탑승 안내를 켜지 못했어요"); try { ErrLog.record(this, t, false); } catch (Throwable ignored) { } return; }
             home.rideRouteId = rid; rideSeq = seqRoute; lostN = 0;
             rideGraceUntil = System.currentTimeMillis() + 8000L;
             home.setRide(ride.rideJson(), ride.lvJson()); chatRouteSync();

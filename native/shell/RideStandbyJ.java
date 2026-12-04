@@ -2118,6 +2118,16 @@ final class RideStandbyJ {
         mtqTick(st, now, notes);                                              // s337: 탑승 때 내 열차 번호를 못 붙였으면 곧 한 번 실시간으로 확인
         if (ttNow(st, eta, passes)) rtWatch(st, tr, now, etaMs, notes);      // s334: 평상시 0회 — 로컬 시각표와 GPS 가 2분 반 넘게 어긋날 때만(쿨타임 1분)
         Map<String, Object> askRt = rtAsk(st, now);                       // s231 실시간 노선의 영점 강제 직후 한 번(최대 2회) 내 열차를 묻는다
+        // s487 (YJ: 목적지 근처에서 알람을 걸면 바로 울리지 않게): 처음 탄 순간 이미 2정거장 남은 대상의 '2정거장 전'은 건너뛴다(엔진 ride-standby.js 와 같다)
+        if (st.get("wait") == null && !truthy(st.get("al0"))) {
+            int p0 = -1; List<Object> sq0 = l(cfg.get("seq"));
+            if (sq0 != null) for (int q0 = 0; q0 < sq0.size(); q0++) { if (num(sq0.get(q0)) <= curIdx) p0 = q0; else break; }
+            if (p0 >= 0) {
+                st.put("al0", 1.0);
+                List<Object> tg0 = p0 == 0 ? l(cfg.get("targets")) : null;          // 첫 걸음이 승차역 그 자리일 때만(늦게 잡힌 탑승에서 정상 알림을 지우지 않게)
+                if (tg0 != null) for (Object t0 : tg0) if (t0 != null && gn(t0, "seqPos") == 2) fired.put(ns(gn(t0, "nodeIdx")) + "_2", 1.0);
+            }
+        }
         Al al = alerts(cfg, fired, curIdx, etaMs, now);
         // 경로 이탈
         Map<String, Object> offRes = null; boolean offActive = false;
