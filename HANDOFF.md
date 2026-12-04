@@ -4406,3 +4406,11 @@ YJ: "닫기버튼은 지워줘. 스크롤시 저 부분은 유지하고 현시�
 - **앱(자바)**: 새 `WlCore`(순수: 목록 `wl_items` · 초안 `wl_draft` · `owns/mainAct/act/pageFacts`). `ShellActivity`: 설정 첫 화면 눌림 → `wlMainAct`(스위치 → 위젯 설정 다시 적고 화면 갱신 / 추가·항목 → 가운데 팝업 `wl`), 팝업 눌림 → `wlAct`(눌릴 때마다 이름칸 글을 초안에 옮김 · 저장/삭제 → 닫고 `wlSync` + `cmReload`). 팝업은 키보드에 맞춰 줄어든다(ADJUST_RESIZE). `GwCore.configJson` 에 `wl`, `WidgetCore.Cfg.wl` → `WidgetSceneCore.reqBody/sig(..., wl)`(left 이고 wl 이 있을 때만 실림 · 없으면 예전과 같은 요청/서명), `parse` 가 `k:'c'`/`nm` 를 읽음(lt 240칸까지), `WidgetLeft` 가 '이름까지'. 위젯 설정 화면(gw)의 켜기/끄기 줄은 그대로 둔다.
 - **시험**: `settings_engine` +24 · `commute_alarm` +5(한 분씩 훑는 기준과 같음 포함) · `ShellJvmTest` +19(WlCore) · `WidgetSceneJvmTest` +4 · `WidgetLeftJvmTest` +6 · javac 목록에 `WlCore`(shell_native · ride_local).
 - **배포**: 앱은 `native-shell` 푸시 → CI APK. 엔진은 `sync-module.js engine/commute-alarm.js --version route-v2-2026-12-04s486` + 설정 엔진 사본 교체 → 운영 route-v2.
+
+## s487 (2026-12-04) — 하차 알람 점검 후 손봄(YJ: "전부 진행") + 9호선 시각표 갱신 워크플로 복구 (새 APK + 엔진 `route-v2-2026-12-04s487`)
+- **① 타자마자 울림**: 처음 탄 걸음(대기 끝 · 승차역 그 자리, p0 = 0)에서 이미 2정거장 남은 대상의 '2정거장 전'(키 `노드_2`)을 보낸 것으로 처리 — '1정거장 전 · 도착'은 그대로. 엔진 `ride-standby.js`(rsAlerts 앞) · 폰 `RideStandbyJ`(alerts 앞) 같은 규칙, 상태 `st.al0`. 첫 걸음이 승차역보다 늦게 잡히면(p0 > 0) 아무것도 지우지 않는다(s473 동탄 시험이 잡아 줌).
+- **② 이전 안내가 남아 있을 때**: `RideService.start(c, true)`(새 경로 시작 · `rideCommit`) — 서비스가 아직 살아 있으면 걸음 스레드에서 `core` 를 방금 저장한 새 경로로 바꾼다(이전엔 `core == null` 일 때만 받아 이전 경로가 남을 수 있었음). 다시 켜기(onResume 등)는 그대로 `start(c)`.
+- **③ 다음 날**: 손댈 것 없음 — 도착 5분 뒤 종료 · 경로 마지막 도착 + 10분 지나면 종료(deadline) · 30분 넘은 저장본은 되살리지 않음.
+- **④ 무음 · 잠금**: 하차 · 환승 알림 진동을 '알람' 용도(API 33+ `VibrationAttributes.USAGE_ALARM`, 26~32 `AudioAttributes USAGE_ALARM`)로 — 무음에서도 진동. 설정 > 알림 설정 팝업에 '무음일 때도 소리'(`nloud`, 기본 꺼짐, 저장 `ride_loud`) — 켜면 무음 · 진동 모드에서 알람 소리 길로 4초 울림(`RideService.loudIfSilent`). 소리 모드면 채널 소리 그대로.
+- **9호선 11/16 새 시각표**: 매달 3일 자동 갱신(#12)이 9호선 38역 변경을 찾았으나 ① GitHub `ubuntu-latest`(26.04)에서 Playwright 설치 실패 → `runs-on: ubuntu-24.04` ② 없어진 웹 UI 시험(`next_train_*.ui.test.js`)을 부르던 단계 → `next_train_timetable · late · live_first · ride_eta` 로 바꾸고 Playwright 단계 삭제. 다시 돌림(#14).
+- **시험**: `settings_engine` +1(nloud) · `ShellJvmTest` +2(nloud) · 탑승 시험 15묶음(ride_standby · ride_local · s471~s473 · ride_alert …) 통과.
