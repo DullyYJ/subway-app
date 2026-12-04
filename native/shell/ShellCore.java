@@ -78,7 +78,8 @@ public final class ShellCore {
         b.append(",\"cm\":").append(CmCore.on(st) ? 1 : 0);
         b.append(",\"cmi\":1,\"cmh\":1,\"cmf\":").append(CmCore.inlineFacts(st));                          // s278: 출퇴근 브리핑을 설정 화면 안에 펼친다(옛 엔진은 모르는 칸이라 무시)
         b.append(",\"errn\":").append(ErrCore.count(st));
-        b.append(",\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\"]");                           // 이 앱이 열 수 있는 하위 화면(나머지 줄은 엔진이 감춘다)
+        b.append(",\"wlc\":1,\"wleft\":").append(GwCore.left(st)).append(",\"wl\":").append(WlCore.itemsJson(st));                 // s486: 남은 시간 알림 카드(스위치 · 내 알림 목록)
+        b.append(",\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\",\"wl\"]");                           // 이 앱이 열 수 있는 하위 화면(나머지 줄은 엔진이 감춘다)
         b.append(",\"rl\":").append("1".equals(st.get(K_RIDELOG_OFF, "0")) ? 0 : 1);
         b.append(",\"th\":").append(q(theme(st))).append('}');
         return b.toString();

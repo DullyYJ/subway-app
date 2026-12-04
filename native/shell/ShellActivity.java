@@ -1787,6 +1787,9 @@ public class ShellActivity extends Activity {
                 else if ("call".equals(a.a)) homeAct(a.v, body.fields());
                 else if ("open".equals(a.a)) apply(ShellCore.linkEffect(a.url));
                 return;
+            } else if (ShellCore.S_SETTINGS.equals(screenName()) && WlCore.owns(a.a, a.v, a.key)) {
+                wlMainAct(a.a, a.v, a.key, on);                              // s486: 남은 시간 알림 카드(스위치 · + 추가 · 항목)
+                return;
             } else if (ShellCore.S_SETTINGS.equals(screenName()) && cmInlineOwns(a)) {
                 cmInlineAct(a.a, a.v, a.key, on, "pk.n".equals(a.v) ? a.id : (a.v != null && a.v.startsWith("pk.save.") ? body.fields().get("cmp." + a.v.substring(8)) : null));
                 return;
@@ -5757,7 +5760,7 @@ public class ShellActivity extends Activity {
         if ("cm".equals(page) && !"tp".equals(cm.sub)) { cm.sub = ""; cm.pop = false; cm.clearBus(); }          // 설정 화면 안 패널이 시각 고르기만 시트로 열 때(sub=tp)는 그대로
         sheetName = ShellCore.S_SETPG;
         final boolean tpPop = "cm".equals(page) && cm.pop && "tp".equals(cm.sub);                        // 시각 고르기 · 출퇴근 브리핑 알림 창도 가운데 팝업
-        final boolean pop = "locd".equals(page) || "cmb".equals(page) || ShellCore.isMenuPage(page) || tpPop || ShellCore.isAskPage(page);                              // 위치 안내 · 처음 설치 안내는 웹처럼 가운데 팝업(바깥은 어둡게)
+        final boolean pop = "locd".equals(page) || "cmb".equals(page) || "wl".equals(page) || ShellCore.isMenuPage(page) || tpPop || ShellCore.isAskPage(page);                              // 위치 안내 · 처음 설치 안내는 웹처럼 가운데 팝업(바깥은 어둡게)
         popSheet = pop;
         final boolean sp = pop && slidePop(page);
         sheetView = new ScreenView(this);
@@ -5781,7 +5784,7 @@ public class ShellActivity extends Activity {
                 box.setAlpha(0f); popBox = box; popSlide = true; popRevealed = false; popRevealQ = false; popLeaving = false; popGot = false;
                 sheet.setContentView(root);
             } else sheet.setContentView(box);
-            boolean soft = tpPop || "cmb".equals(page) || ShellCore.isMenuPage(page);                                              // 시각 · 브리핑 창은 바깥을 누르거나 뒤로 가기로도 닫힌다
+            boolean soft = tpPop || "cmb".equals(page) || "wl".equals(page) || ShellCore.isMenuPage(page);                                              // 시각 · 브리핑 창은 바깥을 누르거나 뒤로 가기로도 닫힌다
             sheet.setCancelable(soft); sheet.setCanceledOnTouchOutside(soft);
             if (soft) sheet.setOnCancelListener(new android.content.DialogInterface.OnCancelListener() { @Override public void onCancel(android.content.DialogInterface di) {
                 if (tpPop) { cm.sub = ""; cm.pop = false; cmFromInline = false; }
@@ -5793,6 +5796,7 @@ public class ShellActivity extends Activity {
             float h0 = tpPop ? Math.min(tpPopH > 0f ? tpPopH : 390f, sh0 * 0.9f) : 200f;                // s346: 시각 고르기는 지난번 높이로 처음부터 알맞게(빈 작은 상자가 떴다 커지지 않게)
             if (sp) w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT);
             else w.setLayout(Math.round(Math.min(sw - 44f, 400f) * dpr), Math.round(h0 * dpr));          // 높이는 엔진 화면이 정한 글 높이로 곧 맞춘다(onContentH)
+            if ("wl".equals(page)) w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE | android.view.WindowManager.LayoutParams.SOFT_INPUT_STATE_HIDDEN);          // s486: 이름 입력칸 — 키보드가 올라와도 창이 줄어들어 가려지지 않게
             w.setGravity(android.view.Gravity.CENTER);
             w.setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(0x00000000));
             w.addFlags(android.view.WindowManager.LayoutParams.FLAG_DIM_BEHIND);
@@ -5812,6 +5816,7 @@ public class ShellActivity extends Activity {
         loadSetPage();
     }
     private String setPageUrl() {
+        if ("wl".equals(setPage)) return ShellCore.pageUrlPlain("wl", WlCore.pageFacts(store));
         if (ShellCore.isMenuPage(setPage)) return ShellCore.pageUrlPlain(setPage, ShellCore.popFacts(store, PowerInfo.read(this).ig, RideOverlay.allowed(this), RideOverlay.supported(), !notifOk()));
         return "sam".equals(setPage) ? ShellCore.pageUrlSam(PowerInfo.read(this).pageFacts())
             : "cmb".equals(setPage) ? ShellCore.pageUrlPlain("cmb", cmbFacts())
@@ -5921,6 +5926,23 @@ public class ShellActivity extends Activity {
         if ("set".equals(a.a)) return "cm".equals(a.key);
         return "call".equals(a.a) && a.v != null && (a.v.startsWith("cm.") || a.v.startsWith("pk."));
     }
+    // ── s486: 남은 시간 알림 — 설정 첫 화면의 카드(스위치 · 추가 · 항목)와 추가·수정 팝업(wl). 글 · 모양 · 시각 계산은 엔진, 여기는 값을 적고 위젯에 알린다 ──
+    private void wlMainAct(String a, String v, String key, boolean on) {
+        int r = WlCore.mainAct(store, a, v, key, on);
+        if (r == WlCore.R_TOGGLE) { wlSync(); cmReload(); return; }
+        if (r == WlCore.R_OPEN) openSetPage("wl");
+    }
+    private void wlAct(String v) {
+        Map<String, String> f = sheetView == null ? null : sheetView.fields();
+        int r = WlCore.act(store, v, f == null ? null : f.get("wln"));
+        if (r == WlCore.R_RENDER) { loadSetPage(); return; }
+        if (r == WlCore.R_CLOSE) { closeSheet(); return; }
+        if (r == WlCore.R_SAVED || r == WlCore.R_FULL) { closeSheet(); wlSync(); cmReload(); }
+    }
+    /** 내 알림 · 스위치가 바뀌었다 — 위젯 설정(wl · left)을 다시 적어 엔진에서 새 목록을 받게 한다. */
+    private void wlSync() {
+        try { WidgetCore.setConfigJson(getApplicationContext(), GwCore.configJson(store)); } catch (Throwable ignored) { }
+    }
     private void cmInlineAct(String a, String v, String key, boolean on, String q) {
         int r = cm.act(store, a, v, key, on, q);
         if ((r & CmCore.R_RESCHED) != 0) { CommuteAlarm.rescheduleAsync(this); gwSync(false); }
@@ -6004,6 +6026,7 @@ public class ShellActivity extends Activity {
         if (popLeaving) return;                                          // 사라지는 중인 안내 창의 단추는 이미 눌린 것
         if ("cm".equals(setPage)) { cmAct(a, v, key, on, null); return; }
         if ("cmb".equals(setPage)) { if ("call".equals(a)) cmbAct(v); return; }
+        if ("wl".equals(setPage)) { if ("call".equals(a)) wlAct(v); return; }
         int r = ShellCore.routePage(store, setPage, a, v, key, on, RideOverlay.allowed(this));
         if (r == ShellCore.PG_SUB) { openSetPage(v.substring(3), setPage); return; }                      // 팝업 안 줄 → 그 하위 화면(돌아오면 이 팝업)
         if (r == ShellCore.PG_BATOFF) { toast("기기 설정 > 배터리에서 '제한 없음'을 바꿀 수 있어요"); PowerInfo.openAppInfo(this); return; }

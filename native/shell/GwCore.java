@@ -95,7 +95,7 @@ public final class GwCore {
         b.append(",\"days\":[");
         if (d.isEmpty()) b.append("0,1,2,3,4,5,6");
         else for (int i = 0; i < d.size(); i++) { if (i > 0) b.append(','); b.append(d.get(i)); }
-        b.append("],\"roam\":").append(roam(st)).append(",\"left\":").append(left(st));
+        b.append("],\"roam\":").append(roam(st)).append(",\"left\":").append(left(st)).append(",\"wl\":").append(WlCore.itemsJson(st));
         if (m != null) b.append(",\"mLat\":").append(m[0]).append(",\"mLng\":").append(m[1]);
         if (e != null) b.append(",\"eLat\":").append(e[0]).append(",\"eLng\":").append(e[1]);
         return b.append('}').toString();

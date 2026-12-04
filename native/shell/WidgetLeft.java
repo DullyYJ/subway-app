@@ -14,16 +14,18 @@ import java.util.Locale;
 public final class WidgetLeft {
     private WidgetLeft() { }
 
-    /** 목록 한 칸: kind = "morn"(출근) · "eve"(퇴근), at = 그 시각(ms). */
+    /** 목록 한 칸: kind = "morn"(출근) · "eve"(퇴근) · "c"(내가 만든 알림 — name 이 이름), at = 그 시각(ms). */
     public static final class Ev {
-        public final String kind; public final long at;
-        public Ev(String kind, long at) { this.kind = kind; this.at = at; }
+        public final String kind, name; public final long at;
+        public Ev(String kind, long at) { this(kind, at, ""); }
+        public Ev(String kind, long at, String name) { this.kind = kind; this.at = at; this.name = name == null ? "" : name; }
     }
 
     /** 결과: 어느 쪽까지인가(퇴근이면 true) · 남은 분. */
     public static final class Res {
         public final boolean toEve; public final long minutes; public final String label;
-        Res(boolean toEve, long minutes) { this.toEve = toEve; this.minutes = minutes; this.label = toEve ? "퇴근까지" : "출근까지"; }
+        Res(boolean toEve, long minutes) { this(toEve, minutes, toEve ? "퇴근까지" : "출근까지"); }
+        Res(boolean toEve, long minutes, String label) { this.toEve = toEve; this.minutes = minutes; this.label = label; }
         public long hours() { return minutes / 60L; }
         public int mins() { return (int) (minutes % 60L); }
         /** "00시간00분" */
@@ -41,6 +43,7 @@ public final class WidgetLeft {
         Ev best = null;
         for (Ev e : list) if (e.at > now && (best == null || e.at < best.at)) best = e;
         if (best == null) return null;
+        if ("c".equals(best.kind)) return new Res(false, (best.at - now) / 60000L, (best.name.length() == 0 ? "일정" : best.name) + "까지");     // s486: 내 알림은 '이름까지'
         return new Res("eve".equals(best.kind), (best.at - now) / 60000L);
     }
 }

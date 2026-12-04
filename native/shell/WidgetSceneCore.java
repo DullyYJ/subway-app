@@ -53,16 +53,20 @@ final class WidgetSceneCore {
     /** POST /commute-alarm 본문(op:'wscene'). days[i] = 요일 i(0=일 … 6=토)를 켰나. */
     static String reqBody(long nowMs, boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days) { return reqBody(nowMs, on, mOn, eOn, morn, eve, days, false); }
     /** left = 남은 시간 글을 켰다 — 엔진이 다음 출근·퇴근 시각 목록(lt)도 함께 준다. */
-    static String reqBody(long nowMs, boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days, boolean left) {
+    static String reqBody(long nowMs, boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days, boolean left) { return reqBody(nowMs, on, mOn, eOn, morn, eve, days, left, null); }
+    /** wl = 내 남은 시간 알림 목록 JSON 배열(WlCore.itemsJson) — left 일 때만 실린다(엔진이 lt 에 { k:'c', nm, at } 로 더한다). */
+    static String reqBody(long nowMs, boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days, boolean left, String wl) {
         StringBuilder d = new StringBuilder();
         for (int i = 0; i < 7 && days != null && i < days.length; i++) if (days[i]) { if (d.length() > 0) d.append(','); d.append(i); }
-        return "{\"op\":\"wscene\",\"nowMs\":" + nowMs + ",\"on\":" + on + ",\"mOn\":" + mOn + ",\"eOn\":" + eOn + ",\"morn\":" + q(morn) + ",\"eve\":" + q(eve) + ",\"days\":[" + d + "]" + (left ? ",\"left\":true" : "") + "}";
+        return "{\"op\":\"wscene\",\"nowMs\":" + nowMs + ",\"on\":" + on + ",\"mOn\":" + mOn + ",\"eOn\":" + eOn + ",\"morn\":" + q(morn) + ",\"eve\":" + q(eve) + ",\"days\":[" + d + "]" + (left ? ",\"left\":true" : "") + (left && hasWl(wl) ? ",\"wl\":" + wl : "") + "}";
     }
     /** 이 설정으로 받은 목록인지 가리는 서명 — 설정이 바뀌면 옛 목록은 쓰지 않는다. */
     static String sig(boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days) { return sig(on, mOn, eOn, morn, eve, days, false); }
-    static String sig(boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days, boolean left) {
+    static String sig(boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days, boolean left) { return sig(on, mOn, eOn, morn, eve, days, left, null); }
+    static String sig(boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days, boolean left, String wl) {
         StringBuilder b = new StringBuilder(left ? "L" : "").append(on ? 1 : 0).append(mOn ? 1 : 0).append(eOn ? 1 : 0).append('|').append(morn).append('|').append(eve).append('|');
         for (int i = 0; i < 7 && days != null && i < days.length; i++) b.append(days[i] ? '1' : '0');
+        if (left && hasWl(wl)) b.append("|w").append(wl);                      // s486: 내 알림이 바뀌면 옛 목록은 쓰지 않는다
         return b.toString();
     }
 
@@ -95,16 +99,18 @@ final class WidgetSceneCore {
             }
             if (m.get("lt") instanceof List) {
                 List<Object> t = (List<Object>) m.get("lt");
-                for (int i = 0; i < t.size() && i < 80; i++) {
+                for (int i = 0; i < t.size() && i < 240; i++) {                       // s486: 내 알림(최대 6개 x 14일)까지 실려 늘었다
                     if (!(t.get(i) instanceof Map)) continue;
                     Map<String, Object> e = (Map<String, Object>) t.get(i);
                     String k = str(e.get("k")); long at = num(e.get("at"));
                     if (("morn".equals(k) || "eve".equals(k)) && at > 0L) p.lt.add(new WidgetLeft.Ev(k, at));
+                    else if ("c".equals(k) && at > 0L) { String nm = str(e.get("nm")).trim(); p.lt.add(new WidgetLeft.Ev(k, at, nm.length() == 0 ? "일정" : (nm.length() > 12 ? nm.substring(0, 12) : nm))); }
                 }
             }
             return p;
         } catch (ScreenCore.ParseError e) { return null; }
     }
+    static boolean hasWl(String wl) { return wl != null && wl.length() > 2 && wl.startsWith("[") && wl.length() < 1200; }
     static String q(String s) {                         // 시각 글자만 들어온다(HH:MM) — 따옴표·역슬래시만 막는다
         StringBuilder b = new StringBuilder("\"");
         for (int i = 0; s != null && i < s.length() && i < 12; i++) { char ch = s.charAt(i); if (ch == '"' || ch == '\\' || ch < 32) continue; b.append(ch); }

@@ -77,12 +77,13 @@ public final class WidgetCore {
         public boolean on, mOn = true, eOn = true; public String morn = "07:30", eve = "18:30"; public boolean[] days = new boolean[7];
         public double mLat, mLng, eLat, eLng; public boolean hasM, hasE; public int roamMin = WidgetSim.ROAM_MIN_DEF;
         public boolean left;                                    // s485: 시계 아래 '퇴근까지 00시간00분' 를 보일까(설정 > 캐릭터 시계 위젯)
+        public String wl = "[]";                                // s486: 내 남은 시간 알림 목록(JSON 배열) — 엔진이 시각을 센다
     }
     public static Cfg cfg(Context c) {
         Cfg f = new Cfg();
         try {
             JSONObject j = new JSONObject(sp(c).getString("cfg", "{}"));
-            f.left = j.optBoolean("left", false); f.on = j.optBoolean("on", false); f.mOn = j.optBoolean("mOn", true); f.eOn = j.optBoolean("eOn", true); f.morn = j.optString("morn", "07:30"); f.eve = j.optString("eve", "18:30");
+            f.left = j.optBoolean("left", false); JSONArray wa = j.optJSONArray("wl"); f.wl = wa == null ? "[]" : wa.toString(); f.on = j.optBoolean("on", false); f.mOn = j.optBoolean("mOn", true); f.eOn = j.optBoolean("eOn", true); f.morn = j.optString("morn", "07:30"); f.eve = j.optString("eve", "18:30");
             JSONArray d = j.optJSONArray("days");
             if (d == null || d.length() == 0) { for (int i = 0; i < 7; i++) f.days[i] = true; }
             else for (int i = 0; i < d.length(); i++) { int v = d.optInt(i, -1); if (v >= 0 && v < 7) f.days[v] = true; }
@@ -122,7 +123,7 @@ public final class WidgetCore {
         sp(c).edit().remove("scKind").remove("scKey").remove("scSay1").remove("scSay2").remove("scMood").remove("scBtn").remove("scUntil").remove("scFetched").remove("scShown").apply();
     }
     // ───────── 장면 목록(엔진이 정한 14일치) ─────────
-    static String cfgSig(Cfg f) { return WidgetSceneCore.sig(f.on, f.mOn, f.eOn, f.morn, f.eve, f.days, f.left); }
+    static String cfgSig(Cfg f) { return WidgetSceneCore.sig(f.on, f.mOn, f.eOn, f.morn, f.eve, f.days, f.left, f.wl); }
     /** 지금 설정으로 받아 둔 목록(설정이 바뀌었거나 못 받았으면 null). */
     static WidgetSceneCore.Plan plan(Context c) {
         SharedPreferences p = sp(c);
@@ -141,7 +142,7 @@ public final class WidgetCore {
         if (!force && have && now - p.getLong("wsAt", 0L) < PLAN_REFRESH_MS) return;
         if (!force && now - planTryAt < PLAN_RETRY_MS) return;
         planBusy = true; planTryAt = now;
-        final String body = WidgetSceneCore.reqBody(now, f.on, f.mOn, f.eOn, f.morn, f.eve, f.days, f.left), sig = cfgSig(f);
+        final String body = WidgetSceneCore.reqBody(now, f.on, f.mOn, f.eOn, f.morn, f.eve, f.days, f.left, f.wl), sig = cfgSig(f);
         new Thread(new Runnable() { @Override public void run() {
             boolean got = false;
             try {
