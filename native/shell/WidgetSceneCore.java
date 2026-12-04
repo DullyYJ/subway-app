@@ -25,6 +25,8 @@ final class WidgetSceneCore {
         String[] btn = { "", "" };                          // [morn, eve]
         String[][] say = { { "", "" }, { "", "" } };
         final List<Entry> list = new ArrayList<Entry>();
+        /** s485: 남은 시간 글이 셀 다음 출근·퇴근 시각(엔진 lt — 요청에 left 가 있을 때만 온다). */
+        final List<WidgetLeft.Ev> lt = new ArrayList<WidgetLeft.Ev>();
 
         static int ix(String kind) { return "eve".equals(kind) ? 1 : 0; }
         String btnOf(String kind) { return btn[ix(kind)]; }
@@ -49,14 +51,17 @@ final class WidgetSceneCore {
     }
 
     /** POST /commute-alarm 본문(op:'wscene'). days[i] = 요일 i(0=일 … 6=토)를 켰나. */
-    static String reqBody(long nowMs, boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days) {
+    static String reqBody(long nowMs, boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days) { return reqBody(nowMs, on, mOn, eOn, morn, eve, days, false); }
+    /** left = 남은 시간 글을 켰다 — 엔진이 다음 출근·퇴근 시각 목록(lt)도 함께 준다. */
+    static String reqBody(long nowMs, boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days, boolean left) {
         StringBuilder d = new StringBuilder();
         for (int i = 0; i < 7 && days != null && i < days.length; i++) if (days[i]) { if (d.length() > 0) d.append(','); d.append(i); }
-        return "{\"op\":\"wscene\",\"nowMs\":" + nowMs + ",\"on\":" + on + ",\"mOn\":" + mOn + ",\"eOn\":" + eOn + ",\"morn\":" + q(morn) + ",\"eve\":" + q(eve) + ",\"days\":[" + d + "]}";
+        return "{\"op\":\"wscene\",\"nowMs\":" + nowMs + ",\"on\":" + on + ",\"mOn\":" + mOn + ",\"eOn\":" + eOn + ",\"morn\":" + q(morn) + ",\"eve\":" + q(eve) + ",\"days\":[" + d + "]" + (left ? ",\"left\":true" : "") + "}";
     }
     /** 이 설정으로 받은 목록인지 가리는 서명 — 설정이 바뀌면 옛 목록은 쓰지 않는다. */
-    static String sig(boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days) {
-        StringBuilder b = new StringBuilder().append(on ? 1 : 0).append(mOn ? 1 : 0).append(eOn ? 1 : 0).append('|').append(morn).append('|').append(eve).append('|');
+    static String sig(boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days) { return sig(on, mOn, eOn, morn, eve, days, false); }
+    static String sig(boolean on, boolean mOn, boolean eOn, String morn, String eve, boolean[] days, boolean left) {
+        StringBuilder b = new StringBuilder(left ? "L" : "").append(on ? 1 : 0).append(mOn ? 1 : 0).append(eOn ? 1 : 0).append('|').append(morn).append('|').append(eve).append('|');
         for (int i = 0; i < 7 && days != null && i < days.length; i++) b.append(days[i] ? '1' : '0');
         return b.toString();
     }
@@ -87,6 +92,15 @@ final class WidgetSceneCore {
                 String k = str(e.get("k")), key = str(e.get("key"));
                 long at = num(e.get("at")), until = num(e.get("until"));
                 if (("morn".equals(k) || "eve".equals(k)) && key.length() > 0 && key.length() <= 40 && at > 0L && until > at) p.list.add(new Entry(k, key, at, until));
+            }
+            if (m.get("lt") instanceof List) {
+                List<Object> t = (List<Object>) m.get("lt");
+                for (int i = 0; i < t.size() && i < 80; i++) {
+                    if (!(t.get(i) instanceof Map)) continue;
+                    Map<String, Object> e = (Map<String, Object>) t.get(i);
+                    String k = str(e.get("k")); long at = num(e.get("at"));
+                    if (("morn".equals(k) || "eve".equals(k)) && at > 0L) p.lt.add(new WidgetLeft.Ev(k, at));
+                }
             }
             return p;
         } catch (ScreenCore.ParseError e) { return null; }

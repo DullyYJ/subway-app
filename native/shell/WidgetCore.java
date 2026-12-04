@@ -76,12 +76,13 @@ public final class WidgetCore {
     public static final class Cfg {
         public boolean on, mOn = true, eOn = true; public String morn = "07:30", eve = "18:30"; public boolean[] days = new boolean[7];
         public double mLat, mLng, eLat, eLng; public boolean hasM, hasE; public int roamMin = WidgetSim.ROAM_MIN_DEF;
+        public boolean left;                                    // s485: 시계 아래 '퇴근까지 00시간00분' 를 보일까(설정 > 캐릭터 시계 위젯)
     }
     public static Cfg cfg(Context c) {
         Cfg f = new Cfg();
         try {
             JSONObject j = new JSONObject(sp(c).getString("cfg", "{}"));
-            f.on = j.optBoolean("on", false); f.mOn = j.optBoolean("mOn", true); f.eOn = j.optBoolean("eOn", true); f.morn = j.optString("morn", "07:30"); f.eve = j.optString("eve", "18:30");
+            f.left = j.optBoolean("left", false); f.on = j.optBoolean("on", false); f.mOn = j.optBoolean("mOn", true); f.eOn = j.optBoolean("eOn", true); f.morn = j.optString("morn", "07:30"); f.eve = j.optString("eve", "18:30");
             JSONArray d = j.optJSONArray("days");
             if (d == null || d.length() == 0) { for (int i = 0; i < 7; i++) f.days[i] = true; }
             else for (int i = 0; i < d.length(); i++) { int v = d.optInt(i, -1); if (v >= 0 && v < 7) f.days[v] = true; }
@@ -121,7 +122,7 @@ public final class WidgetCore {
         sp(c).edit().remove("scKind").remove("scKey").remove("scSay1").remove("scSay2").remove("scMood").remove("scBtn").remove("scUntil").remove("scFetched").remove("scShown").apply();
     }
     // ───────── 장면 목록(엔진이 정한 14일치) ─────────
-    static String cfgSig(Cfg f) { return WidgetSceneCore.sig(f.on, f.mOn, f.eOn, f.morn, f.eve, f.days); }
+    static String cfgSig(Cfg f) { return WidgetSceneCore.sig(f.on, f.mOn, f.eOn, f.morn, f.eve, f.days, f.left); }
     /** 지금 설정으로 받아 둔 목록(설정이 바뀌었거나 못 받았으면 null). */
     static WidgetSceneCore.Plan plan(Context c) {
         SharedPreferences p = sp(c);
@@ -133,14 +134,14 @@ public final class WidgetCore {
     /** 목록이 없거나 12시간 넘었으면 엔진에서 새로 받는다(뒤 스레드 · 실패하면 5분 뒤에나 다시). 받으면 장면을 다시 판단하고 알람을 건다. */
     static void ensurePlan(final Context c, boolean force) {
         final Cfg f = cfg(c);
-        if (!f.on || planBusy) return;
+        if ((!f.on && !f.left) || planBusy) return;                 // s485: 남은 시간 글만 켜도 엔진 목록(lt)이 필요하다
         long now = System.currentTimeMillis();
         SharedPreferences p = sp(c);
         boolean have = cfgSig(f).equals(p.getString("wsSig", "")) && p.getString("wsPlan", "").length() > 0;
         if (!force && have && now - p.getLong("wsAt", 0L) < PLAN_REFRESH_MS) return;
         if (!force && now - planTryAt < PLAN_RETRY_MS) return;
         planBusy = true; planTryAt = now;
-        final String body = WidgetSceneCore.reqBody(now, f.on, f.mOn, f.eOn, f.morn, f.eve, f.days), sig = cfgSig(f);
+        final String body = WidgetSceneCore.reqBody(now, f.on, f.mOn, f.eOn, f.morn, f.eve, f.days, f.left), sig = cfgSig(f);
         new Thread(new Runnable() { @Override public void run() {
             boolean got = false;
             try {
@@ -336,7 +337,45 @@ public final class WidgetCore {
                 prev = g.bubLines; g.setCommute(true, l);
             }
         } else g.setCommute(false);
-        if (n.measuredFor != g.bubLines * 2 + (g.commute ? 1 : 0)) { measureClock(n); n.measuredFor = g.bubLines * 2 + (g.commute ? 1 : 0); }
+        remeasure(n);
+    }
+    /** 시계 자리·크기가 바뀌었을 때만(출퇴근 장면 · 말풍선 줄 수 · 남은 시간 글 켬/끔) 글꼴을 다시 잰다. */
+    static void remeasure(Inst n) {
+        WidgetGeo g = n.geo;
+        int key = g.bubLines * 2 + (g.commute ? 1 : 0) + (g.sub ? 1000 : 0);
+        if (n.measuredFor != key) { measureClock(n); n.measuredFor = key; }
+    }
+    /** s485: 시계 아래 '남은 시간' 글 자리를 켜거나 끈다(세로형 2줄 · 가로형 1줄). 글이 없는데 빈 자리를 남기지 않도록 show 는 '지금 보일 글이 있다' 일 때만 true. */
+    static void applySub(Inst n, boolean show) {
+        n.geo.setSub(show, n.vertical ? 2 : 1);
+        remeasure(n);
+    }
+    /** s485: 지금 시계 아래에 보일 글 — 설정에서 켰고, 엔진이 준 다음 출근·퇴근 시각(lt)이 남아 있을 때만(없으면 null). */
+    static WidgetLeft.Res leftNow(Context c, Cfg f) {
+        if (!f.left) return null;
+        WidgetSceneCore.Plan p = plan(c);
+        return p == null ? null : WidgetLeft.next(System.currentTimeMillis(), p.lt);
+    }
+    static String layoutName(Inst n) { return "gdm_widget_" + (n.vertical ? "v" : "h") + "_" + (n.dark ? "dark" : "light"); }
+    /** 1분마다(화면 켜져 있을 때): 남은 시간 글만 바꿔 올린다. 글이 생기거나 사라지는 순간(자리가 바뀜)이면 위젯을 다시 그린다. */
+    static void tickLeft(Context c) {
+        try {
+            Context a = c.getApplicationContext(); app = a;
+            Cfg f = cfg(a);
+            if (!f.left || !screenOn(a)) return;
+            Scene s = scene(a);
+            if (s.kind.length() > 0 && System.currentTimeMillis() < s.until) return;           // 출퇴근 장면 중엔 글을 숨긴다
+            WidgetLeft.Res r = leftNow(a, f);
+            AppWidgetManager m = AppWidgetManager.getInstance(a);
+            for (int id : ids(a)) {
+                Inst n = cached(a, id);
+                if (n.geo.sub != (r != null)) { refreshAll(a, true); return; }
+                if (r == null) continue;
+                RemoteViews rv = new RemoteViews(a.getPackageName(), rid(a, layoutName(n), "layout"));
+                rv.setTextViewText(rid(a, "gw_left", "id"), n.vertical ? r.lines() : r.line());
+                m.partiallyUpdateAppWidget(id, rv);
+            }
+        } catch (Exception ignored) { }
     }
     /** 말풍선 글이 상자 안에서 몇 줄이 되는지 실제 글꼴로 잰다(줄바꿈은 띄어쓰기에서, 한 낱말이 넘치면 글자 단위로). */
     static int bubbleLines(Inst n, String say) {
@@ -454,7 +493,7 @@ public final class WidgetCore {
     static int px(Inst n, float dp) { return Math.round(dp * n.den); }
 
     static RemoteViews views(Context c, Inst n, boolean full) {
-        String lay = "gdm_widget_" + (n.vertical ? "v" : "h") + "_" + (n.dark ? "dark" : "light");
+        String lay = layoutName(n);
         RemoteViews rv = new RemoteViews(c.getPackageName(), rid(c, lay, "layout"));
         int ov = rid(c, "gw_overlay", "id");
         if (!full) { rv.setImageViewBitmap(ov, n.bmp); return rv; }
@@ -479,6 +518,14 @@ public final class WidgetCore {
             rv.setOnClickPendingIntent(btn, goIntent(c, s.kind));
             rv.setOnClickPendingIntent(bub, communityIntent(c));
         }
+        int leftId = rid(c, "gw_left", "id");                       // s485: 시계 아래 '퇴근까지 00시간00분'
+        WidgetLeft.Res lr = (!commute && g.sub) ? leftNow(c, cfg(c)) : null;
+        if (lr != null) {
+            rv.setViewVisibility(leftId, android.view.View.VISIBLE);
+            rv.setTextViewText(leftId, n.vertical ? lr.lines() : lr.line());
+            rv.setTextViewTextSize(leftId, TypedValue.COMPLEX_UNIT_DIP, g.subTs);
+            rv.setViewPadding(leftId, 0, px(n, g.subT), 0, 0);
+        } else rv.setViewVisibility(leftId, android.view.View.GONE);
         rv.setOnClickPendingIntent(root, communityIntent(c));
         rv.setImageViewBitmap(ov, n.bmp);
         return rv;
@@ -507,10 +554,12 @@ public final class WidgetCore {
         AppWidgetManager m = AppWidgetManager.getInstance(a);
         Scene s = scene(a);
         boolean commute = s.kind.length() > 0 && System.currentTimeMillis() < s.until;
+        boolean showLeft = !commute && leftNow(a, cfg(a)) != null;        // s485: 보일 글이 있을 때만 시계 아래 자리를 비운다
         for (int id : ids(a)) {
             try {
                 Inst n = inst(a, id);
                 applyCommute(n, commute, commute ? sayText(s) : "");
+                applySub(n, showLeft);
                 if (commute) n.sim.setMode(WidgetSim.COMMUTE, s.mood); else n.sim.setMode(WidgetSim.NORMAL, null);
                 if (!running) settleFrame(n);
                 render(n);
@@ -536,13 +585,14 @@ public final class WidgetCore {
             String a = it == null ? null : it.getAction();
             if (Intent.ACTION_SCREEN_OFF.equals(a)) stop(c, true);
             else if (Intent.ACTION_SCREEN_ON.equals(a)) { awakeHold = true; try { reshuffle(c); evalScene(c); refreshAll(c, true); wake(c, "screen"); } finally { awakeHold = false; } }          // 켤 때마다 캐릭터가 바뀐다
+            else if (Intent.ACTION_TIME_TICK.equals(a)) tickLeft(c);                                                                                // s485: 1분마다 남은 시간 글(화면 켜져 있을 때만)
             else if (Intent.ACTION_USER_PRESENT.equals(a)) { if (evalScene(c)) refreshAll(c, true); wake(c, "screen"); }                                            // 잠금 해제 때는 다시 안 바꾼다(켜짐 직후 이어서 옴)
         }
     };
     static void ensureReceiver(Context c) {
         if (rcvOn) return;
         try {
-            IntentFilter f = new IntentFilter(); f.addAction(Intent.ACTION_SCREEN_ON); f.addAction(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT);
+            IntentFilter f = new IntentFilter(); f.addAction(Intent.ACTION_SCREEN_ON); f.addAction(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); f.addAction(Intent.ACTION_TIME_TICK);
             c.getApplicationContext().registerReceiver(SCREEN, f); rcvOn = true;
         } catch (Exception ignored) { }
     }

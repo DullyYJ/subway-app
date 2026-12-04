@@ -34,6 +34,10 @@ public final class WidgetGeo {
     public static final float LINE_K = 1.3f, GAP = 6f, MARGIN_B = 8f, BTN_K = 2.5f, BTN_RATIO = 0.88f;
     public static final float BTN_MIN_H = 30f;
     public boolean commute;
+    /** s485: 시계 아래 '남은 시간' 글 줄(퇴근까지 00시간00분). 켜져 있고 출퇴근 장면이 아닐 때만 자리를 비운다 — 꺼져 있으면 예전 배치와 똑같다. */
+    public boolean sub;
+    public int subLines = 1;
+    public float subTs, subH, subT;
     private WidgetGeo(boolean v, float w, float h) { vertical = v; W = w; H = h; }
 
     private static float clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -62,6 +66,19 @@ public final class WidgetGeo {
         if (c == commute && lines == bubLines) return;
         commute = c; bubLines = lines; build();
     }
+    /** 남은 시간 글 줄을 켜거나 끈다(lines: 가로형 1줄 · 세로형 2줄). 바뀌었을 때만 다시 배치한다. */
+    public void setSub(boolean on, int lines) {
+        lines = Math.max(1, Math.min(2, lines));
+        if (on == sub && lines == subLines) return;
+        sub = on; subLines = lines; build();
+    }
+    /** 남은 시간 글이 차지하는 높이(글 + 시계와의 사이) — 꺼져 있거나 출퇴근 장면이면 0. subTs · subH 도 여기서 정한다. */
+    private float subReserve() {
+        if (!sub || commute) { subTs = 0f; subH = 0f; return 0f; }
+        subTs = vertical ? clamp((W - 8f) / 6f, 9f, 13f) : clamp(H * 0.13f, 9f, 13f);
+        subH = subLines * subTs * LINE_K;
+        return subH + 3f;
+    }
     /** 말풍선 상자 높이(글 줄 수 × 글자 크기 × 줄 간격 + 위아래 여백). */
     public float bubbleHeight() { return bubLines * bubTs * LINE_K + 2f * bubPad; }
     public static float buttonHeight(float btnTs) { return Math.max(BTN_MIN_H, btnTs * BTN_K); }
@@ -83,13 +100,14 @@ public final class WidgetGeo {
      * 출퇴근 장면에서는 말풍선(글 줄 수만큼)과 버튼이 들어갈 자리만큼만 시계를 줄인다(시계 > 말풍선 글자 > 버튼 글자).
      */
     private void build() {
-        ground = H - 4f;
+        float sh = subReserve();
+        ground = H - 4f - sh;                                       // s485: 남은 시간 글이 있으면 캐릭터 바닥도 그만큼 위(글을 가리지 않게) — 없으면 예전과 같다
         float headroom;
         float T;
         if (!vertical) {
             charH = clamp(H * 0.30f, 22f, 40f);
             headroom = charH + 4f;
-            float tH = (H - headroom - 8f) / DIGIT_H, tW = (W - 16f) / (4 * DIGIT_W + COLON_W);
+            float tH = (H - headroom - 8f - sh) / DIGIT_H, tW = (W - 16f) / (4 * DIGIT_W + COLON_W);
             T = clamp(Math.min(tH, tW), 16f, 120f);
             if (commute) {
                 T = Math.max(14f, Math.min(T, (W - 136f) / (4 * DIGIT_W + COLON_W)));         // 옆에 말풍선·버튼 칸이 들어갈 만큼만 줄인다
@@ -101,7 +119,7 @@ public final class WidgetGeo {
         } else {
             charH = clamp(Math.min(W * 0.36f, H * 0.14f), 22f, 40f);
             headroom = charH + 4f;
-            float tH = (H - headroom - 8f) / (DIGIT_H * 2f + 0.30f), tW = (W - 12f) / (2 * DIGIT_W);
+            float tH = (H - headroom - 8f - sh) / (DIGIT_H * 2f + 0.30f), tW = (W - 12f) / (2 * DIGIT_W);
             T = clamp(Math.min(tH, tW), 16f, 120f);
             if (commute) {
                 sizeText(W - 16f, T);
@@ -133,11 +151,12 @@ public final class WidgetGeo {
         stageW = clkW;
         if (commute) stageW = Math.max(clkW, STAGE_PER_CHAR * charH * 3f);
         btnH = commute ? btnHeightFor(vertical, btnTs) : BTN_MIN_H;
+        float sh = (sub && !commute) ? subH + 3f : 0f;                      // s485: 남은 시간 글 자리(꺼져 있으면 0)
         if (!vertical) {
             if (!commute) {
                 stageL = (W - clkW) / 2f;
                 clkL = stageL;
-                clkT = clamp(H - 8f - clkH, headroom, H);               // 머리 공간을 남기고 아래쪽에 크게
+                clkT = clamp(H - 8f - sh - clkH, headroom, H);          // 머리 공간을 남기고 아래쪽에 크게
             } else {
                 stageL = 8f;
                 clkL = stageL + (stageW - clkW) / 2f;
@@ -153,7 +172,7 @@ public final class WidgetGeo {
         } else {
             stageL = (W - stageW) / 2f;
             clkL = (W - clkW) / 2f;
-            if (!commute) clkT = clamp(H - 8f - clkH, headroom, H);
+            if (!commute) clkT = clamp(H - 8f - sh - clkH, headroom, H);
             else clkT = headroom;
             dateL = 0; dateSp = 11f; dateT = 3f;
             btnW = W - 16f; btnL = 8f;
@@ -163,6 +182,7 @@ public final class WidgetGeo {
             bubT = btnT - GAP - bubH;
         }
         stageY = Math.min(ground, clkT + clkH + charH * 0.25f);
+        subT = (sub && !commute) ? ground + 2f : 0f;      // 캐릭터 바닥(시계 바로 아래) 2dp 밑 — 글 끝은 위젯 아래 끝에서 5dp 위
     }
     /** 캐릭터 한 마리가 줄 설 때 차지하는 폭(캐릭터 키의 배수) */
     public static final float STAGE_PER_CHAR = 0.82f;

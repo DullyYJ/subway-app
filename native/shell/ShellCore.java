@@ -218,6 +218,7 @@ public final class ShellCore {
             if ("bat.req".equals(v)) return PG_BATREQ;
             if (GwCore.addType(v) != null) return PG_GWADD;
             if (GwCore.stepRoam(st, v)) return PG_GWCFG;
+            if (GwCore.setLeft(st, v)) return PG_GWCFG;                                            // s485: 남은 시간 글 켬/끔
             return PG_NONE;
         }
         if ("sam".equals(page)) {

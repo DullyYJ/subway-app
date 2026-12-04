@@ -10,7 +10,7 @@ import java.util.Map;
 public final class GwCore {
     private GwCore() { }
 
-    public static final String K_ROAM = "gw_roam", K_M = "gw_m", K_E = "gw_e";
+    public static final String K_ROAM = "gw_roam", K_M = "gw_m", K_E = "gw_e", K_LEFT = "gw_left";
     public static final int ROAM_DEF = 6, ROAM_MIN = 2, ROAM_MAX = 10;
 
     /** 동물이 한 번 깨어나 돌아다니는 시간(분, 2~10, 기본 6). */
@@ -27,6 +27,14 @@ public final class GwCore {
         int n = Math.max(ROAM_MIN, Math.min(ROAM_MAX, roam(st) + d));
         st.put(K_ROAM, String.valueOf(n));
         return true;
+    }
+    /** s485: 시계 아래 '퇴근까지 00시간00분 / 출근까지 00시간00분' 글을 보일까(기본 꺼짐). */
+    public static boolean left(ShellCore.Store st) { return "1".equals(st.get(K_LEFT, "0").trim()); }
+    /** gw.left.on / gw.left.off → 켜거나 끈다. 맞는 행동이면 true. */
+    public static boolean setLeft(ShellCore.Store st, String v) {
+        if ("gw.left.on".equals(v)) { st.put(K_LEFT, "1"); return true; }
+        if ("gw.left.off".equals(v)) { st.put(K_LEFT, "0"); return true; }
+        return false;
     }
     /** gw.add.<hb|hw|vb|vw> 누름 → 위젯 종류, 아니면 null. */
     public static String addType(String v) {
@@ -87,7 +95,7 @@ public final class GwCore {
         b.append(",\"days\":[");
         if (d.isEmpty()) b.append("0,1,2,3,4,5,6");
         else for (int i = 0; i < d.size(); i++) { if (i > 0) b.append(','); b.append(d.get(i)); }
-        b.append("],\"roam\":").append(roam(st));
+        b.append("],\"roam\":").append(roam(st)).append(",\"left\":").append(left(st));
         if (m != null) b.append(",\"mLat\":").append(m[0]).append(",\"mLng\":").append(m[1]);
         if (e != null) b.append(",\"eLat\":").append(e[0]).append(",\"eLng\":").append(e[1]);
         return b.append('}').toString();
@@ -95,7 +103,7 @@ public final class GwCore {
 
     /** 엔진 설정 화면(gw)에 보내는 기기 사실. */
     public static String pageFacts(ShellCore.Store st) {
-        return "{\"pf\":{\"nat\":true,\"nv\":true,\"roam\":" + roam(st) + ",\"mOn\":" + mOn(st) + ",\"eOn\":" + eOn(st)
+        return "{\"pf\":{\"nat\":true,\"nv\":true,\"roam\":" + roam(st) + ",\"wleft\":" + left(st) + ",\"mOn\":" + mOn(st) + ",\"eOn\":" + eOn(st)
             + ",\"morn\":" + ShellCore.q(CmCore.morn(st)) + ",\"eve\":" + ShellCore.q(CmCore.eve(st)) + "}}";
     }
 }
