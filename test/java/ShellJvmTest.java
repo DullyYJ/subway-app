@@ -197,6 +197,37 @@ public class ShellJvmTest {
                 ok(GwCore.pageFacts(gs).equals("{\"pf\":{\"nat\":true,\"nv\":true,\"roam\":6,\"wleft\":false,\"mOn\":false,\"eOn\":false,\"morn\":\"07:30\",\"eve\":\"18:30\"}}"), "gw 화면 기기 사실");
                 gs.put(GwCore.K_LEFT, "0"); ok(!GwCore.left(gs) && GwCore.setLeft(gs, "gw.left.on") && GwCore.left(gs) && GwCore.configJson(gs).contains("\"left\":true") && GwCore.pageFacts(gs).contains("\"wleft\":true") && GwCore.setLeft(gs, "gw.left.off") && !GwCore.left(gs) && !GwCore.setLeft(gs, "gw.left.x"), "gw 남은 시간 켬/끔(기본 꺼짐) · 설정 JSON · 기기 사실");
             }
+            {                                                                  // s486: 남은 시간 알림(WlCore)
+                ShellCore.MemStore ws = new ShellCore.MemStore();
+                ok(WlCore.items(ws).isEmpty() && WlCore.itemsJson(ws).equals("[]") && !WlCore.full(ws), "남은 시간 알림: 처음엔 비어 있다");
+                ok(WlCore.owns("set", null, "wleft") && WlCore.owns("call", "wl.add", null) && WlCore.owns("call", "wl.edit.2", null) && !WlCore.owns("call", "cm.day.1", null) && !WlCore.owns("set", null, "cm") && !WlCore.owns("call", null, null), "카드의 눌림만 가려낸다");
+                ok(WlCore.mainAct(ws, "set", null, "wleft", true) == WlCore.R_TOGGLE && GwCore.left(ws) && WlCore.mainAct(ws, "set", null, "wleft", false) == WlCore.R_TOGGLE && !GwCore.left(ws), "카드 스위치 = 남은 시간 글 켬/끔(위젯 설정 화면과 같은 저장값)");
+                ok(WlCore.mainAct(ws, "call", "wl.add", null, false) == WlCore.R_OPEN && WlCore.pageFacts(ws).equals("{\"pf\":{\"pop\":true,\"wd\":{\"i\":-1,\"n\":\"\",\"ap\":\"am\",\"h\":9,\"m\":0,\"d\":[]}}}"), "추가: 새 초안(오전 9:00 · 요일 없음)");
+                ok(WlCore.act(ws, "wl.preset.weekday", "점심식사시간이다") == WlCore.R_RENDER && WlCore.draft(ws).n.equals("점심식사시간") && WlCore.draft(ws).d.toString().equals("[1, 2, 3, 4, 5]"), "눌릴 때마다 이름 입력칸 글을 초안에 옮긴다(6글자로 자름) · 평일");
+                WlCore.act(ws, "wl.ap.pm", null); WlCore.act(ws, "wl.h.12", null); WlCore.act(ws, "wl.m.30", null); WlCore.act(ws, "wl.m.up", null); WlCore.act(ws, "wl.day.5", null);
+                WlCore.Draft dr = WlCore.draft(ws);
+                ok(dr.pm && dr.h == 12 && dr.m == 31 && dr.d.toString().equals("[1, 2, 3, 4]") && dr.n.equals("점심식사시간"), "시각 · 분 한 칸 · 요일 하나 빼기");
+                ok(WlCore.act(ws, "wl.save", null) == WlCore.R_SAVED && WlCore.itemsJson(ws).equals("[{\"n\":\"점심식사시간\",\"t\":\"12:31\",\"d\":[1,2,3,4]}]") && WlCore.draft(ws).i == -1 && WlCore.draft(ws).n.length() == 0, "저장: 24시간 글(오후 12:31 → 12:31) · 초안 비움");
+                ok(WlCore.mainAct(ws, "call", "wl.edit.0", null, false) == WlCore.R_OPEN && WlCore.draft(ws).i == 0 && WlCore.draft(ws).pm && WlCore.draft(ws).h == 12 && WlCore.draft(ws).m == 31 && WlCore.draft(ws).n.equals("점심식사시간"), "수정: 초안이 그 항목 값");
+                WlCore.act(ws, "wl.ap.am", null); WlCore.act(ws, "wl.m.dn", "점심");
+                ok(WlCore.act(ws, "wl.save", null) == WlCore.R_SAVED && WlCore.itemsJson(ws).equals("[{\"n\":\"점심\",\"t\":\"00:30\",\"d\":[1,2,3,4]}]") && WlCore.items(ws).size() == 1, "수정 저장: 오전 12시 = 00시 · 같은 칸을 바꾼다");
+                ok(WlCore.mainAct(ws, "call", "wl.edit.0", null, false) == WlCore.R_OPEN && WlCore.act(ws, "wl.del", null) == WlCore.R_SAVED && WlCore.items(ws).isEmpty(), "삭제");
+                ok(WlCore.mainAct(ws, "call", "wl.add", null, false) == WlCore.R_OPEN && WlCore.act(ws, "wl.save", "  ") == WlCore.R_SAVED && WlCore.items(ws).get(0).n.equals("일정") && WlCore.items(ws).get(0).hm().equals("09:00") && WlCore.items(ws).get(0).d.isEmpty(), "이름이 비면 일정 · 기본 09:00 · 요일 없음(매일)");
+                ok(WlCore.mainAct(ws, "call", "wl.add", null, false) == WlCore.R_OPEN && WlCore.act(ws, "wl.cancel", "버려질이름") == WlCore.R_CLOSE && WlCore.draft(ws).n.length() == 0 && WlCore.items(ws).size() == 1, "취소: 저장하지 않고 초안 비움");
+                ok(WlCore.act(ws, "wl.zzz", null) == WlCore.R_NONE && WlCore.act(ws, "wl.h.13", null) == WlCore.R_NONE && WlCore.act(ws, "wl.m.7", null) == WlCore.R_NONE && WlCore.act(ws, "wl.day.9", null) == WlCore.R_NONE && WlCore.act(ws, "cm.day.1", null) == WlCore.R_NONE && WlCore.act(ws, null, null) == WlCore.R_NONE && WlCore.mainAct(ws, "call", "wl.edit.9", null, false) == WlCore.R_NONE && WlCore.mainAct(ws, "call", "wl.edit.x", null, false) == WlCore.R_NONE, "모르는 눌림 · 범위 밖은 무시");
+                WlCore.mainAct(ws, "call", "wl.add", null, false); WlCore.act(ws, "wl.m.dn", null);
+                ok(WlCore.draft(ws).m == 59 && WlCore.act(ws, "wl.m.up", null) == WlCore.R_RENDER && WlCore.draft(ws).m == 0, "분 −1 은 59 로 · +1 은 0 으로 돈다");
+                for (int i = 0; i < 6; i++) { WlCore.mainAct(ws, "call", "wl.add", null, false); WlCore.act(ws, "wl.save", "n" + i); }
+                ok(WlCore.items(ws).size() == 6 && WlCore.full(ws) && WlCore.mainAct(ws, "call", "wl.add", null, false) == WlCore.R_FULL && !WlCore.begin(ws, -1), "최대 6개 — 가득 차면 새로 못 연다");
+                ws.put(WlCore.K_ITEMS, "망가진 글"); ok(WlCore.items(ws).isEmpty(), "저장값이 깨져도 비어 있는 것으로");
+                ws.put(WlCore.K_ITEMS, "[{\"n\":\"a\",\"t\":\"07:05\",\"d\":[9,3,3]},{\"n\":\"b\",\"t\":\"25:00\"},5,{\"t\":\"08:00\"}]");
+                ok(WlCore.itemsJson(ws).equals("[{\"n\":\"a\",\"t\":\"07:05\",\"d\":[3]},{\"n\":\"일정\",\"t\":\"08:00\",\"d\":[]}]"), "저장값 정리: 이상한 시각·항목은 버림 · 요일 정리 · 이름 없으면 일정");
+                ok(WlCore.cleanName("  ab\u0001c  ").equals("abc") && WlCore.cleanName("가나다라마바사").equals("가나다라마바") && WlCore.cleanName(null).equals("") && WlCore.cleanName("가나다라마 바사").equals("가나다라마"), "이름 정리: 제어문자 · 6글자 · 자른 뒤 끝 공백");
+                String sf = ShellCore.settingsFacts(ws);
+                ok(sf.contains("\"wlc\":1") && sf.contains("\"wleft\":false") && sf.contains("\"wl\":[{\"n\":\"a\"") && sf.contains("\"wl\"]"), "설정 첫 화면 사실에 남은 시간 알림(카드 · 스위치 · 목록 · 하위 화면 wl)");
+                GwCore.setLeft(ws, "gw.left.on");
+                ok(ShellCore.settingsFacts(ws).contains("\"wleft\":true") && GwCore.configJson(ws).contains("\"wl\":[{\"n\":\"a\",\"t\":\"07:05\"") && GwCore.configJson(ws).contains("\"left\":true"), "위젯 설정 JSON 에 내 알림 목록");
+            }
             {
                 ShellCore.MemStore cs = new ShellCore.MemStore();
                 CmCore cmc = new CmCore();
@@ -365,7 +396,7 @@ public class ShellJvmTest {
         }
         ShellCore.MemStore s2 = new ShellCore.MemStore();
         String f = ShellCore.settingsFacts(s2);
-        ok(f.equals("{\"id\":\"\",\"np\":{\"arrive\":1,\"transfer\":1,\"arrive_reco\":1},\"ovl\":0,\"sam\":0,\"samw\":0,\"cm\":0,\"cmi\":1,\"cmh\":1,\"cmf\":{\"nat\":true,\"nv\":true,\"on\":false,\"morn\":\"07:30\",\"eve\":\"18:30\",\"days\":[1,2,3,4,5],\"from\":\"\",\"to\":\"\",\"eFrom\":\"\",\"eTo\":\"\"},\"errn\":0,\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\"],\"rl\":1,\"th\":\"pastel\"}"), "기본 기기 사실: " + f);
+        ok(f.equals("{\"id\":\"\",\"np\":{\"arrive\":1,\"transfer\":1,\"arrive_reco\":1},\"ovl\":0,\"sam\":0,\"samw\":0,\"cm\":0,\"cmi\":1,\"cmh\":1,\"cmf\":{\"nat\":true,\"nv\":true,\"on\":false,\"morn\":\"07:30\",\"eve\":\"18:30\",\"days\":[1,2,3,4,5],\"from\":\"\",\"to\":\"\",\"eFrom\":\"\",\"eTo\":\"\"},\"errn\":0,\"wlc\":1,\"wleft\":false,\"wl\":[],\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\",\"wl\"],\"rl\":1,\"th\":\"pastel\"}"), "기본 기기 사실: " + f);
         s2.put("comm_id", "길동무7"); s2.put("np_transfer", "0"); s2.put("ride_log_off", "1"); s2.put("theme", "dark");
         f = ShellCore.settingsFacts(s2);
         ok(f.contains("\"id\":\"길동무7\"") && f.contains("\"transfer\":0") && f.contains("\"rl\":0") && f.contains("\"th\":\"dark\""), "바뀐 기기 사실");

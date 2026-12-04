@@ -54,6 +54,15 @@ public final class WidgetLeftJvmTest {
             g.setSub(true, v ? 2 : 1); g.setCommute(true);
             eq("출퇴근 장면에선 남은 시간 자리 없음 " + nm, g.subH + "/" + g.subT, "0.0/0.0");
         }
+        // ── s486: 내 남은 시간 알림('이름까지') — 출근 · 퇴근과 섞여 가장 이른 것을 고른다 ──
+        java.util.List<WidgetLeft.Ev> c = new java.util.ArrayList<WidgetLeft.Ev>();
+        c.add(new WidgetLeft.Ev("morn", 7 * H + 30 * M)); c.add(new WidgetLeft.Ev("c", 12 * H, "점심")); c.add(new WidgetLeft.Ev("eve", 18 * H + 30 * M)); c.add(new WidgetLeft.Ev("c", 15 * H + 30 * M, ""));
+        eq("내 알림: 가장 이른 게 출근이면 출근까지", line(6 * H, c), "출근까지 01시간30분");
+        eq("내 알림: 점심이 가장 이르면 '점심까지'", line(8 * H, c), "점심까지 04시간00분");
+        eq("내 알림: 이름이 비면 '일정까지'", line(13 * H, c), "일정까지 02시간30분");
+        eq("내 알림: 그 시각이 지나면 다음(퇴근)으로", line(15 * H + 30 * M, c), "퇴근까지 03시간00분");
+        eq("내 알림: 두 줄 글(세로형)", WidgetLeft.next(8 * H, c).lines(), "점심까지\n04시간00분");
+        eq("내 알림: 퇴근 판정(toEve)은 퇴근만 참", WidgetLeft.next(8 * H, c).toEve + "/" + WidgetLeft.next(16 * H, c).toEve, "false/true");
         WidgetGeo off = WidgetGeo.of(false, 250, 110);
         eq("기본은 꺼짐(기존 배치)", off.sub + "/" + off.subH, "false/0.0");
         System.out.println(bad == 0 ? "ALL OK (" + ok + ")" : "FAILED " + bad);

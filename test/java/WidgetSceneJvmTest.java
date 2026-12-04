@@ -33,6 +33,13 @@ public class WidgetSceneJvmTest {
         String body = WidgetSceneCore.reqBody(5L, true, true, false, "07:30", "18:30", d);
         ok(body.equals("{\"op\":\"wscene\",\"nowMs\":5,\"on\":true,\"mOn\":true,\"eOn\":false,\"morn\":\"07:30\",\"eve\":\"18:30\",\"days\":[1,2,3,4,5]}"), "요청 본문 " + body);
         ok(!WidgetSceneCore.sig(true, true, true, "07:30", "18:30", d).equals(WidgetSceneCore.sig(true, true, true, "07:31", "18:30", d)), "설정이 바뀌면 서명이 다르다");
+        // s486: 내 남은 시간 알림(wl) — left 일 때만 요청에 실리고, 바뀌면 서명이 달라지며, 응답의 { k:c, nm } 을 읽는다
+        String wl = "[{\"n\":\"점심\",\"t\":\"12:00\",\"d\":[1,2]}]";
+        ok(WidgetSceneCore.reqBody(5L, true, true, false, "07:30", "18:30", d, true, wl).endsWith(",\"left\":true,\"wl\":" + wl + "}"), "요청: left 일 때 wl 이 실린다");
+        ok(WidgetSceneCore.reqBody(5L, true, true, false, "07:30", "18:30", d, false, wl).equals(body) && WidgetSceneCore.reqBody(5L, true, true, false, "07:30", "18:30", d, true, "[]").equals(WidgetSceneCore.reqBody(5L, true, true, false, "07:30", "18:30", d, true)) && WidgetSceneCore.reqBody(5L, true, true, false, "07:30", "18:30", d, true, null).indexOf("\"wl\"") < 0, "요청: left 가 아니거나 wl 이 비면 예전과 같다");
+        ok(WidgetSceneCore.sig(true, true, true, "07:30", "18:30", d, true, "[]").equals(WidgetSceneCore.sig(true, true, true, "07:30", "18:30", d, true)) && !WidgetSceneCore.sig(true, true, true, "07:30", "18:30", d, true, wl).equals(WidgetSceneCore.sig(true, true, true, "07:30", "18:30", d, true)) && WidgetSceneCore.sig(true, true, true, "07:30", "18:30", d, false, wl).equals(WidgetSceneCore.sig(true, true, true, "07:30", "18:30", d, false)), "서명: wl 이 바뀌면 다르고 · 없으면 예전과 같다");
+        WidgetSceneCore.Plan lp = WidgetSceneCore.parse("{\"ok\":true,\"validMs\":5400000,\"showMs\":180000,\"list\":[],\"lt\":[{\"k\":\"morn\",\"at\":10},{\"k\":\"c\",\"nm\":\"점심\",\"at\":20},{\"k\":\"c\",\"at\":30},{\"k\":\"c\",\"nm\":\"가나다라마바사아자차카타파\",\"at\":40},{\"k\":\"x\",\"at\":50},{\"k\":\"c\",\"nm\":\"a\",\"at\":0}]}");
+        ok(lp != null && lp.lt.size() == 4 && lp.lt.get(1).kind.equals("c") && lp.lt.get(1).name.equals("점심") && lp.lt.get(2).name.equals("일정") && lp.lt.get(3).name.length() == 12, "응답: 내 알림(이름 · 빈 이름은 일정 · 12자까지) · 모르는 종류와 시각 0 은 버림");
         System.out.println(fails == 0 ? "ALL OK" : fails + " FAIL");
         if (fails != 0) System.exit(1);
     }
