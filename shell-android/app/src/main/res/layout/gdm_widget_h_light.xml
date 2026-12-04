@@ -41,6 +41,23 @@
         android:contentDescription="@null"
         android:scaleType="fitXY"/>
 
+    <!-- s485: 시계 아래 '남은 시간'(퇴근까지 00시간00분). 설정에서 켠 때만 보이고, 글·자리·크기는 WidgetCore 가 정한다. -->
+    <TextView
+        android:id="@+id/gw_left"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="top|start"
+        android:gravity="center_horizontal"
+        android:fontFamily="sans-serif-medium"
+        android:includeFontPadding="false"
+        android:textColor="#FFFFFF"
+        android:shadowColor="#66000000"
+        android:shadowDx="0"
+        android:shadowDy="1"
+        android:shadowRadius="4"
+        android:textSize="12dp"
+        android:visibility="gone"/>
+
     <LinearLayout
         android:id="@+id/gw_cmt"
         android:layout_width="match_parent"
