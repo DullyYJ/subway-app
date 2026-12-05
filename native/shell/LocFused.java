@@ -40,7 +40,7 @@ final class LocFused {
     private FusedLocationProviderClient client;
     private boolean fusedBroken;
     private final List<Runnable> cancels = new ArrayList<Runnable>();       // 진행 중인 한 번짜리 요청들의 정리
-    private LocationCallback trackCb, rideCb; private LocationListener trackLm;
+    private LocationCallback trackCb, rideCb, prepCb; private LocationListener trackLm, prepLm;
 
     LocFused(Context c) { ctx = c.getApplicationContext(); }
 
@@ -207,6 +207,47 @@ final class LocFused {
             fc.getCurrentLocation(new CurrentLocationRequest.Builder().setPriority(Priority.PRIORITY_HIGH_ACCURACY).setMaxUpdateAgeMillis(0L).setDurationMillis(3000L).build(), new CancellationTokenSource().getToken())
                 .addOnSuccessListener(new OnSuccessListener<Location>() { @Override public void onSuccess(Location l) { if (l != null && rideCb != null) cb.fix(l); } });
         } catch (Throwable t) { fusedBroken = true; rideCb = null; cb.fail(); }
+    }
+    /**
+     * s490 출퇴근 준비(PrepService): 출발지 구역 판정용 연속 위치. high = 고정밀(구역 가까이) · 아니면 BALANCED, 간격 intervalMs · 최소 이동 거리 minM.
+     * 콜백은 부른 쪽 Looper 로. Fused 가 안 되면 LocationManager(가까이면 GPS · 아니면 네트워크)로. stopPrep() 로 해제(다시 부르면 바꿔 건다).
+     */
+    @SuppressWarnings("MissingPermission")
+    void prep(final Looper lp, final boolean high, final long intervalMs, final float minM, final Cb cb) {
+        stopPrep();
+        FusedLocationProviderClient fc = fused();
+        if (fc != null) {
+            try {
+                prepCb = new LocationCallback() { @Override public void onLocationResult(LocationResult r) { Location l = r == null ? null : r.getLastLocation(); if (l != null) cb.fix(l); } };
+                fc.requestLocationUpdates(new LocationRequest.Builder(high ? Priority.PRIORITY_HIGH_ACCURACY : Priority.PRIORITY_BALANCED_POWER_ACCURACY, intervalMs)
+                        .setMinUpdateIntervalMillis(Math.max(3000L, intervalMs / 2)).setMinUpdateDistanceMeters(minM).build(), prepCb, lp)
+                    .addOnFailureListener(new OnFailureListener() { @Override public void onFailure(Exception e) { fusedBroken = true; prepCb = null; prepLm(lp, high, intervalMs, minM, cb); } });
+                return;
+            } catch (Throwable t) { fusedBroken = true; prepCb = null; }
+        }
+        prepLm(lp, high, intervalMs, minM, cb);
+    }
+    @SuppressWarnings("MissingPermission")
+    private void prepLm(Looper lp, boolean high, long intervalMs, float minM, final Cb cb) {
+        try {
+            LocationManager lm = (LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE);
+            if (lm == null) { cb.fail(); return; }
+            String pv = high && lm.isProviderEnabled(LocationManager.GPS_PROVIDER) ? LocationManager.GPS_PROVIDER : LocationManager.NETWORK_PROVIDER;
+            if (!lm.isProviderEnabled(pv)) { cb.fail(); return; }
+            prepLm = new LocationListener() {
+                @Override public void onLocationChanged(Location l) { cb.fix(l); }
+                @Override public void onProviderEnabled(String p) { }
+                @Override public void onProviderDisabled(String p) { }
+                @Override @SuppressWarnings("deprecation") public void onStatusChanged(String p, int s, Bundle b) { }
+            };
+            lm.requestLocationUpdates(pv, intervalMs, minM, prepLm, lp);
+        } catch (Throwable t) { prepLm = null; cb.fail(); }
+    }
+    void stopPrep() {
+        try { if (prepCb != null && client != null) client.removeLocationUpdates(prepCb); } catch (Throwable ignored) { }
+        prepCb = null;
+        try { if (prepLm != null) ((LocationManager) ctx.getSystemService(Context.LOCATION_SERVICE)).removeUpdates(prepLm); } catch (Throwable ignored) { }
+        prepLm = null;
     }
     void stopRide() {
         try { if (rideCb != null && client != null) client.removeLocationUpdates(rideCb); } catch (Throwable ignored) { }

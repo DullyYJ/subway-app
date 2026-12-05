@@ -126,6 +126,7 @@ public class RideService extends Service {
         go(c, fresh);
     }
     private static void go(Context c, boolean fresh) {
+        PrepService.stop(c);                                    // s490: 탑승 안내가 시작되면 출퇴근 준비(위치 확인)는 끝낸다
         Intent i = new Intent(c, RideService.class).setAction(ACT_START).putExtra(EX_FRESH, fresh);
         if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i); else c.startService(i);
     }

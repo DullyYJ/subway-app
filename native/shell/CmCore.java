@@ -16,6 +16,12 @@ public final class CmCore {
     public static final String K_ON = "cm_on", K_MORN = "cm_morn", K_EVE = "cm_eve", K_DAYS = "cm_days";
     /** 장소 칸 이름(엔진 SETTINGS_PICK 의 키와 같다): 출근 출발 · 출근 도착 · 퇴근 출발 · 퇴근 도착. */
     public static final String[] PK = { "from", "to", "eFrom", "eTo" };
+    /** s490 출퇴근 준비 구역 반경(m) — v1 은 200m 고정(설정 화면은 엔진이 그려서 바꾸려면 서버 배포가 필요해 아직 두지 않는다). 키만 만들어 둔다. */
+    public static final String K_RAD = "cm_rad";
+    public static final int RAD_DEF = 200, RAD_MIN = 100, RAD_MAX = 1000;
+    public static int rad(ShellCore.Store st) {
+        try { int r = Integer.parseInt(st.get(K_RAD, "").trim()); return r >= RAD_MIN && r <= RAD_MAX ? r : RAD_DEF; } catch (RuntimeException e) { return RAD_DEF; }
+    }
     /** 눌림 결과(비트) — 껍데기가 이 값을 보고 다시 그리기·알림 다시 예약·미리보기·닫기·버스 정류장 찾기를 한다. */
     public static final int R_NONE = 0, R_RENDER = 1, R_RESCHED = 2, R_TEST = 4, R_CLOSE = 8, R_BUS = 16;
 

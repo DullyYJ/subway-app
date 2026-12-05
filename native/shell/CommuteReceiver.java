@@ -4,11 +4,15 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 
-/** 출퇴근 브리핑 알람이 울렸을 때 · 재부팅/앱 업데이트 뒤에 알람을 다시 거는 수신기 (2026-10-21 s104). 일은 CommuteAlarm 이 한다. */
+/** 출퇴근 브리핑 알람이 울렸을 때 · 재부팅/앱 업데이트 뒤에 알람을 다시 거는 수신기 (2026-10-21 s104). 일은 CommuteAlarm 이 한다. s490: 알림의 [출근 준비] 단추도 여기로 온다(PrepService). */
 public final class CommuteReceiver extends BroadcastReceiver {
     @Override public void onReceive(final Context c, Intent i) {
         final String act = i == null ? "" : String.valueOf(i.getAction());
         final String kind = i == null ? "morn" : String.valueOf(i.getStringExtra(CommuteAlarm.EXTRA_KIND));
+        if (PrepService.ACT_ARM.equals(act)) {                     // s490 브리핑 알림의 [출근 준비]/[퇴근 준비] — 알림 단추를 누른 그 순간에 서비스를 켠다(알람 다시 걸기는 하지 않는다)
+            try { PrepService.fromButton(c, "eve".equals(kind) ? "eve" : "morn"); } catch (Throwable ignored) { }
+            return;
+        }
         final PendingResult pr = goAsync();
         new Thread(new Runnable() {
             @Override public void run() {

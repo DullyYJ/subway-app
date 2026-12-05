@@ -321,7 +321,7 @@ public class ShellActivity extends Activity {
         loadHdr();
         main.postDelayed(hdrTick, 600000L);
         WidgetCore.captureLaunch(getIntent()); CommuteAlarm.captureBrief(getIntent());
-        widgetLaunch(); briefLaunch();
+        widgetLaunch(); briefLaunch(); prepLaunch(getIntent());
         gwSync(false);
         launchLocate();
         main.postDelayed(new Runnable() { @Override public void run() {                // 켠 직후 바쁜 시간이 지나 한가해지면 무거운 준비물(지도 엔진 · 노선도 그림)을 미리 만들어 둔다 — 탭에 들어갈 때 버벅이지 않게
@@ -366,7 +366,7 @@ public class ShellActivity extends Activity {
         super.onNewIntent(it);
         setIntent(it);
         WidgetCore.captureLaunch(it); CommuteAlarm.captureBrief(it);
-        widgetLaunch(); briefLaunch();
+        widgetLaunch(); briefLaunch(); prepLaunch(it);
         if (kidsPushLaunch(it) && kids != null && !kids.isOpen()) kids.open(true);        // 가족 알림을 눌러 들어왔다 — 가족 화면으로
         kidsDeepLink(it);
     }
@@ -395,6 +395,28 @@ public class ShellActivity extends Activity {
         if (!"morn".equals(go) && !"eve".equals(go)) return;
         startCommuteRoute(go);
     }
+    // ── s490 출퇴근 준비: 브리핑 알림의 [출근 준비]/[퇴근 준비]가 앱을 열었을 때(위치 권한이 없을 때 등) — 여기서 묻고 켠다. 판정 · 위치는 PrepService/PrepCore. ──
+    private static final int REQ_PREP = 77;
+    private String prepWant;
+    private void prepLaunch(Intent it) {
+        try {
+            if (it == null || !it.hasExtra(PrepService.EXTRA_APP)) return;
+            String k = it.getStringExtra(PrepService.EXTRA_APP);
+            it.removeExtra(PrepService.EXTRA_APP);
+            prepStart("eve".equals(k) ? "eve" : "morn");
+        } catch (Throwable ignored) { }
+    }
+    private void prepStart(final String k) {
+        if (PrepService.check(this, k) == PrepService.NO_DEST) { startCommuteRoute(k); return; }          // 장소가 없다 — [출근하기]와 같은 안내
+        if (!PrepService.hasPerm(this)) {
+            prepWant = k;
+            locGate(new Runnable() { @Override public void run() { requestPermissions(new String[] { android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION }, REQ_PREP); } },
+                new Runnable() { @Override public void run() { prepWant = null; } });
+            return;
+        }
+        PrepService.arm(this, k);                               // 진행은 서비스의 상주 알림이 보여 준다(하단 토스트는 쓰지 않는다)
+    }
+
     /** 출근/퇴근 단추(위젯 · 알림 · 브리핑 창): 설정한 출발·도착을 엔진이 찾아 준 좌표로 넣고 곧바로 경로탐색 — 그 뒤는 경로탐색 그대로. */
     private void startCommuteRoute(final String go) {
         if (rideLocked()) return;
@@ -4573,6 +4595,13 @@ public class ShellActivity extends Activity {
             LocCb cb = pendingLoc; pendingLoc = null;
             if (cb == null) return;
             if (g) locateOnce(code, cb); else cb.fail(true);
+            return;
+        }
+        if (code == REQ_PREP) {
+            boolean g = false;
+            for (int i = 0; i < res.length; i++) if (res[i] == PackageManager.PERMISSION_GRANTED) g = true;
+            String k = prepWant; prepWant = null;
+            if (g && k != null) PrepService.arm(this, k);
             return;
         }
         if (code == REQ_RIDE) {

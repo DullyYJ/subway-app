@@ -90,9 +90,14 @@ final class CommuteAlarm {
     }
 
     /** 엔진에서 브리핑 글을 받아 알림으로 띄운다. 켜짐 여부는 보지 않는다(예약은 켰을 때만 걸리고, 미리보기는 꺼져 있어도 보인다). @return 띄웠으면 true */
-    static boolean send(Context c, String kind) {
+    static boolean send(Context c, String kind) { return send(c, kind, null, false); }
+    /**
+     * s490: gps = 이미 가진 현재 좌표(출퇴근 준비 서비스가 구역 판정에 쓴 점 · null 이면 기기가 마지막으로 알던 위치) · prep = 출퇴근 준비의 결과 알림
+     * ([경로 보기] 한 단추 — 다시 [출근 준비]를 달지 않는다).
+     */
+    static boolean send(Context c, String kind, double[] gps, boolean prep) {
         ShellCore.Store st = store(c);
-        double[] gps = lastKnown(c);
+        if (gps == null) gps = lastKnown(c);
         String body = CmCore.briefBody(st, kind, System.currentTimeMillis(), gps, true);
         String[] tb = null;
         for (int i = 0; i < 2 && tb == null; i++) {
@@ -102,7 +107,7 @@ final class CommuteAlarm {
             } catch (Throwable ignored) { }
         }
         if (tb == null) tb = new String[] { "eve".equals(kind) ? "퇴근길 브리핑" : ("morn".equals(kind) ? "출근길 브리핑" : "출퇴근 브리핑"), "브리핑을 받지 못했어요. 앱에서 확인해 보세요", "eve".equals(kind) ? "eve" : "morn" };
-        show(c, tb[2], tb[0], tb[1]);
+        show(c, tb[2], tb[0], tb[1], prep);
         return true;
     }
 
@@ -135,7 +140,7 @@ final class CommuteAlarm {
     }
     static String[] takeBrief() { String[] b = pendingBrief; pendingBrief = null; return b; }
 
-    private static void show(Context c, String kind, String title, String text) {
+    private static void show(Context c, String kind, String title, String text, boolean prep) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
         if (nm == null) return;
         if (Build.VERSION.SDK_INT >= 26) nm.createNotificationChannel(new NotificationChannel(CH, "출퇴근 브리핑", NotificationManager.IMPORTANCE_DEFAULT));
@@ -145,7 +150,11 @@ final class CommuteAlarm {
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH) : new Notification.Builder(c);
         b.setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle(title).setContentText(text.indexOf('\n') > 0 ? text.substring(0, text.indexOf('\n')) : text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(p);
-        try { b.addAction(android.R.drawable.ic_menu_directions, "eve".equals(kind) ? "퇴근하기" : "출근하기", WidgetCore.goIntent(c, "eve".equals(kind) ? "eve" : "morn")); } catch (Throwable ignored) { }          // 알림에서 바로 눌러도 앱이 열려 경로탐색
+        try { b.addAction(android.R.drawable.ic_menu_directions, prep ? "경로 보기" : ("eve".equals(kind) ? "퇴근하기" : "출근하기"), WidgetCore.goIntent(c, "eve".equals(kind) ? "eve" : "morn")); } catch (Throwable ignored) { }          // 알림에서 바로 눌러도 앱이 열려 경로탐색
+        // s490 [출근 준비]/[퇴근 준비]: 누르면 위치를 확인하다가 출발지 구역을 나서는(밖이면 들어오는) 순간 경로 · 소요시간을 알린다(PrepService). 출근/퇴근 알림에만 · 도착지가 없으면 달지 않는다.
+        if (!prep && ("morn".equals(kind) || "eve".equals(kind))) {
+            try { PendingIntent pp = PrepService.button(c, kind); if (pp != null) b.addAction(android.R.drawable.ic_menu_mylocation, "eve".equals(kind) ? "퇴근 준비" : "출근 준비", pp); } catch (Throwable ignored) { }
+        }
         nm.notify(NOTI_ID, b.build());
     }
 }
