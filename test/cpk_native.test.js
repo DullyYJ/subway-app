@@ -89,6 +89,25 @@ const PG = cpk => E.settingsScreen({ cap: 8, p: 'cpk' }, { pf: { pop: true, cpk 
       assert.ok(q.status === 0 && /^OK /m.test(q.stdout), 'case ' + i + ' ' + (q.stdout + q.stderr).slice(0, 300));
     });
   });
+  await t('s492: 팝업 지도는 고르는 지도(pk: 끌기 · 확대 · 누르면 그 자리) · 길동무 패밀리 줄은 설정 첫 화면에만', async () => {
+    const map = nodes(PG({ k: 'from', q: '', sel: null })).find(n => n.t === 'tmap');
+    assert.ok(map.pk === 1 && !map.live && map.act.v === 'cpk.map', '엔진: pk:1 (살아 있는 지도와 따로)');
+    const cls = fs.mkdtempSync(path.join(os.tmpdir(), 'cpkst-'));
+    let r = spawnSync('javac', ['-encoding', 'UTF-8', '-d', cls, N('ScreenCore.java'), path.join(__dirname, 'java', 'CpkScreenTest.java')], { env: ENV, encoding: 'utf8' });
+    assert.strictEqual(r.status, 0, (r.stderr || '').slice(0, 800));
+    const f = path.join(cls, 's.json');
+    fs.writeFileSync(f, JSON.stringify(E.settingsScreen({ cap: 8 }, { pgs: ['cm', 'wl'], cmi: 1, cmh: 1, cmm: 1, cmf: { on: true } })) + '\n' + JSON.stringify(PG({ k: 'from', q: '', sel: null })) + '\n');
+    r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-cp', cls, 'com.dullyyj.subway.CpkScreenTest', f], { env: ENV, encoding: 'utf8' });
+    const L = (r.stdout || '').trim().split('\n'), M = L[0].split(' '), C = L[1].split(' ');
+    assert.ok(r.status === 0 && +M[2] === +M[1] + 1, '설정 첫 화면에는 가족 줄이 끼워진다: ' + L[0] + (r.stderr || '').slice(0, 300));
+    assert.ok(C[1] === C[2], '팝업(info.page)에는 가족 줄이 없다: ' + L[1]);
+    assert.ok(C[3] === 'true' && C[4] === 'false' && C[5] === 'cpk.map', '앱이 고르는 지도로 읽는다: ' + L[1]);
+    const sv = R('ScreenView.java');
+    assert.ok(/it\.kind == ScreenCore\.K_TMAP && it\.pk && it\.act != null\) \{ float top = lay\.headH \+ it\.y - scrollY;/.test(sv), '본문 안 고르는 지도도 손가락(끌기 · 두 손가락 확대)을 받는다');
+    assert.ok(/if \(tmPkV\.length\(\) > 0 && !tmOnBtn\(lx, ly\)\) tmPick\(lx, ly\);/.test(sv) && /b\.v = tmPkV; b\.id = tmPkId; b\.t = String\.format\(java\.util\.Locale\.US, "%\.6f\|%\.6f\|"/.test(sv), '움직이지 않고 한 번 누르면 그 자리 · ± 단추는 확대 · 축소');
+    assert.ok(/tmT = it\.pk && lay != null \? lay\.headH \+ it\.y - scrollY : it\.y;/.test(sv) && /else if \(it\.pk\) drawTmapChrome\(cv, it\.label\);/.test(sv), '화면 기준 위치 · ± 단추 그리기');
+    assert.ok(/if \(ks\[0\] >= km && ks\[0\] <= pw - km && ks\[1\] >= km && ks\[1\] <= ph - km\) \{ tmView\.cla = keepV\.cla;/.test(sv), '누른 자리가 보이는 곳 안이면 확대 · 가운데를 그대로 둔다');
+  });
   await t('commute-brief: 지점(pt)은 이름이 역 이름과 같아도 고른 좌표 그대로 · 혼잡도는 주변 역', () => {
     const p = CB.cbPlan({ kind: 'morn', from: { nm: '아라', lat: 37.6, lng: 126.65, pt: true }, to: { nm: '강남' } });
     assert.ok(p.fromStn && p.fromStn.pt === true && p.fromStn.lat === 37.6 && p.fromStn.name === '아라', JSON.stringify(p.fromStn));
