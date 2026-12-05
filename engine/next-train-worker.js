@@ -174,7 +174,9 @@ function ntAttachPath(nt, path, baseMs, bf, live, tx) {
         var tS = Math.floor(t / 1000), sodS = (((tS + 32400) % 86400) + 86400) % 86400;
         if (sodS < NT_SVC_TAIL_MIN * 60) sodS += 86400;
         var nmL = st.map(function (x) { return (x && x.stationName) || ''; }), pl = null;
-        try { pl = ttxPlan(ixT, nmL, sodS); } catch (e) { pl = null; }
+        var mkey = ttxKey(TL, ntSvcDayInfo(t).dayCode) + '|' + sodS + '|' + nmL.join('>'), memo = tx.memo || {};      // 같은 응답의 여러 경로가 같은 구간 · 같은 시각이면 한 번만 계산
+        if (Object.prototype.hasOwnProperty.call(memo, mkey)) pl = memo[mkey];
+        else { try { pl = ttxPlan(ixT, nmL, sodS); } catch (e) { pl = null; } memo[mkey] = pl; }
         if (pl && ttxRewrite(path, sub, k, pl, nmL) != null) {
           var wTx = (pl.dep - sodS) * 1000 - (t - tS * 1000);
           if (wTx > 0) { leg.ttWaitMs = Math.round(wTx); acc += leg.ttWaitMs; }
@@ -248,7 +250,9 @@ async function ttxLoadFor(env, paths, baseMs) {
   var out = {}, ks = Object.keys(keys), got = 0;
   var ixs = await Promise.all(ks.map(function (k) { return ttxEnsure(env, k); }));
   for (var q = 0; q < ks.length; q++) if (ixs[q]) { out[ks[q]] = ixs[q]; got++; }
-  return got ? out : null;
+  if (!got) return null;
+  try { Object.defineProperty(out, 'memo', { value: {}, enumerable: false }); } catch (e) { }
+  return out;
 }
 async function ntAttachAll(env, od, baseMs, bf, live) {
   try {

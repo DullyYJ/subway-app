@@ -17,7 +17,7 @@
 var TTX_LINES = { '9호선': { opr: 'S9', ln: '9', day: { DAY: '8', SAT: '9', SUN: '9' } } };
 var TTX_SWAP_SEC = 30;          // 같은 승강장에서 급행↔일반 갈아탈 때 최소 여유(내린 열차 도착 → 탈 열차 출발)
 var TTX_MAX_WAIT_SEC = 1800;    // 첫 열차를 이보다 오래 기다려야 하면 쓰지 않는다(막차 뒤 · 자료 빈 시간 — 예전 계산으로 간다)
-var TTX_HORIZON_SEC = 3 * 3600; // 승강장 도착 뒤 이 안에 떠나는 열차만 본다
+var TTX_HORIZON_SEC = 2 * 3600; // 승강장 도착 뒤 이 안의 시각만 본다(첫 대기 30분 + 9호선 끝에서 끝 일반 약 75분)
 var TTX_TAIL_SEC = 3 * 3600;    // 03:00 전 = 전날 운행
 
 function ttxLineOf(name) {
@@ -153,7 +153,7 @@ function ttxPlan(ix, names, tSec) {
     var L = ix.at[pk] || [];
     for (j = 0; j < L.length; j++) {
       var P = ix.trips[L[j][0]], r = P.s[L[j][1]], t = ttxT0(r);
-      if (t < lo || t > hi + 7200) continue;
+      if (t < lo || t > hi) continue;
       (trs[L[j][0]] = trs[L[j][0]] || []).push({ i: idxOf[pk], a: r.a, d: r.d, stop: r.stop });
     }
   }
@@ -177,7 +177,7 @@ function ttxPlan(ix, names, tSec) {
   for (var c = 0; c < conns.length; c++) {
     var cn = conns[c];
     if (cn.dep < tSec) continue;
-    if (cn.dep > hi) break;
+    if (cn.dep > hi || cn.dep >= best[n - 1]) break;               // 이미 내리는 역에 닿은 시각 뒤에 떠나는 열차는 볼 필요 없다
     if (!reach[cn.id]) {
       if (!cn.board) continue;
       var ready = cn.i === 0 ? best[0] : best[cn.i] + TTX_SWAP_SEC;

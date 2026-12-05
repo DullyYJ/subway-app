@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-05s488";
+var ENGINE_VERSION = "route-v2-2026-12-05s489";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -13508,7 +13508,7 @@ function ntCreate(DATA) {
 var TTX_LINES = { '9\ud638\uc120': { opr: 'S9', ln: '9', day: { DAY: '8', SAT: '9', SUN: '9' } } };
 var TTX_SWAP_SEC = 30;          // \uac19\uc740 \uc2b9\uac15\uc7a5\uc5d0\uc11c \uae09\ud589\u2194\uc77c\ubc18 \uac08\uc544\ud0c8 \ub54c \ucd5c\uc18c \uc5ec\uc720(\ub0b4\ub9b0 \uc5f4\ucc28 \ub3c4\ucc29 \u2192 \ud0c8 \uc5f4\ucc28 \ucd9c\ubc1c)
 var TTX_MAX_WAIT_SEC = 1800;    // \uccab \uc5f4\ucc28\ub97c \uc774\ubcf4\ub2e4 \uc624\ub798 \uae30\ub2e4\ub824\uc57c \ud558\uba74 \uc4f0\uc9c0 \uc54a\ub294\ub2e4(\ub9c9\ucc28 \ub4a4 \u00b7 \uc790\ub8cc \ube48 \uc2dc\uac04 \u2014 \uc608\uc804 \uacc4\uc0b0\uc73c\ub85c \uac04\ub2e4)
-var TTX_HORIZON_SEC = 3 * 3600; // \uc2b9\uac15\uc7a5 \ub3c4\ucc29 \ub4a4 \uc774 \uc548\uc5d0 \ub5a0\ub098\ub294 \uc5f4\ucc28\ub9cc \ubcf8\ub2e4
+var TTX_HORIZON_SEC = 2 * 3600; // \uc2b9\uac15\uc7a5 \ub3c4\ucc29 \ub4a4 \uc774 \uc548\uc758 \uc2dc\uac01\ub9cc \ubcf8\ub2e4(\uccab \ub300\uae30 30\ubd84 + 9\ud638\uc120 \ub05d\uc5d0\uc11c \ub05d \uc77c\ubc18 \uc57d 75\ubd84)
 var TTX_TAIL_SEC = 3 * 3600;    // 03:00 \uc804 = \uc804\ub0a0 \uc6b4\ud589
 
 function ttxLineOf(name) {
@@ -13644,7 +13644,7 @@ function ttxPlan(ix, names, tSec) {
     var L = ix.at[pk] || [];
     for (j = 0; j < L.length; j++) {
       var P = ix.trips[L[j][0]], r = P.s[L[j][1]], t = ttxT0(r);
-      if (t < lo || t > hi + 7200) continue;
+      if (t < lo || t > hi) continue;
       (trs[L[j][0]] = trs[L[j][0]] || []).push({ i: idxOf[pk], a: r.a, d: r.d, stop: r.stop });
     }
   }
@@ -13668,7 +13668,7 @@ function ttxPlan(ix, names, tSec) {
   for (var c = 0; c < conns.length; c++) {
     var cn = conns[c];
     if (cn.dep < tSec) continue;
-    if (cn.dep > hi) break;
+    if (cn.dep > hi || cn.dep >= best[n - 1]) break;               // \uc774\ubbf8 \ub0b4\ub9ac\ub294 \uc5ed\uc5d0 \ub2ff\uc740 \uc2dc\uac01 \ub4a4\uc5d0 \ub5a0\ub098\ub294 \uc5f4\ucc28\ub294 \ubcfc \ud544\uc694 \uc5c6\ub2e4
     if (!reach[cn.id]) {
       if (!cn.board) continue;
       var ready = cn.i === 0 ? best[0] : best[cn.i] + TTX_SWAP_SEC;
@@ -13930,7 +13930,9 @@ function ntAttachPath(nt, path, baseMs, bf, live, tx) {
         var tS = Math.floor(t / 1000), sodS = (((tS + 32400) % 86400) + 86400) % 86400;
         if (sodS < NT_SVC_TAIL_MIN * 60) sodS += 86400;
         var nmL = st.map(function (x) { return (x && x.stationName) || ''; }), pl = null;
-        try { pl = ttxPlan(ixT, nmL, sodS); } catch (e) { pl = null; }
+        var mkey = ttxKey(TL, ntSvcDayInfo(t).dayCode) + '|' + sodS + '|' + nmL.join('>'), memo = tx.memo || {};      // \uac19\uc740 \uc751\ub2f5\uc758 \uc5ec\ub7ec \uacbd\ub85c\uac00 \uac19\uc740 \uad6c\uac04 \u00b7 \uac19\uc740 \uc2dc\uac01\uc774\uba74 \ud55c \ubc88\ub9cc \uacc4\uc0b0
+        if (Object.prototype.hasOwnProperty.call(memo, mkey)) pl = memo[mkey];
+        else { try { pl = ttxPlan(ixT, nmL, sodS); } catch (e) { pl = null; } memo[mkey] = pl; }
         if (pl && ttxRewrite(path, sub, k, pl, nmL) != null) {
           var wTx = (pl.dep - sodS) * 1000 - (t - tS * 1000);
           if (wTx > 0) { leg.ttWaitMs = Math.round(wTx); acc += leg.ttWaitMs; }
@@ -14004,7 +14006,9 @@ async function ttxLoadFor(env, paths, baseMs) {
   var out = {}, ks = Object.keys(keys), got = 0;
   var ixs = await Promise.all(ks.map(function (k) { return ttxEnsure(env, k); }));
   for (var q = 0; q < ks.length; q++) if (ixs[q]) { out[ks[q]] = ixs[q]; got++; }
-  return got ? out : null;
+  if (!got) return null;
+  try { Object.defineProperty(out, 'memo', { value: {}, enumerable: false }); } catch (e) { }
+  return out;
 }
 async function ntAttachAll(env, od, baseMs, bf, live) {
   try {
