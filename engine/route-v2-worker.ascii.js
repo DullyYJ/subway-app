@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-05s491";
+var ENGINE_VERSION = "route-v2-2026-12-05s492";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -15483,8 +15483,8 @@ function settingsPageCpk(f) {
   if (g) pin = { la: g[0], lo: g[1], k: 's', n: '', l: sel ? sel.nm : q };
   else if (c.gps) pin = { la: c.gps[0], lo: c.gps[1], k: 'm', n: '', l: '\ud604\uc7ac \uc704\uce58' };
   else pin = { la: SETTINGS_CPK_DEF[0], lo: SETTINGS_CPK_DEF[1], k: 's', n: '', l: '' };
-  k.push(settingsSmallN('\uc9c0\ub3c4\ub97c \ub204\ub974\uba74 \uadf8 \uc790\ub9ac\ub85c \uc815\ud574\uc838\uc694.', 2, 6));
-  k.push({ t: 'tmap', h: 210, r: 12, act: settingsCall('cpk.map'), pad: [0, 0, 0, 0], pts: [pin], foc: 0, fz: 17 });
+  k.push(settingsSmallN('\uc9c0\ub3c4\ub97c \ub04c\uac70\ub098 \ub450 \uc190\uac00\ub77d\uc73c\ub85c \ud0a4\uc6cc\uc11c \uc6d0\ud558\ub294 \uc790\ub9ac\ub97c \ub204\ub974\uba74 \uadf8 \uc790\ub9ac\ub85c \uc815\ud574\uc838\uc694.', 2, 6));
+  k.push({ t: 'tmap', h: 230, r: 12, act: settingsCall('cpk.map'), pad: [0, 0, 0, 0], pts: [pin], foc: 0, fz: 17, pk: 1 });          // s492 pk: \ub04c\uae30 \u00b7 \ud655\ub300 \u00b7 \u00b1 \ub2e8\ucd94 \u00b7 \ub204\ub974\uba74 \uadf8 \uc790\ub9ac(\uc0c8 \uc571) \u2014 \uc61b \uc571\uc740 \ubaa8\ub974\ub294 \uce78\uc774\ub77c \uc608\uc804\ucc98\ub7fc \ub204\ub974\uae30\ub9cc
   var line = sel ? (sel.nm + ' \u00b7 ' + SETTINGS_CPK_KIND[sel.s]) : (c.k === 'from' ? '\uc544\uc9c1 \uace0\ub974\uc9c0 \uc54a\uc558\uc5b4\uc694 \u00b7 \ube44\uc6cc \ub450\uba74 \ud604\uc7ac \uc704\uce58 \uae30\uc900\uc774\uc5d0\uc694' : (c.k === 'to' ? '\uc544\uc9c1 \uace0\ub974\uc9c0 \uc54a\uc558\uc5b4\uc694' : '\uc544\uc9c1 \uace0\ub974\uc9c0 \uc54a\uc558\uc5b4\uc694 \u00b7 \ube44\uc6cc \ub450\uba74 \ucd9c\uadfc\uc758 \ubc18\ub300\ud3b8\uc744 \uc368\uc694'));
   k.push({ t: 'text', s: line, size: 12.5, bold: !!sel, color: sel ? 'text' : 'sub', lh: 1.45, pad: [0, 8, 0, 12] });
   k.push(settingsRowN([settingsBtnN('\ube44\uc6b0\uae30', 'cpk.clear', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('\ucde8\uc18c', 'cpk.cancel', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('\uc800\uc7a5', 'cpk.save', { size: 14, h: 44, gold: true })], 0));

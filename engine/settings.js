@@ -556,8 +556,8 @@ function settingsPageCpk(f) {
   if (g) pin = { la: g[0], lo: g[1], k: 's', n: '', l: sel ? sel.nm : q };
   else if (c.gps) pin = { la: c.gps[0], lo: c.gps[1], k: 'm', n: '', l: '현재 위치' };
   else pin = { la: SETTINGS_CPK_DEF[0], lo: SETTINGS_CPK_DEF[1], k: 's', n: '', l: '' };
-  k.push(settingsSmallN('지도를 누르면 그 자리로 정해져요.', 2, 6));
-  k.push({ t: 'tmap', h: 210, r: 12, act: settingsCall('cpk.map'), pad: [0, 0, 0, 0], pts: [pin], foc: 0, fz: 17 });
+  k.push(settingsSmallN('지도를 끌거나 두 손가락으로 키워서 원하는 자리를 누르면 그 자리로 정해져요.', 2, 6));
+  k.push({ t: 'tmap', h: 230, r: 12, act: settingsCall('cpk.map'), pad: [0, 0, 0, 0], pts: [pin], foc: 0, fz: 17, pk: 1 });          // s492 pk: 끌기 · 확대 · ± 단추 · 누르면 그 자리(새 앱) — 옛 앱은 모르는 칸이라 예전처럼 누르기만
   var line = sel ? (sel.nm + ' · ' + SETTINGS_CPK_KIND[sel.s]) : (c.k === 'from' ? '아직 고르지 않았어요 · 비워 두면 현재 위치 기준이에요' : (c.k === 'to' ? '아직 고르지 않았어요' : '아직 고르지 않았어요 · 비워 두면 출근의 반대편을 써요'));
   k.push({ t: 'text', s: line, size: 12.5, bold: !!sel, color: sel ? 'text' : 'sub', lh: 1.45, pad: [0, 8, 0, 12] });
   k.push(settingsRowN([settingsBtnN('비우기', 'cpk.clear', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('취소', 'cpk.cancel', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('저장', 'cpk.save', { size: 14, h: 44, gold: true })], 0));
