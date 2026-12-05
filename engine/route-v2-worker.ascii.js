@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-05s490";
+var ENGINE_VERSION = "route-v2-2026-12-05s491";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -15002,7 +15002,8 @@ function settingsFacts(f) {
     id: settingsStr(f.id, 12), np: {}, npd: settingsFlag(f.npd, false), rl: settingsFlag(f.rl, true), th: f.th === 'dark' ? 'dark' : 'pastel',
     sam: settingsFlag(f.sam, false), samw: settingsFlag(f.samw, false), ig: f.ig == null ? null : settingsFlag(f.ig, false), gr: f.gr == null ? null : settingsFlag(f.gr, false), sup: f.sup == null ? null : settingsFlag(f.sup, true), errn: Math.max(0, Math.min(999, Math.floor(Number(f.errn) || 0))),
     cm: f.cm == null ? null : settingsFlag(f.cm, false), ovl: f.ovl == null ? null : settingsFlag(f.ovl, false),
-    cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false),                                                      // s278: \uc0c8 \uc571\uc740 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551\uc744 \uc124\uc815 \ud654\uba74 \uc548\uc5d0 \uadf8\ub300\ub85c \ud3bc\uce5c\ub2e4(\uc61b \uc571\uc740 '\uc2dc\uac04 \u00b7 \uc7a5\uc18c \u00b7 \uc694\uc77c \uc124\uc815' \uc904 \u2192 \ud558\uc704 \ud654\uba74)
+    cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false), cmm: settingsFlag(f.cmm, false),          // s491 cmm: \uc7a5\uc18c \uce78\uc744 \ub204\ub974\uba74 \uc9c0\ub3c4 \ud31d\uc5c5(\uc0c8 \uc571\ub9cc)
+                                                         // s278: \uc0c8 \uc571\uc740 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551\uc744 \uc124\uc815 \ud654\uba74 \uc548\uc5d0 \uadf8\ub300\ub85c \ud3bc\uce5c\ub2e4(\uc61b \uc571\uc740 '\uc2dc\uac04 \u00b7 \uc7a5\uc18c \u00b7 \uc694\uc77c \uc124\uc815' \uc904 \u2192 \ud558\uc704 \ud654\uba74)
     cmf: f.cmf && typeof f.cmf === 'object' ? settingsPageFacts(f.cmf) : null,
     cmb: (f.cmf && Array.isArray(f.cmf.bus)) ? f.cmf.bus.slice(0, 12).map(function (x) { return settingsStr(x, 60).trim(); }) : [],
     nloud: f.nloud == null ? null : settingsFlag(f.nloud, false),                                  // s487: \ubb34\uc74c\uc77c \ub54c\ub3c4 \uc18c\ub9ac(\uc0c8 \uc571\ub9cc \ubcf4\ub0b8\ub2e4)
@@ -15141,7 +15142,7 @@ function settingsScreen(inp, factsIn) {
 //   gw.add.<hb|hw|vb|vw> \u00b7 gw.roam.<dn|up> \u00b7 erl.copy \u00b7 erl.clear \u00b7 locd.ok \u00b7 locd.no \u00b7 ask.ok \u00b7 ask.no \u00b7 cm.day.<0-6> \u00b7 cm.preset.<weekday|weekend|all> \u00b7 cm.tp.<morn|eve> \u00b7 cm.test \u00b7 cm.pick.<from|to|eFrom|eTo> \u00b7
 //   tp.ap.<am|pm> \u00b7 tp.h.<1-12> \u00b7 tp.m.<0-55> \u00b7 tp.ok \u00b7 tp.cancel \u00b7 pk.save \u00b7 pk.clear \u00b7 pk.u.<\ubc88\ud638> \u00b7 pk.b.<\ubc88\ud638> \u00b7 pk.cancel.   \uc2a4\uc704\uce58(toggle) \ud0a4: cm \u00b7 ovl.
 // \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550
-var SETTINGS_PAGES = { notif: '\uc54c\ub9bc \uc124\uc815', conv: '\ud3b8\uc758 \uae30\ub2a5', cmb: '\ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551', sam: '\uac24\ub7ed\uc2dc \ubc31\uadf8\ub77c\uc6b4\ub4dc \uc720\uc9c0', ovl: '\ub2e4\ub978 \uc571 \uc704\uc5d0 \ud45c\uc2dc', dev: '\uac1c\ubc1c\uc790 \ub3c4\uad6c', arr: '\ud558\ucc28 5\ubd84 \uc804 \ucd94\ucc9c', gw: '\uce90\ub9ad\ud130 \uc2dc\uacc4 \uc704\uc82f', wl: '\ub0a8\uc740 \uc2dc\uac04 \uc54c\ub9bc', cm: '\ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \uc54c\ub9bc', polp: '\uac1c\uc778\uc815\ubcf4\ucc98\ub9ac\ubc29\uce68', poll: '\uc704\uce58\uae30\ubc18\uc11c\ube44\uc2a4 \uc774\uc6a9\uc57d\uad00', polo: '\ub370\uc774\ud130 \ucd9c\ucc98 \ubc0f \uace0\uc9c0', erl: '\uc624\ub958 \ub85c\uadf8', locd: '\uc704\uce58 \uc815\ubcf4 \uc774\uc6a9 \uc548\ub0b4', askbat: '\ud654\uba74\uc744 \uaebc\ub3c4 \ub04a\uae30\uc9c0 \uc54a\uac8c', asksam: '\uac24\ub7ed\uc2dc \uc808\uc804 \uc81c\uc678', askovl: '\ub2e4\ub978 \uc571 \uc704\uc5d0 \ud45c\uc2dc' };
+var SETTINGS_PAGES = { cpk: '\ucd9c\ud1f4\uadfc \uc7a5\uc18c', notif: '\uc54c\ub9bc \uc124\uc815', conv: '\ud3b8\uc758 \uae30\ub2a5', cmb: '\ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551', sam: '\uac24\ub7ed\uc2dc \ubc31\uadf8\ub77c\uc6b4\ub4dc \uc720\uc9c0', ovl: '\ub2e4\ub978 \uc571 \uc704\uc5d0 \ud45c\uc2dc', dev: '\uac1c\ubc1c\uc790 \ub3c4\uad6c', arr: '\ud558\ucc28 5\ubd84 \uc804 \ucd94\ucc9c', gw: '\uce90\ub9ad\ud130 \uc2dc\uacc4 \uc704\uc82f', wl: '\ub0a8\uc740 \uc2dc\uac04 \uc54c\ub9bc', cm: '\ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \uc54c\ub9bc', polp: '\uac1c\uc778\uc815\ubcf4\ucc98\ub9ac\ubc29\uce68', poll: '\uc704\uce58\uae30\ubc18\uc11c\ube44\uc2a4 \uc774\uc6a9\uc57d\uad00', polo: '\ub370\uc774\ud130 \ucd9c\ucc98 \ubc0f \uace0\uc9c0', erl: '\uc624\ub958 \ub85c\uadf8', locd: '\uc704\uce58 \uc815\ubcf4 \uc774\uc6a9 \uc548\ub0b4', askbat: '\ud654\uba74\uc744 \uaebc\ub3c4 \ub04a\uae30\uc9c0 \uc54a\uac8c', asksam: '\uac24\ub7ed\uc2dc \uc808\uc804 \uc81c\uc678', askovl: '\ub2e4\ub978 \uc571 \uc704\uc5d0 \ud45c\uc2dc' };
 var SETTINGS_ASK = { askbat: 1, asksam: 1, askovl: 1 };      // \ucc98\uc74c \uc124\uce58 \ub54c \uc774\uc5b4\uc11c \ubb3b\ub294 \uae30\uae30 \uc124\uc815 \uc548\ub0b4 \u2014 \ub4a4\ub85c \uac00\uae30 \uc5c6\uc774 [\ub098\uc911\uc5d0]/[\uc124\uc815\ud558\uae30] \ub9cc
 var SETTINGS_DAY_NM = ['\uc77c', '\uc6d4', '\ud654', '\uc218', '\ubaa9', '\uae08', '\ud1a0'];
 var SETTINGS_BK = ['\uc54c \uc218 \uc5c6\uc74c', '\ud65c\uc131', '\uc791\uc5c5 \uc9d1\ud569', '\uc790\uc8fc \uc0ac\uc6a9', '\ub4dc\ubb3c\uac8c \uc0ac\uc6a9', '\uc81c\ud55c'];
@@ -15211,6 +15212,7 @@ function settingsPageFacts(pf) {
     sub: pf.sub === 'tp' ? 'tp' : (pf.sub === 'pick' ? 'pick' : ''),
     tp: tp ? { t: tp.t === 'eve' ? 'eve' : 'morn', ap: tp.ap === 'pm' ? 'pm' : 'am', h: settingsInt(tp.h, 1, 12, 7), m: settingsInt(tp.m, 0, 55, 0) - (settingsInt(tp.m, 0, 55, 0) % 5) } : null,
     pick: pk ? { k: SETTINGS_PICK[pk.k] ? pk.k : 'from', q: settingsStr(pk.q, 60) } : null,
+    cpk: settingsCpkFacts(pf.cpk),                                                           // s491 \ucd9c\ud1f4\uadfc \uc7a5\uc18c \uace0\ub974\uae30 \ud31d\uc5c5(\uc9c0\ub3c4)
     st: st ? { timer: settingsFlag(st.timer, false), route: settingsFlag(st.route, false), dest: settingsStr(st.dest, 40), rem: st.rem == null ? null : settingsInt(st.rem, 0, 86400, 0),
                pre: settingsInt(st.pre, 1, 60, 10), slot: ['morning', 'lunch', 'night', 'shop', 'none'].indexOf(st.slot) >= 0 ? st.slot : 'none', dinner: settingsFlag(st.dinner, false),
                alertAt: (typeof st.alertAt === 'number' && isFinite(st.alertAt)) ? st.alertAt : null, tickAt: (typeof st.tickAt === 'number' && isFinite(st.tickAt)) ? st.tickAt : null,
@@ -15234,7 +15236,7 @@ function settingsStnFind(q) {
   for (i = 0; i < STNS.length; i++) {
     s = STNS[i];
     if (!s || typeof s[0] !== 'string') continue;
-    if (!Object.prototype.hasOwnProperty.call(map, s[0])) { map[s[0]] = { name: s[0], plain: s[0].replace(/\s+/g, ''), lines: [] }; order.push(map[s[0]]); }
+    if (!Object.prototype.hasOwnProperty.call(map, s[0])) { map[s[0]] = { name: s[0], plain: s[0].replace(/\s+/g, ''), lines: [], la: s[2], lo: s[3] }; order.push(map[s[0]]); }
     if (map[s[0]].lines.indexOf(s[1]) < 0) map[s[0]].lines.push(s[1]);
   }
   var pre = [], mid = [];
@@ -15245,7 +15247,7 @@ function settingsStnFind(q) {
     else if (p > 0 && mid.length < SETTINGS_PICK_MAX) mid.push(it);
   }
   pre.concat(mid).slice(0, SETTINGS_PICK_MAX).forEach(function (x) {
-    out.u.push({ n: x.name, l: '\uc9c0\ud558\ucca0 \u00b7 ' + x.lines.slice(0, 2).join('\u00b7') + (x.lines.length > 2 ? ' \uc678' : '') });
+    out.u.push({ n: x.name, l: '\uc9c0\ud558\ucca0 \u00b7 ' + x.lines.slice(0, 2).join('\u00b7') + (x.lines.length > 2 ? ' \uc678' : ''), la: x.la, lo: x.lo });
     out.pk.push({ name: x.name });
   });
   return out;
@@ -15430,6 +15432,64 @@ function settingsPageWl(f) {
   k.push(settingsRowN([settingsBtnN('\ucde8\uc18c', 'wl.cancel', { size: 14, h: 46, tc: 'sub' }), settingsBtnN(edit ? '\uc800\uc7a5' : '\ucd94\uac00', 'wl.save', { size: 14, h: 46, gold: true })], 0));
   return [settingsPanelN(k, f.pop ? 24 : 8)];
 }
+// \u2500\u2500 s491 \ucd9c\ud1f4\uadfc \uc7a5\uc18c \uace0\ub974\uae30 \ud31d\uc5c5(YJ: "\ucd9c\ubc1c\uc9c0 \ub204\ub974\uba74 \ud31d\uc5c5\uc774 \ucf1c\uc9c0\uba74\uc11c \uc9c0\ub3c4\uc640 \ucd9c\ubc1c\uc9c0 \uc4f0\ub294 \uacf3 \u00b7 \uc4f0\uba74 \uc9c0\ub3c4\uac00 \uadf8 \uc704\uce58\ub85c \uac00\uc11c \ud45c\uc2dc \u00b7 \uc9c0\ub3c4\ub85c \ucc0d\uc5b4\uc11c\ub3c4") \u2500\u2500
+//   \uc571 \uc0ac\uc2e4 pf.cpk = { k: from|to|eFrom|eTo, q: \uce5c \uae00\uc790, sel: { nm, s: u|b|p|m, la?, lo? }|null, gps: {la,lo}|null, bus: [{n,a,la,lo}], pl: [{n,a,la,lo}] }
+//   \ud589\ub3d9: cpk.u(\uc9c0\ud558\ucca0 \ud6c4\ubcf4 \u2014 id \uc5ed \uc774\ub984 \u00b7 t "\uc704\ub3c4|\uacbd\ub3c4|") \u00b7 cpk.b.<i> \u00b7 cpk.p.<i> \u00b7 cpk.map(\uc9c0\ub3c4 \ub204\ub984 \u2014 \uc571\uc774 t \uc5d0 "\uc704\ub3c4|\uacbd\ub3c4|") \u00b7 cpk.go(\uc5d4\ud130) \u00b7 cpk.clear \u00b7 cpk.cancel \u00b7 cpk.save
+var SETTINGS_CPK_KIND = { u: '\uc9c0\ud558\ucca0\uc5ed', b: '\ubc84\uc2a4\uc815\ub958\uc7a5', p: '\uc7a5\uc18c', m: '\uc9c0\ub3c4\uc5d0\uc11c \uace0\ub978 \uc704\uce58' };
+var SETTINGS_CPK_DEF = [37.4563, 126.7052];                         // \uc704\uce58\ub97c \ud558\ub098\ub3c4 \ubaa8\ub97c \ub54c(\uc778\ucc9c\uc2dc\uccad)
+function settingsCpkGeo(o) {
+  var la = Number(o && o.la), lo = Number(o && o.lo);
+  return (isFinite(la) && isFinite(lo) && Math.abs(la) <= 85 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0)) ? [la, lo] : null;
+}
+function settingsCpkCands(a) {
+  return (Array.isArray(a) ? a : []).slice(0, 5).map(function (c) { var g = settingsCpkGeo(c); return g ? { n: settingsStr(c && c.n, 60).trim(), a: settingsStr(c && c.a, 80).trim(), la: g[0], lo: g[1] } : null; })
+    .filter(function (c) { return c && c.n; });
+}
+function settingsCpkFacts(x) {
+  if (!x || typeof x !== 'object') return null;
+  var sel = (x.sel && typeof x.sel === 'object') ? x.sel : null, sg = sel ? settingsCpkGeo(sel) : null;
+  return {
+    k: SETTINGS_PICK[x.k] ? x.k : 'from', q: settingsStr(x.q, 60),
+    sel: sel && settingsStr(sel.nm, 60).trim() ? { nm: settingsStr(sel.nm, 60).trim(), s: SETTINGS_CPK_KIND[sel.s] ? sel.s : 'u', la: sg ? sg[0] : null, lo: sg ? sg[1] : null } : null,
+    gps: settingsCpkGeo(x.gps), bus: settingsCpkCands(x.bus), pl: settingsCpkCands(x.pl)
+  };
+}
+function settingsCpkStn(nm) {                                       // \uc5ed \uc774\ub984 \u2192 \uc88c\ud45c(\uac19\uc740 \uc774\ub984 \uccab \uc904)
+  var S = settingsStns(), q = String(nm || '').replace(/\s+/g, '').replace(/\uc5ed$/, '');
+  if (!q || !Array.isArray(S)) return null;
+  for (var i = 0; i < S.length; i++) if (S[i] && String(S[i][0]).replace(/\s+/g, '') === q && typeof S[i][2] === 'number') return [S[i][2], S[i][3]];
+  return null;
+}
+function settingsPageCpk(f) {
+  var c = f.cpk || { k: 'from', q: '', sel: null, gps: null, bus: [], pl: [] }, P = SETTINGS_PICK[c.k], q = c.q.trim(), sel = c.sel;
+  var k = [settingsTitleN(P[0], 4),
+    { t: 'inbar', key: 'cpkq', hint: P[1].replace(/^\uc9c0\ud558\ucca0\u00b7\ubc84\uc2a4/, '\uc5ed \u00b7 \uc815\ub958\uc7a5 \u00b7 \uc7a5\uc18c'), value: c.q, maxlen: 60, h: 44, size: 14, r: 9, fill: 'bg', line: 'border2', nobtn: true, btn: '\ucc3e\uae30', onc: 'gold', watch: true, pad: [0, 0, 0, 6], act: settingsCall('cpk.go'), eact: settingsCall('cpk.go') }];
+  var rows = [];
+  if (q && !(sel && sel.nm === q)) {                                // \uace0\ub974\uae30 \uc804(\ub610\ub294 \ub2e4\ub978 \uae00\uc790\ub97c \ucce4\uc744 \ub54c)\ub9cc \ud6c4\ubcf4 \uc904
+    var st = settingsStnFind(q), nU = 0;
+    st.u.forEach(function (u) {
+      if (nU >= 4) return; nU++;
+      var t = (typeof u.la === 'number' && typeof u.lo === 'number') ? (u.la.toFixed(6) + '|' + u.lo.toFixed(6) + '|') : '';
+      rows.push({ t: 'sug', badge: '\uc9c0\ud558\ucca0', bc: '#0a84ff', name: u.n, sub: u.l.replace(/^\uc9c0\ud558\ucca0 \u00b7 /, ''), act: { a: 'call', v: 'cpk.u', id: u.n, t: t } });
+    });
+    c.bus.slice(0, 3).forEach(function (b, i) { rows.push({ t: 'sug', badge: '\ubc84\uc2a4', bc: '#00b341', name: b.n, sub: b.a, act: settingsCall('cpk.b.' + i) }); });
+    c.pl.slice(0, 4).forEach(function (p, i) { rows.push({ t: 'sug', badge: '\uc7a5\uc18c', bc: '#8e8e93', name: p.n, sub: p.a, act: settingsCall('cpk.p.' + i) }); });
+  }
+  if (rows.length) { rows[rows.length - 1].last = true; rows.forEach(function (r) { k.push(r); }); k.push({ t: 'spacer', h: 6 }); }
+  else if (q && !(sel && sel.nm === q)) k.push(settingsSmallN(q.length < 2 ? '\ub450 \uae00\uc790 \uc774\uc0c1 \uc4f0\uba74 \ucc3e\uc544\ub4dc\ub824\uc694.' : '\ucc3e\ub294 \uc911\uc774\uac70\ub098 \ub9de\ub294 \uacf3\uc774 \uc5c6\uc5b4\uc694. \uc9c0\ub3c4\ub97c \ub20c\ub7ec \uc815\ud560 \uc218\ub3c4 \uc788\uc5b4\uc694.', 0, 6));
+  // \uc9c0\ub3c4 \ud540: \uace0\ub978 \uacf3(\uc88c\ud45c \u00b7 \uc5ed \uc774\ub984) \u2192 \uce5c \uae00\uc790\uac00 \uc5ed \uc774\ub984\uc774\uba74 \uadf8 \uc5ed \u2192 \ub0b4 \uc704\uce58 \u2192 \uc778\ucc9c\uc2dc\uccad
+  var g = sel ? (settingsCpkGeo(sel) || (sel.s === 'u' ? settingsCpkStn(sel.nm) : null)) : null, pin;
+  if (!g && q) g = settingsCpkStn(q);
+  if (g) pin = { la: g[0], lo: g[1], k: 's', n: '', l: sel ? sel.nm : q };
+  else if (c.gps) pin = { la: c.gps[0], lo: c.gps[1], k: 'm', n: '', l: '\ud604\uc7ac \uc704\uce58' };
+  else pin = { la: SETTINGS_CPK_DEF[0], lo: SETTINGS_CPK_DEF[1], k: 's', n: '', l: '' };
+  k.push(settingsSmallN('\uc9c0\ub3c4\ub97c \ub204\ub974\uba74 \uadf8 \uc790\ub9ac\ub85c \uc815\ud574\uc838\uc694.', 2, 6));
+  k.push({ t: 'tmap', h: 210, r: 12, act: settingsCall('cpk.map'), pad: [0, 0, 0, 0], pts: [pin], foc: 0, fz: 17 });
+  var line = sel ? (sel.nm + ' \u00b7 ' + SETTINGS_CPK_KIND[sel.s]) : (c.k === 'from' ? '\uc544\uc9c1 \uace0\ub974\uc9c0 \uc54a\uc558\uc5b4\uc694 \u00b7 \ube44\uc6cc \ub450\uba74 \ud604\uc7ac \uc704\uce58 \uae30\uc900\uc774\uc5d0\uc694' : (c.k === 'to' ? '\uc544\uc9c1 \uace0\ub974\uc9c0 \uc54a\uc558\uc5b4\uc694' : '\uc544\uc9c1 \uace0\ub974\uc9c0 \uc54a\uc558\uc5b4\uc694 \u00b7 \ube44\uc6cc \ub450\uba74 \ucd9c\uadfc\uc758 \ubc18\ub300\ud3b8\uc744 \uc368\uc694'));
+  k.push({ t: 'text', s: line, size: 12.5, bold: !!sel, color: sel ? 'text' : 'sub', lh: 1.45, pad: [0, 8, 0, 12] });
+  k.push(settingsRowN([settingsBtnN('\ube44\uc6b0\uae30', 'cpk.clear', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('\ucde8\uc18c', 'cpk.cancel', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('\uc800\uc7a5', 'cpk.save', { size: 14, h: 44, gold: true })], 0));
+  return [settingsPanelN(k, f.pop ? 20 : 8)];
+}
 function settingsEveHint(f) {                                       // \uc608\uc804 _cmRenderEveHint
   var ef = f.eFrom.trim(), et = f.eTo.trim();
   if (!ef && !et) {
@@ -15474,11 +15534,15 @@ function settingsCmInline(f, info) {
   var pk = cf.pick;
   var HINT = { from: '\uc608: \uc544\ub77c', to: '\uc608: \uac15\ub0a8', eFrom: '\ube44\uc6b0\uba74 \ud68c\uc0ac \uadfc\ucc98', eTo: '\ube44\uc6b0\uba74 \uc9d1 \uadfc\ucc98' };          // \uac00\ub85c \uce78\uc740 \uc881\uc544 \uc9e7\uc740 \uc548\ub0b4 \uae00(\uc774\ub984\uc740 \uc704 \ub77c\ubca8)
   var inb = function (x, wide) {
+    if (f.cmm) {                                                    // s491: \ub204\ub974\uba74 \uc9c0\ub3c4 + \uc785\ub825\uce78 \ud31d\uc5c5(cpk) \u2014 \uce78\uc5d0\ub294 \uc800\uc7a5\ub41c \uc774\ub984(\uc5c6\uc73c\uba74 \uc548\ub0b4 \uae00)
+      var sv = (cf[x] || '').trim();
+      return { t: 'button', s: sv || (wide ? SETTINGS_PICK[x][1] : HINT[x]), size: 14, h: 42, r: 9, bold: false, al: 'left', fill: 'bg', line: 'border2', tc: sv ? 'text' : 'sub', act: settingsCall('cpk.open.' + x) };
+    }
     var active = !!(pk && pk.k === x), act = settingsCall('pk.save.' + x);
     return { t: 'inbar', key: 'cmp.' + x, hint: wide ? SETTINGS_PICK[x][1] : HINT[x], value: active ? pk.q : (cf[x] || ''), maxlen: 60, h: 42, size: 14, r: 9, fill: 'bg', line: 'border2', btn: '\uc800\uc7a5', nobtn: true, bh: 30, bsize: 11, bpx: wide ? 0 : 8, onc: 'gold', ckf: '#121214', watch: true, pad: [0, 0, 0, 8], act: act, eact: act };
   };
   var sug = function (x) {                                          // \uace0\uce58\ub294 \uc911\uc778 \uce78\uc758 \ud6c4\ubcf4 \uc904(\uc9c0\ud558\ucca0: \uc5d4\uc9c4 \uc5ed \ud45c \u00b7 \ubc84\uc2a4: \uc571\uc774 \ucc3e\uc544 \uc628 \uc774\ub984)
-    if (!(pk && pk.k === x)) return;
+    if (f.cmm || !(pk && pk.k === x)) return;
     var q = pk.q.trim(), rows = [];
     if (q) {
       var st = settingsStnFind(q), seen = {}, nb = 0;
@@ -15502,7 +15566,7 @@ function settingsCmInline(f, info) {
     }
   };
   pair('from', 'to', 0);
-  k.push(settingsSmallN('\uc9c0\ud558\ucca0\uc5ed\uacfc \ubc84\uc2a4\uc815\ub958\uc7a5 \ubaa8\ub450 \uc785\ub825\ud560 \uc218 \uc788\uc5b4\uc694. \uac80\uc0c9 \ubaa9\ub85d\uc758 \uc9c0\ud558\ucca0/\ubc84\uc2a4 \ud45c\uc2dc\ub85c \uad6c\ubd84\ub3fc\uc694. \ube44\uc6cc\ub450\uba74 \ud604\uc7ac \uc704\uce58 \uae30\uc900\uc774\uc5d0\uc694.', 0, 10));
+  k.push(settingsSmallN(f.cmm ? '\ub204\ub974\uba74 \uc9c0\ub3c4\uac00 \uc5f4\ub824\uc694. \uc9c0\ud558\ucca0\uc5ed \u00b7 \ubc84\uc2a4\uc815\ub958\uc7a5 \u00b7 \uc7a5\uc18c\ub97c \ucc3e\uac70\ub098 \uc9c0\ub3c4\ub97c \ub20c\ub7ec \uc815\ud560 \uc218 \uc788\uc5b4\uc694. \ube44\uc6cc\ub450\uba74 \ud604\uc7ac \uc704\uce58 \uae30\uc900\uc774\uc5d0\uc694.' : '\uc9c0\ud558\ucca0\uc5ed\uacfc \ubc84\uc2a4\uc815\ub958\uc7a5 \ubaa8\ub450 \uc785\ub825\ud560 \uc218 \uc788\uc5b4\uc694. \uac80\uc0c9 \ubaa9\ub85d\uc758 \uc9c0\ud558\ucca0/\ubc84\uc2a4 \ud45c\uc2dc\ub85c \uad6c\ubd84\ub3fc\uc694. \ube44\uc6cc\ub450\uba74 \ud604\uc7ac \uc704\uce58 \uae30\uc900\uc774\uc5d0\uc694.', 0, 10));
   pair('eFrom', 'eTo', 0);
   k.push(settingsSmallN(settingsEveHint(cf), 0, 12));
   settingsCmRest(k, cf);
@@ -15722,8 +15786,9 @@ function settingsPageScreen(inp, factsIn) {
   if (p === 'cm' && pf.sub === 'tp') { info.sub = 'tp'; kids = settingsPageTp(pf); }
   else if (p === 'cm' && pf.sub === 'pick') { info.sub = 'pick'; kids = settingsPagePick(pf, info); }
   else if (p.indexOf('pol') === 0) kids = settingsPagePol(p);
+  else if (p === 'cpk') kids = settingsPageCpk(pf);
   else kids = ({ sam: settingsPageSam, ovl: settingsPageOvl, dev: settingsPageDev, arr: settingsPageArr, gw: settingsPageGw, wl: settingsPageWl, cm: settingsPageCm, cmb: settingsPageCmb, erl: settingsPageErl, locd: settingsPageLocd, askbat: settingsPageAskBat, asksam: settingsPageAskSam, askovl: settingsPageAskOvl })[p](pf);
-  var body = (p === 'locd' || p === 'cmb' || p === 'wl' || SETTINGS_ASK[p] || (p === 'cm' && info.sub === 'tp' && pf.pop) ? [] : [settingsBackN(info.sub ? SETTINGS_PAGES.cm : '')]).concat(kids, [{ t: 'spacer', h: 28 }]);
+  var body = (p === 'locd' || p === 'cmb' || p === 'wl' || p === 'cpk' || SETTINGS_ASK[p] || (p === 'cm' && info.sub === 'tp' && pf.pop) ? [] : [settingsBackN(info.sub ? SETTINGS_PAGES.cm : '')]).concat(kids, [{ t: 'spacer', h: 28 }]);
   var out = { ok: true, v: 1, screen: 'settings', cover: 'tab', head: [], body: body, info: info };
   out.rev = 's' + SETTINGS_SCREEN_V + 'p:' + settingsHash(JSON.stringify(body));
   return out;
@@ -26375,7 +26440,7 @@ function cbPlace(p) {                                              // \uc785\ub8
   var nm = cbStr(p.nm, 40).trim();
   if (!nm) return null;
   var la = cbNum(p.lat), ln = cbNum(p.lng);
-  return { nm: nm, lat: la, lng: ln, bus: p.bus === true || p.bus === 1 };
+  return { nm: nm, lat: la, lng: ln, bus: p.bus === true || p.bus === 1, pt: (p.pt === true || p.pt === 1) && la != null && ln != null };       // s491 pt: \uc9c0\ub3c4\uc5d0\uc11c \uace0\ub978 \uacf3 \u00b7 \uc7a5\uc18c \uac80\uc0c9 \u2014 \uc88c\ud45c \uadf8\ub300\ub85c
 }
 // \uc608\uc804 _cmFindStn: \uc774\ub984(\uacf5\ubc31\u00b7'\uc5ed' \ube80 \uac83)\uc774 \uac19\uc740 \uc5ed \u2192 \uc55e\uc774 \uac19\uc740 \uc5ed \u2192 \ub4e4\uc5b4 \uc788\ub294 \uc5ed
 function cbFindStn(nm, la0, ln0) {
@@ -26399,6 +26464,7 @@ function cbFindStn(nm, la0, ln0) {
 // \uc608\uc804 _cmResolvePlace: \uc9c0\ud558\ucca0\uc5ed\uc774\uba74 \uc5ed \ud45c\uc5d0\uc11c, \ubc84\uc2a4\u00b7\ud45c\uc5d0 \uc5c6\uc73c\uba74 \uc800\uc7a5 \uc88c\ud45c\ub85c
 function cbResolve(p) {
   if (!p || !p.nm) return null;
+  if (p.pt) return { name: p.nm, lat: p.lat, lng: p.lng, line: '', bus: false, pt: true };          // s491: \uc774\ub984\uc774 \uc5ed \uc774\ub984\uacfc \uac19\uc544\ub3c4(\uc608: '\uc544\ub77c') \uace0\ub978 \uc790\ub9ac\ub97c \uc4f4\ub2e4
   if (!p.bus) { var s = cbFindStn(p.nm, p.lat, p.lng); if (s) return s; }
   if (p.lat != null && p.lng != null) return { name: p.nm, lat: p.lat, lng: p.lng, line: '', bus: !!p.bus };
   return cbFindStn(p.nm);
@@ -26495,8 +26561,8 @@ function cbCompose(plan, ctx, wF0, wT0) {
   var nowMs = Number(ctx.nowMs) || 0, isMorn = plan.kind === 'morn', fromStn = plan.fromStn, toStn = plan.toStn;
   var wF = cbWx(wF0), wT = cbWx(wT0), k = cbKst(nowMs), h = k.h;
   var peak = (h >= 7 && h <= 9) || (h >= 17 && h <= 19);
-  var near = fromStn ? null : cbNearStn(plan.la, plan.ln);
-  var stnObj = fromStn || near;
+  var near = (fromStn && !fromStn.pt) ? null : cbNearStn(plan.la, plan.ln);          // s491: \uc9c0\uc810(\uc9c0\ub3c4\uc5d0\uc11c \uace0\ub978 \uacf3)\uc774\uba74 \ud63c\uc7a1\ub3c4\ub294 \uadf8 \uc8fc\ubcc0 \uc5ed\uc73c\ub85c
+  var stnObj = (fromStn && !fromStn.pt) ? fromStn : (near || fromStn);
   var stnNm = stnObj ? stnObj.name : '\ub0b4 \uc8fc\ubcc0';
   var wk = k.dow === 0 || k.dow === 6;
   var pct = cbCongPct(stnNm, stnObj ? stnObj.line : '', h, wk);

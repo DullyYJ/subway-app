@@ -36,7 +36,7 @@ function cbPlace(p) {                                              // 입력 다
   var nm = cbStr(p.nm, 40).trim();
   if (!nm) return null;
   var la = cbNum(p.lat), ln = cbNum(p.lng);
-  return { nm: nm, lat: la, lng: ln, bus: p.bus === true || p.bus === 1 };
+  return { nm: nm, lat: la, lng: ln, bus: p.bus === true || p.bus === 1, pt: (p.pt === true || p.pt === 1) && la != null && ln != null };       // s491 pt: 지도에서 고른 곳 · 장소 검색 — 좌표 그대로
 }
 // 예전 _cmFindStn: 이름(공백·'역' 뺀 것)이 같은 역 → 앞이 같은 역 → 들어 있는 역
 function cbFindStn(nm, la0, ln0) {
@@ -60,6 +60,7 @@ function cbFindStn(nm, la0, ln0) {
 // 예전 _cmResolvePlace: 지하철역이면 역 표에서, 버스·표에 없으면 저장 좌표로
 function cbResolve(p) {
   if (!p || !p.nm) return null;
+  if (p.pt) return { name: p.nm, lat: p.lat, lng: p.lng, line: '', bus: false, pt: true };          // s491: 이름이 역 이름과 같아도(예: '아라') 고른 자리를 쓴다
   if (!p.bus) { var s = cbFindStn(p.nm, p.lat, p.lng); if (s) return s; }
   if (p.lat != null && p.lng != null) return { name: p.nm, lat: p.lat, lng: p.lng, line: '', bus: !!p.bus };
   return cbFindStn(p.nm);
@@ -156,8 +157,8 @@ function cbCompose(plan, ctx, wF0, wT0) {
   var nowMs = Number(ctx.nowMs) || 0, isMorn = plan.kind === 'morn', fromStn = plan.fromStn, toStn = plan.toStn;
   var wF = cbWx(wF0), wT = cbWx(wT0), k = cbKst(nowMs), h = k.h;
   var peak = (h >= 7 && h <= 9) || (h >= 17 && h <= 19);
-  var near = fromStn ? null : cbNearStn(plan.la, plan.ln);
-  var stnObj = fromStn || near;
+  var near = (fromStn && !fromStn.pt) ? null : cbNearStn(plan.la, plan.ln);          // s491: 지점(지도에서 고른 곳)이면 혼잡도는 그 주변 역으로
+  var stnObj = (fromStn && !fromStn.pt) ? fromStn : (near || fromStn);
   var stnNm = stnObj ? stnObj.name : '내 주변';
   var wk = k.dow === 0 || k.dow === 6;
   var pct = cbCongPct(stnNm, stnObj ? stnObj.line : '', h, wk);

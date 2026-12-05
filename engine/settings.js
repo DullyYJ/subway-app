@@ -75,7 +75,8 @@ function settingsFacts(f) {
     id: settingsStr(f.id, 12), np: {}, npd: settingsFlag(f.npd, false), rl: settingsFlag(f.rl, true), th: f.th === 'dark' ? 'dark' : 'pastel',
     sam: settingsFlag(f.sam, false), samw: settingsFlag(f.samw, false), ig: f.ig == null ? null : settingsFlag(f.ig, false), gr: f.gr == null ? null : settingsFlag(f.gr, false), sup: f.sup == null ? null : settingsFlag(f.sup, true), errn: Math.max(0, Math.min(999, Math.floor(Number(f.errn) || 0))),
     cm: f.cm == null ? null : settingsFlag(f.cm, false), ovl: f.ovl == null ? null : settingsFlag(f.ovl, false),
-    cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false),                                                      // s278: 새 앱은 출퇴근 브리핑을 설정 화면 안에 그대로 펼친다(옛 앱은 '시간 · 장소 · 요일 설정' 줄 → 하위 화면)
+    cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false), cmm: settingsFlag(f.cmm, false),          // s491 cmm: 장소 칸을 누르면 지도 팝업(새 앱만)
+                                                         // s278: 새 앱은 출퇴근 브리핑을 설정 화면 안에 그대로 펼친다(옛 앱은 '시간 · 장소 · 요일 설정' 줄 → 하위 화면)
     cmf: f.cmf && typeof f.cmf === 'object' ? settingsPageFacts(f.cmf) : null,
     cmb: (f.cmf && Array.isArray(f.cmf.bus)) ? f.cmf.bus.slice(0, 12).map(function (x) { return settingsStr(x, 60).trim(); }) : [],
     nloud: f.nloud == null ? null : settingsFlag(f.nloud, false),                                  // s487: 무음일 때도 소리(새 앱만 보낸다)
@@ -214,7 +215,7 @@ function settingsScreen(inp, factsIn) {
 //   gw.add.<hb|hw|vb|vw> · gw.roam.<dn|up> · erl.copy · erl.clear · locd.ok · locd.no · ask.ok · ask.no · cm.day.<0-6> · cm.preset.<weekday|weekend|all> · cm.tp.<morn|eve> · cm.test · cm.pick.<from|to|eFrom|eTo> ·
 //   tp.ap.<am|pm> · tp.h.<1-12> · tp.m.<0-55> · tp.ok · tp.cancel · pk.save · pk.clear · pk.u.<번호> · pk.b.<번호> · pk.cancel.   스위치(toggle) 키: cm · ovl.
 // ══════════════════════════════════════════════════════════════════════════
-var SETTINGS_PAGES = { notif: '알림 설정', conv: '편의 기능', cmb: '출퇴근 브리핑', sam: '갤럭시 백그라운드 유지', ovl: '다른 앱 위에 표시', dev: '개발자 도구', arr: '하차 5분 전 추천', gw: '캐릭터 시계 위젯', wl: '남은 시간 알림', cm: '출퇴근 브리핑 알림', polp: '개인정보처리방침', poll: '위치기반서비스 이용약관', polo: '데이터 출처 및 고지', erl: '오류 로그', locd: '위치 정보 이용 안내', askbat: '화면을 꺼도 끊기지 않게', asksam: '갤럭시 절전 제외', askovl: '다른 앱 위에 표시' };
+var SETTINGS_PAGES = { cpk: '출퇴근 장소', notif: '알림 설정', conv: '편의 기능', cmb: '출퇴근 브리핑', sam: '갤럭시 백그라운드 유지', ovl: '다른 앱 위에 표시', dev: '개발자 도구', arr: '하차 5분 전 추천', gw: '캐릭터 시계 위젯', wl: '남은 시간 알림', cm: '출퇴근 브리핑 알림', polp: '개인정보처리방침', poll: '위치기반서비스 이용약관', polo: '데이터 출처 및 고지', erl: '오류 로그', locd: '위치 정보 이용 안내', askbat: '화면을 꺼도 끊기지 않게', asksam: '갤럭시 절전 제외', askovl: '다른 앱 위에 표시' };
 var SETTINGS_ASK = { askbat: 1, asksam: 1, askovl: 1 };      // 처음 설치 때 이어서 묻는 기기 설정 안내 — 뒤로 가기 없이 [나중에]/[설정하기] 만
 var SETTINGS_DAY_NM = ['일', '월', '화', '수', '목', '금', '토'];
 var SETTINGS_BK = ['알 수 없음', '활성', '작업 집합', '자주 사용', '드물게 사용', '제한'];
@@ -284,6 +285,7 @@ function settingsPageFacts(pf) {
     sub: pf.sub === 'tp' ? 'tp' : (pf.sub === 'pick' ? 'pick' : ''),
     tp: tp ? { t: tp.t === 'eve' ? 'eve' : 'morn', ap: tp.ap === 'pm' ? 'pm' : 'am', h: settingsInt(tp.h, 1, 12, 7), m: settingsInt(tp.m, 0, 55, 0) - (settingsInt(tp.m, 0, 55, 0) % 5) } : null,
     pick: pk ? { k: SETTINGS_PICK[pk.k] ? pk.k : 'from', q: settingsStr(pk.q, 60) } : null,
+    cpk: settingsCpkFacts(pf.cpk),                                                           // s491 출퇴근 장소 고르기 팝업(지도)
     st: st ? { timer: settingsFlag(st.timer, false), route: settingsFlag(st.route, false), dest: settingsStr(st.dest, 40), rem: st.rem == null ? null : settingsInt(st.rem, 0, 86400, 0),
                pre: settingsInt(st.pre, 1, 60, 10), slot: ['morning', 'lunch', 'night', 'shop', 'none'].indexOf(st.slot) >= 0 ? st.slot : 'none', dinner: settingsFlag(st.dinner, false),
                alertAt: (typeof st.alertAt === 'number' && isFinite(st.alertAt)) ? st.alertAt : null, tickAt: (typeof st.tickAt === 'number' && isFinite(st.tickAt)) ? st.tickAt : null,
@@ -307,7 +309,7 @@ function settingsStnFind(q) {
   for (i = 0; i < STNS.length; i++) {
     s = STNS[i];
     if (!s || typeof s[0] !== 'string') continue;
-    if (!Object.prototype.hasOwnProperty.call(map, s[0])) { map[s[0]] = { name: s[0], plain: s[0].replace(/\s+/g, ''), lines: [] }; order.push(map[s[0]]); }
+    if (!Object.prototype.hasOwnProperty.call(map, s[0])) { map[s[0]] = { name: s[0], plain: s[0].replace(/\s+/g, ''), lines: [], la: s[2], lo: s[3] }; order.push(map[s[0]]); }
     if (map[s[0]].lines.indexOf(s[1]) < 0) map[s[0]].lines.push(s[1]);
   }
   var pre = [], mid = [];
@@ -318,7 +320,7 @@ function settingsStnFind(q) {
     else if (p > 0 && mid.length < SETTINGS_PICK_MAX) mid.push(it);
   }
   pre.concat(mid).slice(0, SETTINGS_PICK_MAX).forEach(function (x) {
-    out.u.push({ n: x.name, l: '지하철 · ' + x.lines.slice(0, 2).join('·') + (x.lines.length > 2 ? ' 외' : '') });
+    out.u.push({ n: x.name, l: '지하철 · ' + x.lines.slice(0, 2).join('·') + (x.lines.length > 2 ? ' 외' : ''), la: x.la, lo: x.lo });
     out.pk.push({ name: x.name });
   });
   return out;
@@ -503,6 +505,64 @@ function settingsPageWl(f) {
   k.push(settingsRowN([settingsBtnN('취소', 'wl.cancel', { size: 14, h: 46, tc: 'sub' }), settingsBtnN(edit ? '저장' : '추가', 'wl.save', { size: 14, h: 46, gold: true })], 0));
   return [settingsPanelN(k, f.pop ? 24 : 8)];
 }
+// ── s491 출퇴근 장소 고르기 팝업(YJ: "출발지 누르면 팝업이 켜지면서 지도와 출발지 쓰는 곳 · 쓰면 지도가 그 위치로 가서 표시 · 지도로 찍어서도") ──
+//   앱 사실 pf.cpk = { k: from|to|eFrom|eTo, q: 친 글자, sel: { nm, s: u|b|p|m, la?, lo? }|null, gps: {la,lo}|null, bus: [{n,a,la,lo}], pl: [{n,a,la,lo}] }
+//   행동: cpk.u(지하철 후보 — id 역 이름 · t "위도|경도|") · cpk.b.<i> · cpk.p.<i> · cpk.map(지도 누름 — 앱이 t 에 "위도|경도|") · cpk.go(엔터) · cpk.clear · cpk.cancel · cpk.save
+var SETTINGS_CPK_KIND = { u: '지하철역', b: '버스정류장', p: '장소', m: '지도에서 고른 위치' };
+var SETTINGS_CPK_DEF = [37.4563, 126.7052];                         // 위치를 하나도 모를 때(인천시청)
+function settingsCpkGeo(o) {
+  var la = Number(o && o.la), lo = Number(o && o.lo);
+  return (isFinite(la) && isFinite(lo) && Math.abs(la) <= 85 && Math.abs(lo) <= 180 && !(la === 0 && lo === 0)) ? [la, lo] : null;
+}
+function settingsCpkCands(a) {
+  return (Array.isArray(a) ? a : []).slice(0, 5).map(function (c) { var g = settingsCpkGeo(c); return g ? { n: settingsStr(c && c.n, 60).trim(), a: settingsStr(c && c.a, 80).trim(), la: g[0], lo: g[1] } : null; })
+    .filter(function (c) { return c && c.n; });
+}
+function settingsCpkFacts(x) {
+  if (!x || typeof x !== 'object') return null;
+  var sel = (x.sel && typeof x.sel === 'object') ? x.sel : null, sg = sel ? settingsCpkGeo(sel) : null;
+  return {
+    k: SETTINGS_PICK[x.k] ? x.k : 'from', q: settingsStr(x.q, 60),
+    sel: sel && settingsStr(sel.nm, 60).trim() ? { nm: settingsStr(sel.nm, 60).trim(), s: SETTINGS_CPK_KIND[sel.s] ? sel.s : 'u', la: sg ? sg[0] : null, lo: sg ? sg[1] : null } : null,
+    gps: settingsCpkGeo(x.gps), bus: settingsCpkCands(x.bus), pl: settingsCpkCands(x.pl)
+  };
+}
+function settingsCpkStn(nm) {                                       // 역 이름 → 좌표(같은 이름 첫 줄)
+  var S = settingsStns(), q = String(nm || '').replace(/\s+/g, '').replace(/역$/, '');
+  if (!q || !Array.isArray(S)) return null;
+  for (var i = 0; i < S.length; i++) if (S[i] && String(S[i][0]).replace(/\s+/g, '') === q && typeof S[i][2] === 'number') return [S[i][2], S[i][3]];
+  return null;
+}
+function settingsPageCpk(f) {
+  var c = f.cpk || { k: 'from', q: '', sel: null, gps: null, bus: [], pl: [] }, P = SETTINGS_PICK[c.k], q = c.q.trim(), sel = c.sel;
+  var k = [settingsTitleN(P[0], 4),
+    { t: 'inbar', key: 'cpkq', hint: P[1].replace(/^지하철·버스/, '역 · 정류장 · 장소'), value: c.q, maxlen: 60, h: 44, size: 14, r: 9, fill: 'bg', line: 'border2', nobtn: true, btn: '찾기', onc: 'gold', watch: true, pad: [0, 0, 0, 6], act: settingsCall('cpk.go'), eact: settingsCall('cpk.go') }];
+  var rows = [];
+  if (q && !(sel && sel.nm === q)) {                                // 고르기 전(또는 다른 글자를 쳤을 때)만 후보 줄
+    var st = settingsStnFind(q), nU = 0;
+    st.u.forEach(function (u) {
+      if (nU >= 4) return; nU++;
+      var t = (typeof u.la === 'number' && typeof u.lo === 'number') ? (u.la.toFixed(6) + '|' + u.lo.toFixed(6) + '|') : '';
+      rows.push({ t: 'sug', badge: '지하철', bc: '#0a84ff', name: u.n, sub: u.l.replace(/^지하철 · /, ''), act: { a: 'call', v: 'cpk.u', id: u.n, t: t } });
+    });
+    c.bus.slice(0, 3).forEach(function (b, i) { rows.push({ t: 'sug', badge: '버스', bc: '#00b341', name: b.n, sub: b.a, act: settingsCall('cpk.b.' + i) }); });
+    c.pl.slice(0, 4).forEach(function (p, i) { rows.push({ t: 'sug', badge: '장소', bc: '#8e8e93', name: p.n, sub: p.a, act: settingsCall('cpk.p.' + i) }); });
+  }
+  if (rows.length) { rows[rows.length - 1].last = true; rows.forEach(function (r) { k.push(r); }); k.push({ t: 'spacer', h: 6 }); }
+  else if (q && !(sel && sel.nm === q)) k.push(settingsSmallN(q.length < 2 ? '두 글자 이상 쓰면 찾아드려요.' : '찾는 중이거나 맞는 곳이 없어요. 지도를 눌러 정할 수도 있어요.', 0, 6));
+  // 지도 핀: 고른 곳(좌표 · 역 이름) → 친 글자가 역 이름이면 그 역 → 내 위치 → 인천시청
+  var g = sel ? (settingsCpkGeo(sel) || (sel.s === 'u' ? settingsCpkStn(sel.nm) : null)) : null, pin;
+  if (!g && q) g = settingsCpkStn(q);
+  if (g) pin = { la: g[0], lo: g[1], k: 's', n: '', l: sel ? sel.nm : q };
+  else if (c.gps) pin = { la: c.gps[0], lo: c.gps[1], k: 'm', n: '', l: '현재 위치' };
+  else pin = { la: SETTINGS_CPK_DEF[0], lo: SETTINGS_CPK_DEF[1], k: 's', n: '', l: '' };
+  k.push(settingsSmallN('지도를 누르면 그 자리로 정해져요.', 2, 6));
+  k.push({ t: 'tmap', h: 210, r: 12, act: settingsCall('cpk.map'), pad: [0, 0, 0, 0], pts: [pin], foc: 0, fz: 17 });
+  var line = sel ? (sel.nm + ' · ' + SETTINGS_CPK_KIND[sel.s]) : (c.k === 'from' ? '아직 고르지 않았어요 · 비워 두면 현재 위치 기준이에요' : (c.k === 'to' ? '아직 고르지 않았어요' : '아직 고르지 않았어요 · 비워 두면 출근의 반대편을 써요'));
+  k.push({ t: 'text', s: line, size: 12.5, bold: !!sel, color: sel ? 'text' : 'sub', lh: 1.45, pad: [0, 8, 0, 12] });
+  k.push(settingsRowN([settingsBtnN('비우기', 'cpk.clear', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('취소', 'cpk.cancel', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('저장', 'cpk.save', { size: 14, h: 44, gold: true })], 0));
+  return [settingsPanelN(k, f.pop ? 20 : 8)];
+}
 function settingsEveHint(f) {                                       // 예전 _cmRenderEveHint
   var ef = f.eFrom.trim(), et = f.eTo.trim();
   if (!ef && !et) {
@@ -547,11 +607,15 @@ function settingsCmInline(f, info) {
   var pk = cf.pick;
   var HINT = { from: '예: 아라', to: '예: 강남', eFrom: '비우면 회사 근처', eTo: '비우면 집 근처' };          // 가로 칸은 좁아 짧은 안내 글(이름은 위 라벨)
   var inb = function (x, wide) {
+    if (f.cmm) {                                                    // s491: 누르면 지도 + 입력칸 팝업(cpk) — 칸에는 저장된 이름(없으면 안내 글)
+      var sv = (cf[x] || '').trim();
+      return { t: 'button', s: sv || (wide ? SETTINGS_PICK[x][1] : HINT[x]), size: 14, h: 42, r: 9, bold: false, al: 'left', fill: 'bg', line: 'border2', tc: sv ? 'text' : 'sub', act: settingsCall('cpk.open.' + x) };
+    }
     var active = !!(pk && pk.k === x), act = settingsCall('pk.save.' + x);
     return { t: 'inbar', key: 'cmp.' + x, hint: wide ? SETTINGS_PICK[x][1] : HINT[x], value: active ? pk.q : (cf[x] || ''), maxlen: 60, h: 42, size: 14, r: 9, fill: 'bg', line: 'border2', btn: '저장', nobtn: true, bh: 30, bsize: 11, bpx: wide ? 0 : 8, onc: 'gold', ckf: '#121214', watch: true, pad: [0, 0, 0, 8], act: act, eact: act };
   };
   var sug = function (x) {                                          // 고치는 중인 칸의 후보 줄(지하철: 엔진 역 표 · 버스: 앱이 찾아 온 이름)
-    if (!(pk && pk.k === x)) return;
+    if (f.cmm || !(pk && pk.k === x)) return;
     var q = pk.q.trim(), rows = [];
     if (q) {
       var st = settingsStnFind(q), seen = {}, nb = 0;
@@ -575,7 +639,7 @@ function settingsCmInline(f, info) {
     }
   };
   pair('from', 'to', 0);
-  k.push(settingsSmallN('지하철역과 버스정류장 모두 입력할 수 있어요. 검색 목록의 지하철/버스 표시로 구분돼요. 비워두면 현재 위치 기준이에요.', 0, 10));
+  k.push(settingsSmallN(f.cmm ? '누르면 지도가 열려요. 지하철역 · 버스정류장 · 장소를 찾거나 지도를 눌러 정할 수 있어요. 비워두면 현재 위치 기준이에요.' : '지하철역과 버스정류장 모두 입력할 수 있어요. 검색 목록의 지하철/버스 표시로 구분돼요. 비워두면 현재 위치 기준이에요.', 0, 10));
   pair('eFrom', 'eTo', 0);
   k.push(settingsSmallN(settingsEveHint(cf), 0, 12));
   settingsCmRest(k, cf);
@@ -795,8 +859,9 @@ function settingsPageScreen(inp, factsIn) {
   if (p === 'cm' && pf.sub === 'tp') { info.sub = 'tp'; kids = settingsPageTp(pf); }
   else if (p === 'cm' && pf.sub === 'pick') { info.sub = 'pick'; kids = settingsPagePick(pf, info); }
   else if (p.indexOf('pol') === 0) kids = settingsPagePol(p);
+  else if (p === 'cpk') kids = settingsPageCpk(pf);
   else kids = ({ sam: settingsPageSam, ovl: settingsPageOvl, dev: settingsPageDev, arr: settingsPageArr, gw: settingsPageGw, wl: settingsPageWl, cm: settingsPageCm, cmb: settingsPageCmb, erl: settingsPageErl, locd: settingsPageLocd, askbat: settingsPageAskBat, asksam: settingsPageAskSam, askovl: settingsPageAskOvl })[p](pf);
-  var body = (p === 'locd' || p === 'cmb' || p === 'wl' || SETTINGS_ASK[p] || (p === 'cm' && info.sub === 'tp' && pf.pop) ? [] : [settingsBackN(info.sub ? SETTINGS_PAGES.cm : '')]).concat(kids, [{ t: 'spacer', h: 28 }]);
+  var body = (p === 'locd' || p === 'cmb' || p === 'wl' || p === 'cpk' || SETTINGS_ASK[p] || (p === 'cm' && info.sub === 'tp' && pf.pop) ? [] : [settingsBackN(info.sub ? SETTINGS_PAGES.cm : '')]).concat(kids, [{ t: 'spacer', h: 28 }]);
   var out = { ok: true, v: 1, screen: 'settings', cover: 'tab', head: [], body: body, info: info };
   out.rev = 's' + SETTINGS_SCREEN_V + 'p:' + settingsHash(JSON.stringify(body));
   return out;
