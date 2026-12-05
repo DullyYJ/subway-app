@@ -199,6 +199,7 @@ public final class ScreenCore {
         public String lp = "";                              // tmap: 3초 꾹 누르면 보낼 행동 이름(call v) — 누른 자리의 위도,경도가 t 로 간다(엔진이 정하고 앱은 보내기만)
         public String hold = ""; public int hms;            // tmap(s451): 지도를 hms 밀리초(기본 2000) 꾹 누르면 보낼 행동 이름 — 누른 자리의 위도,경도가 행동 v 뒤에 '.위도,경도' 로 붙어 간다(따라가기 · 두 번 탭 없이 이 일만 — 무엇을 할지는 엔진이 정한다)
         public boolean fol;                                 // tmap: 따라가기(s393) — 엔진이 fol:1 을 주면 내 위치 점이 부드럽게 움직이고 지도가 그 점을 따라간다
+        public boolean pk;                                  // tmap(s492): 고르는 지도 — 본문 안에서도 끌기 · 두 손가락 확대 · ± 단추를 받고, 한 번 누르면 그 자리 '위도|경도|' 를 act 에 실어 보낸다
         public String path = ""; public float fpad = 0f, fzmax = 0f, hv = 0f, hmin = 0f, hmax = 0f;   // tmap: 높이 = 창 높이의 hv% 를 hmin~hmax 로(웹 height:24vh;min 137;max 231) · 걷는 길(위도,경도;…) · 맞춤 여백 · 최대 배율(0 이면 기본)
         public boolean watch;                              // inbar: 글자가 바뀔 때마다 앱이 웹에 알린다(자동완성)
         public boolean multi;                              // field: 여러 줄 입력칸(글쓰기 내용) — 줄바꿈을 받고 글자를 줄바꿔 그린다
@@ -856,6 +857,7 @@ public final class ScreenCore {
             n.hold = optStr(m, "hold", "", 40); if (n.hold.length() > 0 && !ident(n.hold)) throw new ParseError("tmap: hold 가 올바르지 않다");
             n.hms = Math.round(optNum(m, "hms", 2000f, 500f, 5000f));
             n.hv = optNum(m, "hv", 0f, 0f, 60f); n.hmin = optNum(m, "hmin", 0f, 0f, 420f); n.hmax = optNum(m, "hmax", 0f, 0f, 600f);
+            n.pk = optNum(m, "pk", 0f, 0f, 1f) > 0f && !n.on;                                                  // s492 고르는 지도(살아 있는 지도와는 따로)
             n.fol = optNum(m, "fol", 0f, 0f, 1f) > 0f;                                                        // 따라가기(s393): 엔진이 정한다
             n.fpad = optNum(m, "fp", 0f, 0f, 120f); n.fzmax = optNum(m, "fz", 0f, 0f, 19f);                    // 맞춤: 여백(dp) · 최대 배율(0 이면 기본)
             if (m.get("line") != null) {                                                                        // 걷는 길(엔진이 정한 점들): [[위도,경도],…] 최대 400개
@@ -1150,7 +1152,8 @@ public final class ScreenCore {
         sc.anchor = optStr(m, "anchor", "", 8); if (!"".equals(sc.anchor) && !"bottom".equals(sc.anchor)) throw new ParseError("anchor: 모르는 값 " + sc.anchor);
         for (Object o : asArr(m.get("head"), "head")) { Node n = node(o, sc); if (n != null) sc.head.add(n); }
         for (Object o : asArr(m.get("body"), "body")) { Node n = node(o, sc); if (n != null) sc.body.add(n); }
-        if ("settings".equals(sc.id) && settingsExtra.length() > 0) {                 // 길동무 패밀리: 설정 맨 위에 끼울 노드들(가족 서버 엔진이 준 것 — 연결된 부모에게만 · 연결 전엔 '연결하기' 한 줄). 없으면 아무것도 끼우지 않는다
+        boolean subPage = m.get("info") instanceof Map && ((Map<?, ?>) m.get("info")).get("page") instanceof String && ((String) ((Map<?, ?>) m.get("info")).get("page")).length() > 0;          // s492: 설정의 하위 화면 · 팝업(info.page)에는 가족 줄을 끼우지 않는다
+        if ("settings".equals(sc.id) && settingsExtra.length() > 0 && !subPage) {                 // 길동무 패밀리: 설정 맨 위에 끼울 노드들(가족 서버 엔진이 준 것 — 연결된 부모에게만 · 연결 전엔 '연결하기' 한 줄). 없으면 아무것도 끼우지 않는다
             try { Object eo = parse(settingsExtra); if (eo instanceof List) { int at = 0, atDev = -1; for (int bi = 0; bi < sc.body.size(); bi++) { Node bn = sc.body.get(bi); if ("panel".equals(bn.t) && !bn.kids.isEmpty() && "개발자 도구".equals(bn.kids.get(0).s) && atDev < 0) atDev = bi; if ("panel".equals(bn.t) && !bn.kids.isEmpty() && "약관 및 정책".equals(bn.kids.get(0).s)) { at = bi; break; } } if (atDev >= 0) at = atDev;          // 가족 줄은 '개발자 도구' 카드 바로 위에(그게 없으면 '약관 및 정책' 위, 둘 다 없으면 맨 위)
                 for (Object o : (List<Object>) eo) { Node n = node(o, sc); if (n != null) sc.body.add(at++, n); } } } catch (ParseError ignored) { }
         }
@@ -1262,6 +1265,7 @@ public final class ScreenCore {
         public String lp = "";
         public String hold = ""; public int hms;     // tmap(s451): 꾹 누르기 행동 · 걸리는 시간(ms)
         public boolean fol;                         // tmap: 따라가기(s393)
+        public boolean pk;                          // tmap(s492): 고르는 지도(본문에서도 끌기 · 확대 · 누르면 그 자리)
         public String path = ""; public float fpad, fzmax;    // tmap: 걷는 길 · 맞춤 여백 · 최대 배율
         public String[] lines = new String[0];      // 글 줄 / 카드 이름 줄
         public float size, lineH, textX, textY;     // 글 크기 · 줄 높이 · 첫 줄 위쪽 시작점(영역 좌표)
@@ -2113,7 +2117,7 @@ public final class ScreenCore {
         if ("tmap".equals(n.t)) {                                                    // 타일 지도 자리(그림은 ScreenView 가 그린다 · 누르면 act)
             float th = n.h;
             if (n.hv > 0f && winH > 0f) { th = winH * n.hv / 100f; if (n.hmin > 0f) th = Math.max(th, n.hmin); if (n.hmax > 0f) th = Math.min(th, n.hmax); }          // 웹 vh 높이: 창 높이에 맞춰 늘고 준다
-            Item it = new Item(); it.kind = K_TMAP; it.x = ox; it.y = y; it.w = innerW; it.h = th; it.radius = n.r; it.value = n.value; it.act = n.act; it.on = n.on; it.ti = n.ci; it.top = n.top; it.label = n.hint; it.path = n.path; it.lp = n.lp; it.hold = n.hold; it.hms = n.hms; it.fpad = n.fpad; it.fzmax = n.fzmax; it.fol = n.fol;
+            Item it = new Item(); it.kind = K_TMAP; it.x = ox; it.y = y; it.w = innerW; it.h = th; it.radius = n.r; it.value = n.value; it.act = n.act; it.on = n.on; it.ti = n.ci; it.top = n.top; it.label = n.hint; it.path = n.path; it.lp = n.lp; it.hold = n.hold; it.hms = n.hms; it.fpad = n.fpad; it.fzmax = n.fzmax; it.fol = n.fol; it.pk = n.pk;
             out.add(it);
             return y + th + n.padB;
         }

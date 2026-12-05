@@ -648,7 +648,7 @@ public class ScreenView extends View {
                 if (!parentMayIntercept && getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);          // 끌어 닫는 시트 안이면 부모가 위아래 끌기를 가로챌 수 있게 둔다
                 flingY.forceFinished(true); flingX.forceFinished(true); flingV.forceFinished(true); vsFl = false; ssOn = false;
                 if (roMode && roDown(x, y)) { downX = lastX = x; downY = lastY = y; return true; }
-                if (liveMapAt(x, y) != null && tmView != null) { mode = 5; pressed = null; tmDX = tmLX = x; tmDY = tmLY = y; tmDT = SystemClock.uptimeMillis(); tmMoved = false; tmScaling = false; tmSg.onTouchEvent(e); tmLpFired = false; ui.removeCallbacks(tmLpRun); ScreenCore.Item lm = liveMapAt(x, y); tmLp = lm != null && lm.lp != null ? lm.lp : ""; tmHold = lm != null && lm.hold != null ? lm.hold : ""; if (tmLp.length() > 0) ui.postDelayed(tmLpRun, TM_LP_MS); else if (tmHold.length() > 0) ui.postDelayed(tmLpRun, lm.hms > 0 ? lm.hms : 2000L); return true; }
+                if (liveMapAt(x, y) != null && tmView != null) { mode = 5; pressed = null; tmDX = tmLX = x; tmDY = tmLY = y; tmDT = SystemClock.uptimeMillis(); tmMoved = false; tmScaling = false; tmSg.onTouchEvent(e); tmLpFired = false; ui.removeCallbacks(tmLpRun); ScreenCore.Item lm = liveMapAt(x, y); tmPkV = lm != null && lm.pk && lm.act != null && lm.act.v != null ? lm.act.v : ""; tmPkId = tmPkV.length() > 0 && lm.act.id != null ? lm.act.id : null; tmLp = lm != null && lm.lp != null ? lm.lp : ""; tmHold = lm != null && lm.hold != null ? lm.hold : ""; if (tmLp.length() > 0) ui.postDelayed(tmLpRun, TM_LP_MS); else if (tmHold.length() > 0) ui.postDelayed(tmLpRun, lm.hms > 0 ? lm.hms : 2000L); return true; }
                 downX = lastX = x; downY = lastY = y; downT = SystemClock.uptimeMillis();
                 inHead = y < lay.headH * dpr;
                 inChips = inHead && lay.chipsTop >= 0f && y >= lay.chipsTop * dpr && y < lay.chipsBot * dpr;
@@ -2047,6 +2047,7 @@ public class ScreenView extends View {
         if (tmChanged && it.on && it.lp.length() > 0 && tmFol && tmView != null && pw == tmW && ph == tmH && !tmPins.isEmpty() && tmPlacesSame(tmPins, TileMapCore.parsePins(it.value))) {
             tmFollowUpdate(it);                                                         // 가족구성원이 움직였을 뿐(장소는 그대로): 줌 · 손으로 옮긴 자리를 지키며 점만 보낸다 — 따라가기가 켜지고 꺼질 때 지도가 튀지 않는다
         } else if (tmChanged) {
+            TileMapCore.View keepV = it.pk && tmPkLast && tmView != null && pw == tmW && ph == tmH ? tmView : null;          // s492 고르는 지도: 앞 화면의 가운데 · 배율
             tmValue = it.value; tmPathStr = it.path; tmW = pw; tmH = ph;
             tmPins = TileMapCore.parsePins(it.value);
             tmPath = TileMapCore.parsePath(it.path);
@@ -2059,6 +2060,10 @@ public class ScreenView extends View {
                 tmView.fit(fl, Math.round(it.fpad * dpr), 1.0 + kk, mz);
                 if (fl.size() == 1) tmView.zoom = 17.0 + kk;
                 else tmView.zoom = Math.min(mz, Math.max(1.0 + kk, Math.floor(tmView.zoom - kk + 1e-6) + kk));
+            }
+            if (keepV != null && !tmPins.isEmpty()) {                                  // 누른 자리(새 핀)가 지금 보이는 곳 안이면 지도를 움직이지 않는다 · 멀리 고른 곳(역 · 장소)이면 그 자리로
+                double[] ks = keepV.toScreen(tmPins.get(0).la, tmPins.get(0).lo); float km = 20f * dpr;
+                if (ks[0] >= km && ks[0] <= pw - km && ks[1] >= km && ks[1] <= ph - km) { tmView.cla = keepV.cla; tmView.clo = keepV.clo; tmView.zoom = keepV.zoom; }
             }
             tmFocApplied = -2; tmAnimOn = false; tmLabel = false;
             vecFresh = true;
@@ -2101,7 +2106,7 @@ public class ScreenView extends View {
             tmView.clamp();
             tmDrawn = true;
         }
-        tmL = it.x; tmT = it.y; tmWd = it.w; tmHt = it.h; tmLive = it.on; tmHint = it.label;
+        tmL = it.x; tmT = it.pk && lay != null ? lay.headH + it.y - scrollY : it.y; tmWd = it.w; tmHt = it.h; tmLive = it.on; tmHint = it.label; tmPkLast = it.pk;          // s492: 본문의 고르는 지도는 손가락 계산용 위치를 화면 기준으로
         if (vec && vecHost.ready()) return;                                           // 벡터 지도(위 덮개)가 보인다 — 핀 · 안내 · 단추는 덮개가 그린다
         cv.save();
         tmRect.set(it.x, it.y, it.x + it.w, it.y + it.h);
@@ -2111,6 +2116,7 @@ public class ScreenView extends View {
         cv.scale(1f / dpr, 1f / dpr);
         TileMapArt.draw(cv, tiles, tmView, tmPins, dpr, it.on ? tmFocus : -1, tmLabel, it.on ? now : 0L, tmPath);
         if (it.on) { drawTmapChrome(cv, it.label); tmDrawn = true; }
+        else if (it.pk) drawTmapChrome(cv, it.label);                                   // s492 고르는 지도: ± 단추
         cv.restore();
         if (it.top) {                                                        // 아래 구분선(웹 border-bottom)
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1f); p.setColor(pal[R_BORDER]);
@@ -2191,7 +2197,11 @@ public class ScreenView extends View {
     private ScreenCore.Item liveMapAt(float px, float py) {
         if (lay == null) return null;
         float x = px / dpr, y = py / dpr;
-        if (y >= lay.headH) return null;
+        if (y >= lay.headH) {                                                             // s492: 본문 안의 고르는 지도(pk) — 끌기 · 확대 · 누르면 그 자리
+            if (lay.footH > 0f && y >= footTop()) return null;
+            for (ScreenCore.Item it : lay.body) if (it.kind == ScreenCore.K_TMAP && it.pk && it.act != null) { float top = lay.headH + it.y - scrollY; if (x >= it.x && x < it.x + it.w && y >= top && y < top + it.h) return it; }
+            return null;
+        }
         for (ScreenCore.Item it : lay.head) if (it.kind == ScreenCore.K_TMAP && it.on && x >= it.x && x < it.x + it.w && y >= it.y && y < it.y + it.h) return it;
         return null;
     }
@@ -2259,7 +2269,8 @@ public class ScreenView extends View {
                 ui.removeCallbacks(tmLpRun);
                 if (!tmMoved && !tmLpFired && SystemClock.uptimeMillis() - tmDT < 600L) {
                     long nt = SystemClock.uptimeMillis(); float lx = x - tmL * dpr, ly = y - tmT * dpr;
-                    if (tmLp.length() > 0 && tmTapT > 0L && nt - tmTapT < 380L && Math.hypot(x - tmTapX, y - tmTapY) < 44f * dpr && !tmOnBtn(lx, ly)) { tmTapT = 0L; tmHome(); }          // s375(YJ): 지도를 두 번 탭하면 가족구성원 위치로 돌아온다
+                    if (tmPkV.length() > 0 && !tmOnBtn(lx, ly)) tmPick(lx, ly);          // s492 고르는 지도: 한 번 누르면 그 자리(± 단추는 확대 · 축소)
+                    else if (tmLp.length() > 0 && tmTapT > 0L && nt - tmTapT < 380L && Math.hypot(x - tmTapX, y - tmTapY) < 44f * dpr && !tmOnBtn(lx, ly)) { tmTapT = 0L; tmHome(); }          // s375(YJ): 지도를 두 번 탭하면 가족구성원 위치로 돌아온다
                     else { tmTapT = nt; tmTapX = x; tmTapY = y; tmTap(lx, ly); }
                 }
                 finishTouch(); invalidate();
@@ -2270,6 +2281,16 @@ public class ScreenView extends View {
         }
     }
     private long tmTapT; private float tmTapX, tmTapY;
+    private String tmPkV = "", tmPkId; private boolean tmPkLast;
+    /** s492 고르는 지도(pk)를 한 번 눌렀다: 지도 안 점(lx, ly)의 위도|경도| 를 엔진이 준 행동(v · id)과 함께 보낸다. */
+    private void tmPick(float lx, float ly) {
+        if (tmView == null || listener == null) return;
+        double[] ll = tmView.toLatLng(lx, ly);
+        if (!(Math.abs(ll[0]) <= 85.0) || !(Math.abs(ll[1]) <= 180.0)) return;
+        try { performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); } catch (Throwable ignored) { }
+        ScreenCore.Act b = new ScreenCore.Act(); b.a = "call"; b.v = tmPkV; b.id = tmPkId; b.t = String.format(java.util.Locale.US, "%.6f|%.6f|", ll[0], ll[1]);
+        listener.onAction(b);
+    }
     /** 고정 지도(장소 등록 팝업)를 한 번 눌렀다: 누른 자리를 위도|경도| 로 바꿔 엔진이 준 행동(v)과 함께 보낸다. 지도 밖이면 무시. */
     private void tmPickAt(ScreenCore.Item it, ScreenCore.Act a, float x, float y) {
         if (tmView == null || listener == null || lay == null) return;
