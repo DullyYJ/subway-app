@@ -68,6 +68,7 @@ jobs:
           - next_train_live_first.test.js
           - train_tt.test.js
           - prep_native.test.js
+          - cpk_native.test.js
           - ride_overlay_level.test.js
           - ride_detour.test.js
           - store_sync.test.js
