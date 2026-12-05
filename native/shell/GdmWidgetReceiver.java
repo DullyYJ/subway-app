@@ -10,7 +10,7 @@ public class GdmWidgetReceiver extends BroadcastReceiver {
         String a = it == null ? null : it.getAction();
         if (a == null) return;
         if (WidgetCore.ACTION_POKE.equals(a)) { WidgetCore.evalScene(c); WidgetCore.refreshAll(c, true); WidgetCore.wake(c, "poke"); return; }
-        if (it.getBooleanExtra(WidgetCore.EXTRA_REVIVE, false) && !WidgetCore.screenOn(c)) { WidgetCore.revive(c); return; }   // s497 배터리: 깨우지 않는 알람 + 화면 꺼짐 — 그리지 않는다
+        if (it.getBooleanExtra(WidgetCore.EXTRA_REVIVE, false) && (!WidgetCore.screenOn(c) || WidgetCore.rcvOn)) { WidgetCore.revive(c); return; }   // s497 배터리: 깨우지 않는 알람 — 화면이 꺼져 있거나 프로세스가 살아 있으면(화면 켜짐 수신기가 이미 맡는다) 그리지 않는다
         // 알람(출퇴근 시각 · 장면 끝 · 깨우지 않는 30분 알람) · 재부팅 · 시간/시간대 바뀜 · 앱 업데이트
         WidgetCore.evalScene(c);
         WidgetCore.refreshAll(c, true);

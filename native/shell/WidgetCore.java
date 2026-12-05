@@ -255,7 +255,9 @@ public final class WidgetCore {
         if (ids(a).length == 0) return;                          // 위젯이 하나도 없으면 알람도 없다
         Cfg f = cfg(a); long now = System.currentTimeMillis(), next = Long.MAX_VALUE;
         // s497 배터리: 폰이 자고 있으면 깨우지 않는 알람(RTC · 정확하지 않음) — 폰이 다른 일로 깨어 있거나 화면을 켤 때 와서 프로세스를 되살리고 화면 켜짐 수신기를 다시 단다.
-        try { am.set(AlarmManager.RTC, now + REVIVE_MS, rv); } catch (Exception ignored) { }
+        //   남은 시간 글을 켰으면 다음 분에 — 프로세스가 죽어 있어도 화면을 켜는 순간(폰이 깨어나면 밀린 알람이 바로 온다) 글을 새로 그린다(예전 3분 알람이 하던 일).
+        long rvAt = f.left ? (now / 60000L + 1L) * 60000L + 1000L : now + REVIVE_MS;
+        try { am.set(AlarmManager.RTC, rvAt, rv); } catch (Exception ignored) { }
         Scene s = scene(a); if (s.kind.length() > 0 && s.until > now) next = Math.min(next, s.until + 1000L);
         if (f.on) { WidgetSceneCore.Plan pl = plan(a); if (pl != null) next = Math.min(next, pl.nextAt(now)); }       // 엔진이 정한 목록의 다음 시작 시각(사용자가 정한 출퇴근 시각)
         if (next == Long.MAX_VALUE) return;                      // s497: 폰을 깨우는 알람은 출퇴근 장면(시작·끝)뿐 — 예전 3분마다 깨우던 알람은 없앴다
@@ -607,7 +609,7 @@ public final class WidgetCore {
     }
 
     // ───────── 애니메이션(화면이 켜져 있는 동안 잠깐) ─────────
-    static boolean running; static long wokeAt, burstUntil, last, bedUntil, sleepShowUntil; static int phase; static boolean bedding; static boolean rcvOn;   // phase 0 놀기(출퇴근 장면 포함) · 1 잠자리로 가는 중
+    static boolean running; static long lastGap, wokeAt, burstUntil, last, bedUntil, sleepShowUntil; static int phase; static boolean bedding; static boolean rcvOn;   // phase 0 놀기(출퇴근 장면 포함) · 1 잠자리로 가는 중
     static boolean screenOn(Context c) {
         try { PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE); return pm == null || pm.isInteractive(); } catch (Exception e) { return true; }
     }
@@ -641,8 +643,8 @@ public final class WidgetCore {
         boolean commute = anyCommute();
         if ("alarm".equals(why) && !commute && !running && lastRoamEnd != 0L && now - lastRoamEnd < ROAM_ALARM_COOLDOWN_MS) return;   // 이번 알람은 프로세스를 되살리고 수신기를 다시 다는 것으로 끝
         if (running) {
-            if (phase == 1 && bedding && !commute) { phase = 0; bedding = false; burstUntil = now + roamMs(a); for (Inst n : INST.values()) n.sim.wakeAll(0f); }   // 자러 가는 중에 신호가 오면 다시 일어난다
-            else if (commute) { phase = 0; bedding = false; burstUntil = now + BURST_MS; for (Inst n : INST.values()) n.sim.wakeAll(0f); }
+            if (phase == 1 && bedding && !commute) { phase = 0; bedding = false; wokeAt = now; burstUntil = now + roamMs(a); for (Inst n : INST.values()) n.sim.wakeAll(0f); }   // 자러 가는 중에 신호가 오면 다시 일어난다
+            else if (commute) { phase = 0; bedding = false; wokeAt = now; burstUntil = now + BURST_MS; for (Inst n : INST.values()) n.sim.wakeAll(0f); }
             return;
         }
         wokeAt = now; burstUntil = now + (commute ? BURST_MS : roamMs(a)); phase = 0; bedding = false; sleepShowUntil = 0L;
@@ -662,7 +664,7 @@ public final class WidgetCore {
         if (!running || app == null) return;
         long t0 = SystemClock.uptimeMillis();
         if (!screenOn(app)) { stop(app, true); return; }
-        float dt = Math.min(0.2f, (t0 - last) / 1000f); last = t0;                  // s497: 느린 박자(0.16초)에서도 같은 속도 — 아래에서 0.1초씩 나눠 걷는다
+        float dt = Math.min(lastGap == SLOW_FRAME_MS ? 0.2f : 0.1f, (t0 - last) / 1000f); last = t0;   // s497: 느린 박자(0.16초)에서만 같은 속도로 0.1초씩 나눠 걷는다(잠든 뒤 숨 쉬기 0.2초 박자는 예전처럼 0.1초 — 보이는 속도 그대로)
         boolean commute = anyCommute();
         if (commute && phase == 1 && bedding) { phase = 0; bedding = false; burstUntil = t0 + BURST_MS; }   // 자러 가는 중에 출퇴근 시간이 되면 깨어 줄을 선다
         if (phase == 0 && t0 >= burstUntil) {
@@ -694,6 +696,7 @@ public final class WidgetCore {
         }
         long spent = SystemClock.uptimeMillis() - t0;
         long gap = phase == 1 && allBed && !commute ? SLEEP_FRAME_MS : (phase == 0 && !commute && t0 - wokeAt > HELLO_MS ? SLOW_FRAME_MS : FRAME_MS);   // s497 배터리: 첫 1분 뒤엔 느린 박자
+        lastGap = gap;
         handler().postDelayed(this, Math.max(10L, gap - spent));
     } };
     /** 모두 집에서 자는 모습(zzz)으로 한 번 그려 놓고 끝낸다. 다음 신호(화면 켜짐·알람 등)가 깨운다. */
