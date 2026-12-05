@@ -34,6 +34,9 @@ for id_, parts in R.items():
         c = Image.fromarray(a, 'RGBA'); c = c.resize((c.width*2, c.height*2), Image.LANCZOS)
         b = io.BytesIO(); c.save(b, 'PNG'); T[f'{id_}_{name}'] = 'data:image/png;base64,' + base64.b64encode(b.getvalue()).decode()
         c.save(f'/tmp/claude-0/tex_{id_}_{name}.png')
+# s495: 두덩 배는 원본 그림(팔 · 손 · 삽이 그려져 있어 3D 팔과 겹쳐 보였다) 대신 팔 없는 깨끗한 배 그림
+import belly
+_b = io.BytesIO(); belly.make().save(_b, 'PNG'); T['dudung_belly'] = 'data:image/png;base64,' + base64.b64encode(_b.getvalue()).decode()
 open('tex.js','w').write('window.TEX=' + json.dumps(T) + ';')
 print({k: len(v)//1024 for k, v in T.items()})
 # 기본 색(스프라이트 평균) 참고용

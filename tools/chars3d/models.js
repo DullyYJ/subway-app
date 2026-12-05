@@ -324,11 +324,11 @@
     const body = new T.Group(); body.position.y = 0.62; root.add(body); P.body = body;
     body.add(ell(0.5, 0.48, 0.52, bm, 36)); decal(body, 0.5, 0.48, 0.52, 'dudung_belly');
     const head = new T.Group(); head.position.set(0.0, 0.56, 0); body.add(head); P.head = head;
-    head.add(ell(0.5, 0.4, 0.54, bm, 36)); P.face = decal(head, 0.5, 0.4, 0.54, 'dudung_head'); P.faceKey = 'dudung_head';
+    head.add(ell(0.5, 0.4, 0.54, bm, 36)); const HK = window.NOHELM ? 'dudung_head_nh' : 'dudung_head'; P.face = decal(head, 0.5, 0.4, 0.54, HK); P.faceKey = HK;          // NOHELM(패밀리 새 모자용 시트): 안전모 테두리를 털색으로 덮은 얼굴
     // 분홍 코(원본 그림을 입힌 볼록한 코)
     const sn = ell(0.24, 0.23, 0.2, mat(0xe8a39b, { roughness: 0.55 }), 28); sn.position.set(0.44, -0.07, 0.1); head.add(sn); decal(sn, 0.24, 0.23, 0.2, 'dudung_snout', { k: 1.02 });
     // 안전모
-    const hat = new T.Group(); hat.position.set(0.0, 0.22, 0); head.add(hat);
+    const hat = new T.Group(); hat.position.set(0.0, 0.22, 0); head.add(hat); if (window.NOHELM) hat.visible = false;
     const dome = new T.Mesh(new T.SphereGeometry(0.56, 40, 24, 0, Math.PI * 2, 0, Math.PI / 2), gold); dome.scale.set(0.95, 0.9, 1.0); hat.add(sh(dome));
     const brim = new T.Mesh(new T.CylinderGeometry(0.58, 0.58, 0.05, 40), gold); brim.position.y = 0.0; brim.scale.set(1.0, 1, 1.0); hat.add(sh(brim));
     const rib = new T.Mesh(new T.BoxGeometry(0.1, 0.06, 0.8), gold); rib.position.y = 0.46; hat.add(sh(rib));
