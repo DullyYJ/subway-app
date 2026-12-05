@@ -16,6 +16,8 @@ import java.util.Map;
  */
 public final class RideCore {
     public static final long MAX_AGE_MS = 30 * 60 * 1000L;       // 이보다 오래 갱신 안 된 저장 상태는 쓰지 않는다
+    public static final long MAX_RIDE_MS = 6L * 3600000L, NO_DL_MS = 3L * 3600000L;   // s497 배터리: 안내는 시작한 지 6시간(도착 예정을 모르면 3시간)이 지나면 무슨 일이 있어도 끝낸다(GPS 가 며칠씩 켜져 있지 않게)
+    public long t0;                                                                     // s497: 이 안내를 시작한 시각(처음 저장할 때 정해진다)
     public static final long END_GRACE_MS = 10 * 60 * 1000L;       // 경로가 끝나야 할 시각(마지막 정류장 도착 예정)에서 이만큼이 지나면 안내를 스스로 끝낸다(안 끝난 안내가 GPS 를 계속 쓰지 않게)
     public static final int MAX_FIX = 60, SEND_FIX = 12;
     public static final long STEP_MIN_MS = 2000L, STEP_MAX_MS = 8000L, STEP_DEFAULT_MS = 5000L;     // 엔진이 알려 주는 간격의 안전 범위
@@ -53,6 +55,12 @@ public final class RideCore {
     public int ovAlert;
     /** 내 위치 공유 재료(엔진 overlay.share) — 없으면 null. */
     public ShareCore.Share ovShare;
+    /** s497: 이 시각이 지나면 안내를 끝낸다 — 도착 예정 + 10분과 시작 + 6시간 중 이른 것(도착 예정을 모르면 시작 + 3시간). 0 = 아직 모름. */
+    public long limitMs() {
+        long dl = deadlineMs(), cap = t0 > 0L ? t0 + MAX_RIDE_MS : 0L;
+        if (dl > 0L) return cap > 0L ? Math.min(dl, cap) : dl;
+        return t0 > 0L ? t0 + NO_DL_MS : 0L;
+    }
     /**
      * 이 안내를 끝내야 하는 시각(ms): 경로 마지막 정류장의 도착 예정 시각(엔진 state.stops 의 fin) + 10분. 마지막 정류장 시각이 없으면 가장 늦은 정류장 시각. 알 수 없으면 0(제한 없음).
      * 엔진이 실시간으로 도착 시각을 미루면 이 시각도 함께 밀린다(매 걸음 새 state 로 다시 읽는다).
@@ -204,7 +212,7 @@ public final class RideCore {
             stateJson = HomeSearchCore.toJson(m.get("state"));
             Object t = m.get("text");
             text = t instanceof String ? (String) t : "";
-            title = "길동무 경로 안내 중"; done = false; offAt = 0L; cur = -1; posJson = "null"; arrJson = "null"; dtJson = ""; dtOn = false;
+            title = "길동무 경로 안내 중"; done = false; t0 = 0L; offAt = 0L; cur = -1; posJson = "null"; arrJson = "null"; dtJson = ""; dtOn = false;
             synchronized (fixes) { fixes.clear(); }
             lastSentTs = 0L; lastFixTs = 0L; nextMs = STEP_DEFAULT_MS; rev++;
             return "";
@@ -549,7 +557,8 @@ public final class RideCore {
     // ═════════════ 저장 · 복원 (서비스가 되살아날 때) ═════════════
     public String save(long nowMs) {
         Map<String, Object> m = new LinkedHashMap<String, Object>();
-        m.put("state", stateJson); m.put("text", text); m.put("title", title); m.put("at", Long.valueOf(nowMs));
+        if (t0 <= 0L) t0 = nowMs;
+        m.put("state", stateJson); m.put("text", text); m.put("title", title); m.put("at", Long.valueOf(nowMs)); m.put("t0", Long.valueOf(t0));
         m.put("cur", Integer.valueOf(cur)); m.put("pos", posJson); m.put("arr", arrJson);
         return HomeSearchCore.toJson(m);
     }
@@ -567,6 +576,8 @@ public final class RideCore {
             RideCore r = new RideCore();
             r.stateJson = (String) st; r.text = str(m.get("text")); if (str(m.get("title")).length() > 0) r.title = str(m.get("title"));
             r.savedAt = ((Number) at).longValue();
+            r.t0 = m.get("t0") instanceof Number ? ((Number) m.get("t0")).longValue() : r.savedAt;
+            { long lim = r.limitMs(); if (lim > 0L && nowMs > lim) return null; }          // s497: 최대 시간이 지난 저장본은 되살리지 않는다
             { long dl = r.deadlineMs(); if (dl > 0L && nowMs > dl) return null; }          // 경로 시간 + 10분이 지난 저장본은 되살리지 않는다
             if (m.get("cur") instanceof Number) r.cur = ((Number) m.get("cur")).intValue();
             r.posJson = str(m.get("pos")).length() > 0 ? str(m.get("pos")) : "null"; r.arrJson = str(m.get("arr")).length() > 0 ? str(m.get("arr")) : "null";

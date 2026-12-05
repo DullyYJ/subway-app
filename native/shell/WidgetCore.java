@@ -164,6 +164,7 @@ public final class WidgetCore {
 
     /** 엔진이 정한 목록에서 지금 보여야 할 출퇴근 장면이 있으면 시작하고, 끝난 장면은 치운다. 알람·위젯 갱신·화면 켜짐·탭 때 부른다. */
     public static boolean evalScene(Context c) {
+        if (ids(c).length == 0) return false;                // s497 배터리: 위젯이 없으면 장면 목록을 받지도 판단하지도 않는다
         Cfg f = cfg(c); boolean started = false;
         ensurePlan(c, false);
         WidgetSceneCore.Plan p = plan(c);
@@ -621,6 +622,7 @@ public final class WidgetCore {
     };
     static void ensureReceiver(Context c) {
         if (rcvOn) return;
+        if (ids(c).length == 0) return;                      // s497 배터리: 위젯이 없으면 화면 켜짐 · 1분 수신기를 달지 않는다(프로세스가 붙잡히지 않게)
         try {
             IntentFilter f = new IntentFilter(); f.addAction(Intent.ACTION_SCREEN_ON); f.addAction(Intent.ACTION_SCREEN_OFF); f.addAction(Intent.ACTION_USER_PRESENT); f.addAction(Intent.ACTION_TIME_TICK);
             c.getApplicationContext().registerReceiver(SCREEN, f); rcvOn = true;
@@ -629,8 +631,9 @@ public final class WidgetCore {
     /** 깨울 수 있는 신호가 왔다: 집에서 자던 동물들이 일어나 설정한 시간 돌아다닌다(이미 돌아다니는 중이면 그대로 — 시간을 늘리지 않는다). 화면이 꺼져 있으면 하지 않는다. */
     public static void wake(Context c, String why) {
         Context a = c.getApplicationContext(); app = a;
+        if (ids(a).length == 0) return;                      // s497 배터리: 위젯이 없으면 아무것도 하지 않는다
         ensureReceiver(a);
-        if (ids(a).length == 0 || !screenOn(a)) return;
+        if (!screenOn(a)) return;
         if (appFront) return;                                // s497: 앱 화면이 앞에 있으면 위젯이 안 보인다 — 그리지 않는다(앱을 나갈 때 onAppLeft 가 깨운다)
         if (!"cfg".equals(why)) armScene(a);                 // 앱을 만지는 중(설정 전달)에는 위젯이 안 보이니 세지 않는다
         if ("cfg".equals(why) && !anyCommute()) return;      // 앱 안에서 설정을 바꾸는 중에는 동물을 깨우지 않는다

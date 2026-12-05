@@ -249,6 +249,7 @@ public class RideService extends Service {
     private final Runnable stepRunnable = new Runnable() {
         @Override public void run() {
             if (stopped || core == null) return;
+            { long lim = core.limitMs(); if (lim > 0L && System.currentTimeMillis() > lim) { stepping = false; finishRide("timeout"); return; } }   // s497 배터리: 걸음이 실패해도(엔진 답 없음) 최대 시간이 지나면 끝낸다
             if (stepping) { h.postDelayed(this, 1000); return; }
             stepping = true;
             long delay = RideCore.STEP_DEFAULT_MS;
