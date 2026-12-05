@@ -63,6 +63,18 @@ public final class WidgetLeftJvmTest {
         eq("내 알림: 그 시각이 지나면 다음(퇴근)으로", line(15 * H + 30 * M, c), "퇴근까지 03시간00분");
         eq("내 알림: 두 줄 글(세로형)", WidgetLeft.next(8 * H, c).lines(), "점심까지\n04시간00분");
         eq("내 알림: 퇴근 판정(toEve)은 퇴근만 참", WidgetLeft.next(8 * H, c).toEve + "/" + WidgetLeft.next(16 * H, c).toEve, "false/true");
+        // ── s494(YJ: 글자 2배 · 한 줄 · 캐릭터가 가리지 않게) ──
+        WidgetGeo v1 = WidgetGeo.of(true, 300, 300); v1.setSub(true, 2);
+        eq("세로형 넓으면 한 줄 · 26dp(예전 13의 2배)", v1.subLines + "/" + v1.subTs, "1/26.0");
+        WidgetGeo v2 = WidgetGeo.of(true, 160, 300); v2.setSub(true, 2);
+        eq("세로형 폭에 맞춰 한 줄(위젯 폭 안)", v2.subLines == 1 && v2.subTs * v2.subEm1 <= v2.W - 8f + 0.01f && v2.subTs > 13f, true);
+        WidgetGeo v3 = WidgetGeo.of(true, 70, 160); v3.setSub(true, 2);
+        eq("좁은 세로형은 예전처럼 두 줄", v3.subLines, 2);
+        v2.setSubEm(12f, 6f);
+        eq("글이 길어지면(내 알림 이름) 다시 맞춘다", v2.subTs * 12f <= v2.W - 8f + 0.01f, true);
+        eq("캐릭터 바닥과 글 사이 6dp", Math.abs(v1.subT - v1.ground - 6f) < 0.01f, true);
+        WidgetGeo h1 = WidgetGeo.of(false, 250, 110); h1.setSub(true, 1);
+        eq("가로형은 늘 한 줄 · 예전보다 크게", h1.subLines == 1 && h1.subTs > 13f, true);
         WidgetGeo off = WidgetGeo.of(false, 250, 110);
         eq("기본은 꺼짐(기존 배치)", off.sub + "/" + off.subH, "false/0.0");
         System.out.println(bad == 0 ? "ALL OK (" + ok + ")" : "FAILED " + bad);
