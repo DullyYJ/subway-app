@@ -73,6 +73,11 @@
             android:exported="false"
             android:foregroundServiceType="location" />
 
+        <service
+            android:name=".PrepService"
+            android:exported="false"
+            android:foregroundServiceType="location" />
+
         <receiver
             android:name=".RideWidget"
             android:label="길동무 탑승 현황"
