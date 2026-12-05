@@ -65,11 +65,20 @@ public final class CmCore {
     static String daysStr(List<Integer> d) { StringBuilder b = new StringBuilder(); for (int i = 0; i < d.size(); i++) { if (i > 0) b.append(','); b.append(d.get(i)); } return b.toString(); }
     static String nameKey(String k) { return "cm_" + k.toLowerCase(java.util.Locale.ROOT); }
     public static String place(ShellCore.Store st, String k) { return st.get(nameKey(k), ""); }
-    /** 장소 좌표 저장: "위도,경도,1"(버스정류장). 지하철역·직접 입력은 없음 — 역은 엔진이 이름으로 찾는다. */
+    /** 장소 좌표 저장: "위도,경도,1"(버스정류장) · "위도,경도,2"(s491 지점 — 지도에서 고른 곳 · 장소 검색). 지하철역·직접 입력은 없음 — 역은 엔진이 이름으로 찾는다. */
     static String geoKey(String k) { return nameKey(k) + "_g"; }
-    static void setPlace(ShellCore.Store st, String k, String name, double[] geo) {
+    static void setPlace(ShellCore.Store st, String k, String name, double[] geo) { setPlace(st, k, name, geo, 1); }
+    /** s491: kind 1 = 버스정류장(엔진에 bus:true) · 2 = 지점(지도에서 고른 곳 · 장소 검색 — 엔진에 pt:true, 이름이 역 이름과 같아도 좌표를 그대로 쓴다). */
+    static void setPlace(ShellCore.Store st, String k, String name, double[] geo, int kind) {
         st.put(nameKey(k), name == null ? "" : name);
-        st.put(geoKey(k), geo == null ? "" : (geo[0] + "," + geo[1] + ",1"));
+        st.put(geoKey(k), geo == null ? "" : (geo[0] + "," + geo[1] + "," + (kind == 2 ? 2 : 1)));
+    }
+    /** 저장된 좌표 [위도, 경도, 종류(1 버스 · 2 지점)] — 없거나 깨졌으면 null. */
+    static double[] placeGeo(ShellCore.Store st, String k) {
+        String g = st.get(geoKey(k), "");
+        String[] p = g.split(",");
+        if (p.length != 3) return null;
+        try { return new double[] { Double.parseDouble(p[0]), Double.parseDouble(p[1]), "2".equals(p[2].trim()) ? 2 : 1 }; } catch (NumberFormatException e) { return null; }
     }
     /** 엔진에 보낼 장소 {nm,lat?,lng?,bus?} — 이름이 비면 null. */
     static String placeJson(ShellCore.Store st, String k) {
@@ -80,7 +89,7 @@ public final class CmCore {
         if (g.length() > 0) {
             String[] p = g.split(",");
             if (p.length == 3) {
-                try { b.append(",\"lat\":").append(Double.parseDouble(p[0])).append(",\"lng\":").append(Double.parseDouble(p[1])).append(",\"bus\":true"); }
+                try { b.append(",\"lat\":").append(Double.parseDouble(p[0])).append(",\"lng\":").append(Double.parseDouble(p[1])).append("2".equals(p[2].trim()) ? ",\"pt\":true" : ",\"bus\":true"); }
                 catch (NumberFormatException e) { /* 깨진 좌표는 이름만 */ }
             }
         }

@@ -779,7 +779,7 @@ public class ScreenView extends View {
                         else if (pi.kind == ScreenCore.K_RHD) { blurInput(); ScreenCore.Act ra = ScreenCore.Layout.rhdAct(pi, x / dpr); if (ra != null) listener.onAction(ra); }
                         else if (pi.kind == ScreenCore.K_BCARD) tapBcard(pi, x / dpr, y / dpr - lay.headH + scrollY);
                         else if (pi.kind == ScreenCore.K_BRX && "h".equals(pi.dk)) tapBrh(pi, x / dpr);
-                        else if (pi.kind == ScreenCore.K_TMAP && !pi.on && a != null && "kpg.map".equals(a.v)) { blurInput(); tmPickAt(pi, a, x, y); }          // 장소 등록 지도: 누른 곳의 위도 · 경도를 t 에 실어 보낸다
+                        else if (pi.kind == ScreenCore.K_TMAP && !pi.on && a != null && ("kpg.map".equals(a.v) || "cpk.map".equals(a.v))) { blurInput(); tmPickAt(pi, a, x, y); }          // 장소 등록 지도 · s491 출퇴근 장소 팝업 지도: 누른 곳의 위도 · 경도를 t 에 실어 보낸다
                         else if (pi.kind == ScreenCore.K_BTOG) { blurInput(); pickBtog(pi); listener.onAction(a); }
                         else if (pi.kind == ScreenCore.K_TOGGLE) { blurInput(); pi.on = !pi.on; invalidate(); listener.onSet(a, pi.on); }     // 화면은 바로 뒤집는다(엔진 새 화면을 기다리지 않는다)
                         else { blurInput(); if (pi.kind == ScreenCore.K_CHIP && a != null && "cat".equals(a.a)) pickChip(pi); else if (pi.kind == ScreenCore.K_BUTTON && a != null && a.v != null && a.v.startsWith("rh.tab.")) pickRtab(pi); else if (pi.kind == ScreenCore.K_BUTTON && pi.gk.length() > 0) pickGrp(pi); listener.onAction(a); }
