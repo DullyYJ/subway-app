@@ -336,10 +336,10 @@
     const lb = ell(0.06, 0.15, 0.15, new T.MeshBasicMaterial({ color: 0xeef3e4 }), 18); lb.position.set(0.5, 0.34, 0); lb.castShadow = false; hat.add(lb);
     // 팔과 삽
     P.arms = [];
-    [1, -1].forEach(s => { const sg = new T.Group(); sg.position.set(0.18, 0.24, 0.52 * s); body.add(sg);
+    [1, -1].forEach(s => { const sg = new T.Group(); sg.position.set(s > 0 ? 0.18 : 0.24, 0.24, (s > 0 ? 0.52 : 0.34) * s); body.add(sg);          // s496(YJ: 오른팔이 몸과 떨어져 보인다): 삽 든 팔(s=-1)은 어깨를 몸 안쪽 · 앞으로
       sg.add(limb(0.5, 0.15, bm)); const paw = ell(0.2, 0.15, 0.17, skin, 18); paw.position.set(0.04, -0.54, 0); sg.add(paw);
       for (let k = -1; k <= 1; k++) { const c = new T.Mesh(new T.ConeGeometry(0.035, 0.12, 8), mat(0xe9d3c4, { roughness: 0.6 })); c.position.set(0.22, -0.56, k * 0.07); c.rotation.z = -Math.PI / 2; sg.add(c); }
-      sg.rotation.z = 0.25; P.arms.push(sg); });
+      sg.rotation.z = 0.25; if (s < 0) sg.rotation.x = -0.35; P.arms.push(sg); });          // 손이 몸 쪽으로 붙게 안으로 살짝 접는다
     const sv = new T.Group(); sv.position.set(0.0, -0.5, 0); P.arms[1].add(sv); P.shovel = sv;
     const hd = new T.Mesh(new T.CylinderGeometry(0.03, 0.03, 1.2, 8), mat(0xa9753f, { roughness: 0.7 })); hd.position.set(0.05, 0.2, 0); sv.add(sh(hd));
     const bl = new T.Mesh(new T.BoxGeometry(0.3, 0.34, 0.04), mat(0x9ea3a6, { metalness: 0.5, roughness: 0.4 })); bl.position.set(0.05, -0.4, 0); sv.add(sh(bl));
