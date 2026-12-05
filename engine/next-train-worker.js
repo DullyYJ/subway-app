@@ -137,7 +137,7 @@ function ntHurry(path, sub, k, shSec) {
   }
   return true;
 }
-function ntAttachPath(nt, path, baseMs, bf, live) {
+function ntAttachPath(nt, path, baseMs, bf, live, tx) {
   var sub = path && path.subPath;
   if (!nt || !sub || !sub.length) return 0;
   var shiftMs = 0;
@@ -167,6 +167,22 @@ function ntAttachPath(nt, path, baseMs, bf, live) {
     // s469: boarding between 00:00 and 02:59 -> look in the 1440+ part of the service day (previous day's table when the search itself started after midnight)
     var tailLeg = bm < NT_SVC_TAIL_MIN, dayMs = (tailLeg && tail0) ? baseMs - 86400000 : baseMs;
     if (tailLeg) bm += 1440;
+    // s488: 열차별 시각표(KRIC)가 있는 노선(9호선) — 그 시각에 승강장에 닿아 '가장 일찍 내리는' 실제 열차(급행 포함)로 대기 · 역마다 시각 · 하차를 다시 적는다
+    if (tx && typeof ttxLineOf === 'function') {
+      var TL = ttxLineOf(line), ixT = TL ? tx[ttxKey(TL, ntSvcDayInfo(t).dayCode)] : null;
+      if (ixT) {
+        var tS = Math.floor(t / 1000), sodS = (((tS + 32400) % 86400) + 86400) % 86400;
+        if (sodS < NT_SVC_TAIL_MIN * 60) sodS += 86400;
+        var nmL = st.map(function (x) { return (x && x.stationName) || ''; }), pl = null;
+        try { pl = ttxPlan(ixT, nmL, sodS); } catch (e) { pl = null; }
+        if (pl && ttxRewrite(path, sub, k, pl, nmL) != null) {
+          var wTx = (pl.dep - sodS) * 1000 - (t - tS * 1000);
+          if (wTx > 0) { leg.ttWaitMs = Math.round(wTx); acc += leg.ttWaitMs; }
+          n++;
+          continue;
+        }
+      }
+    }
     var dep = null;
     try { dep = nt.segNextDepAt({ type: 1, name: line, stops: st }, dayMs, bm); } catch (e) {}
     // s197: 첫 대중교통이 서울 지하철이고 실시간 열차가 가려졌으면 시각표 대기 대신 그 열차까지의 대기(조용한 교체)
@@ -191,6 +207,49 @@ function ntAttachPath(nt, path, baseMs, bf, live) {
   return n;
 }
 
+// s488: 열차별 시각표(D1 kric_tt) — 노선·요일마다 한 번 읽어 색인을 6시간 둔다(실패하면 1분은 다시 읽지 않고 예전 계산으로 간다)
+var TTX_CACHE_MS = 6 * 3600 * 1000, TTX_FAIL_MS = 60000, _TTX = {}, _TTX_P = {};
+async function ttxEnsure(env, key) {
+  var c = _TTX[key], now = Date.now();
+  if (c && c.ix && now - c.at < TTX_CACHE_MS) return c.ix;
+  if (c && !c.ix && now - c.at < TTX_FAIL_MS) return null;
+  if (!env || !env.DB || typeof ttxIndex !== 'function') return null;
+  if (_TTX_P[key]) return _TTX_P[key];
+  _TTX_P[key] = (async function () {
+    try {
+      var q = key.split('|');
+      var rs = await env.DB.prepare("SELECT st, nm, data FROM kric_tt WHERE opr=? AND ln=? AND day=? AND nm<>''").bind(q[0], q[1], q[2]).all();
+      var rows = (rs && rs.results) || [];
+      var ix = rows.length >= 2 ? ttxIndex(rows) : null;
+      _TTX[key] = { ix: ix, at: Date.now() };
+      return ix;
+    } catch (e) { _TTX[key] = { ix: (c && c.ix) || null, at: Date.now() }; return (c && c.ix) || null; }
+    finally { _TTX_P[key] = null; }
+  })();
+  return _TTX_P[key];
+}
+// 응답의 지하철 구간 중 열차별 시각표가 있는 노선만 — 탐색 시각과 3시간 뒤의 운행일 요일로 필요한 색인을 모은다. 없으면 null.
+async function ttxLoadFor(env, paths, baseMs) {
+  if (typeof ttxLineOf !== 'function') return null;
+  var keys = {}, any = false;
+  for (var i = 0; i < paths.length; i++) {
+    var sp = (paths[i] && paths[i].subPath) || [];
+    for (var j = 0; j < sp.length; j++) {
+      var g = sp[j];
+      if (!g || g.trafficType !== 1) continue;
+      var L = ttxLineOf((g.lane && g.lane[0] && g.lane[0].name) || '');
+      if (!L) continue;
+      keys[ttxKey(L, ntSvcDayInfo(baseMs).dayCode)] = 1;
+      keys[ttxKey(L, ntSvcDayInfo(baseMs + 3 * 3600000).dayCode)] = 1;
+      any = true;
+    }
+  }
+  if (!any) return null;
+  var out = {}, ks = Object.keys(keys), got = 0;
+  var ixs = await Promise.all(ks.map(function (k) { return ttxEnsure(env, k); }));
+  for (var q = 0; q < ks.length; q++) if (ixs[q]) { out[ks[q]] = ixs[q]; got++; }
+  return got ? out : null;
+}
 async function ntAttachAll(env, od, baseMs, bf, live) {
   try {
     var paths = od && od.result && od.result.path;
@@ -203,7 +262,10 @@ async function ntAttachAll(env, od, baseMs, bf, live) {
     if (!any) return;                                  // 지하철 구간이 없는 응답은 시각표를 불러오지도 않는다
     var nt = await ntEnsure(env);
     if (!nt) return;
-    for (var p = 0; p < paths.length; p++) ntAttachPath(nt, paths[p], baseMs, bf, live);
+    var tx = null;
+    try { tx = await ttxLoadFor(env, paths, baseMs); } catch (e) { tx = null; }
+    for (var p = 0; p < paths.length; p++) ntAttachPath(nt, paths[p], baseMs, bf, live, tx);
+    if (tx) od.ttxN = Object.keys(tx).length;
     od.ntVer = nt.version || null;
   } catch (e) {}
 }
@@ -282,4 +344,4 @@ async function handleRideEtaNT(request, env) {
   return handleRideEta(request);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { ntLiveFirst: ntLiveFirst, ntLiveTargets: ntLiveTargets, ntLiveKey: ntLiveKey, ntEnsure: ntEnsure, ntAttachPath: ntAttachPath, ntAttachAll: ntAttachAll, ntAnswer: ntAnswer, handleNextTrain: handleNextTrain, handleRideEtaNT: handleRideEtaNT, _ntReset: function () { _NT = null; _NT_AT = 0; _NT_P = null; _NT_FAIL_AT = 0; _NT_WHY = ''; _NT_SRC = ''; } };
+if (typeof module !== 'undefined' && module.exports) module.exports = { ntLiveFirst: ntLiveFirst, ntLiveTargets: ntLiveTargets, ntLiveKey: ntLiveKey, ntEnsure: ntEnsure, ntAttachPath: ntAttachPath, ntAttachAll: ntAttachAll, ttxEnsure: ttxEnsure, ttxLoadFor: ttxLoadFor, ntAnswer: ntAnswer, handleNextTrain: handleNextTrain, handleRideEtaNT: handleRideEtaNT, _ntReset: function () { _NT = null; _NT_AT = 0; _NT_P = null; _NT_FAIL_AT = 0; _NT_WHY = ''; _NT_SRC = ''; _TTX = {}; _TTX_P = {}; } };
