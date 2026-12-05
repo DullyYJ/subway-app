@@ -343,14 +343,27 @@ public final class WidgetCore {
     /** 시계 자리·크기가 바뀌었을 때만(출퇴근 장면 · 말풍선 줄 수 · 남은 시간 글 켬/끔) 글꼴을 다시 잰다. */
     static void remeasure(Inst n) {
         WidgetGeo g = n.geo;
-        int key = g.bubLines * 2 + (g.commute ? 1 : 0) + (g.sub ? 1000 : 0);
+        int key = g.bubLines * 2 + (g.commute ? 1 : 0) + (g.sub ? 1000 : 0) + (g.sub ? g.subLines * 10000 + Math.round(g.subTs * 4f) * 100000 : 0);          // s494: 남은 시간 글 크기 · 줄 수가 바뀌어도 다시 잰다
         if (n.measuredFor != key) { measureClock(n); n.measuredFor = key; }
     }
     /** s485: 시계 아래 '남은 시간' 글 자리를 켜거나 끈다(세로형 2줄 · 가로형 1줄). 글이 없는데 빈 자리를 남기지 않도록 show 는 '지금 보일 글이 있다' 일 때만 true. */
-    static void applySub(Inst n, boolean show) {
+    static void applySub(Inst n, boolean show) { applySub(n, show, null); }
+    /** s494: 지금 보일 글(r)이 있으면 실제 글꼴로 폭을 재서 글자 크기 · 한 줄/두 줄을 정하게 한다(위젯 폭에 한 줄로 들어가는 가장 큰 크기, 최대 26dp). */
+    static void applySub(Inst n, boolean show, WidgetLeft.Res r) {
+        if (show && r != null) { float[] em = subEm(r); n.geo.setSubEm(em[0], em[1]); }
         n.geo.setSub(show, n.vertical ? 2 : 1);
         remeasure(n);
     }
+    /** 남은 시간 글 폭(글자 크기 1dp 당): [한 줄 전체, 두 줄일 때 긴 줄] — 위젯 글(sans-serif-medium)과 같은 글꼴로 잰다. */
+    static float[] subEm(WidgetLeft.Res r) {
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        p.setTextSize(100f);
+        float one = p.measureText(r.line()) / 100f + 0.3f, two = Math.max(p.measureText(r.label), p.measureText(r.span())) / 100f + 0.3f;          // 그림자 · 반올림 몫 조금
+        return new float[] { one, two };
+    }
+    /** 위젯 글: 자리 잡기가 정한 줄 수대로(한 줄이면 '출근까지 00시간00분'). */
+    static String subText(Inst n, WidgetLeft.Res r) { return n.geo.subLines >= 2 ? r.lines() : r.line(); }
     /** s485: 지금 시계 아래에 보일 글 — 설정에서 켰고, 엔진이 준 다음 출근·퇴근 시각(lt)이 남아 있을 때만(없으면 null). */
     static WidgetLeft.Res leftNow(Context c, Cfg f) {
         if (!f.left) return null;
@@ -372,8 +385,10 @@ public final class WidgetCore {
                 Inst n = cached(a, id);
                 if (n.geo.sub != (r != null)) { refreshAll(a, true); return; }
                 if (r == null) continue;
+                float[] em = subEm(r);
+                if (Math.abs(em[0] - n.geo.subEm1) > 0.05f || Math.abs(em[1] - n.geo.subEm2) > 0.05f) { refreshAll(a, true); return; }          // s494: 글 폭이 달라졌다(출근 ↔ 내 알림 이름) — 크기 · 줄 수를 다시 정한다
                 RemoteViews rv = new RemoteViews(a.getPackageName(), rid(a, layoutName(n), "layout"));
-                rv.setTextViewText(rid(a, "gw_left", "id"), n.vertical ? r.lines() : r.line());
+                rv.setTextViewText(rid(a, "gw_left", "id"), subText(n, r));
                 m.partiallyUpdateAppWidget(id, rv);
             }
         } catch (Exception ignored) { }
@@ -523,7 +538,7 @@ public final class WidgetCore {
         WidgetLeft.Res lr = (!commute && g.sub) ? leftNow(c, cfg(c)) : null;
         if (lr != null) {
             rv.setViewVisibility(leftId, android.view.View.VISIBLE);
-            rv.setTextViewText(leftId, n.vertical ? lr.lines() : lr.line());
+            rv.setTextViewText(leftId, subText(n, lr));
             rv.setTextViewTextSize(leftId, TypedValue.COMPLEX_UNIT_DIP, g.subTs);
             rv.setViewPadding(leftId, 0, px(n, g.subT), 0, 0);
         } else rv.setViewVisibility(leftId, android.view.View.GONE);
@@ -555,12 +570,13 @@ public final class WidgetCore {
         AppWidgetManager m = AppWidgetManager.getInstance(a);
         Scene s = scene(a);
         boolean commute = s.kind.length() > 0 && System.currentTimeMillis() < s.until;
-        boolean showLeft = !commute && leftNow(a, cfg(a)) != null;        // s485: 보일 글이 있을 때만 시계 아래 자리를 비운다
+        WidgetLeft.Res left0 = commute ? null : leftNow(a, cfg(a));
+        boolean showLeft = left0 != null;                                     // s485: 보일 글이 있을 때만 시계 아래 자리를 비운다
         for (int id : ids(a)) {
             try {
                 Inst n = inst(a, id);
                 applyCommute(n, commute, commute ? sayText(s) : "");
-                applySub(n, showLeft);
+                applySub(n, showLeft, left0);
                 if (commute) n.sim.setMode(WidgetSim.COMMUTE, s.mood); else n.sim.setMode(WidgetSim.NORMAL, null);
                 if (!running) settleFrame(n);
                 render(n);

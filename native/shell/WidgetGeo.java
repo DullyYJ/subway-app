@@ -38,6 +38,11 @@ public final class WidgetGeo {
     public boolean sub;
     public int subLines = 1;
     public float subTs, subH, subT;
+    /** s494: 남은 시간 글의 폭(글자 크기 1dp 당 dp) — 한 줄('출근까지 00시간00분') · 두 줄일 때 긴 줄. WidgetCore 가 실제 글꼴로 재서 넣는다(안 넣으면 어림값). */
+    public float subEm1 = 9.6f, subEm2 = 5.4f;
+    private int subMax = 1;
+    /** 남은 시간 글 최대 크기(dp) — 예전(13dp)의 2배. 한 줄로 이 크기의 SUB_MIN1 아래가 되면(좁은 세로형) 두 줄로 바꾼다. 캐릭터 바닥과 글 사이 SUB_GAP. */
+    public static final float SUB_MAX = 26f, SUB_MIN1 = 12f, SUB_GAP = 8f;
     private WidgetGeo(boolean v, float w, float h) { vertical = v; W = w; H = h; }
 
     private static float clamp(float v, float lo, float hi) { return v < lo ? lo : (v > hi ? hi : v); }
@@ -66,18 +71,26 @@ public final class WidgetGeo {
         if (c == commute && lines == bubLines) return;
         commute = c; bubLines = lines; build();
     }
-    /** 남은 시간 글 줄을 켜거나 끈다(lines: 가로형 1줄 · 세로형 2줄). 바뀌었을 때만 다시 배치한다. */
+    /** 남은 시간 글 줄을 켜거나 끈다(lines: 쓸 수 있는 최대 줄 수 — 가로형 1 · 세로형 2). s494: 한 줄로 넉넉히 들어가면 세로형도 한 줄로 쓴다. 바뀌었을 때만 다시 배치한다. */
     public void setSub(boolean on, int lines) {
         lines = Math.max(1, Math.min(2, lines));
-        if (on == sub && lines == subLines) return;
-        sub = on; subLines = lines; build();
+        if (on == sub && lines == subMax) return;
+        sub = on; subMax = lines; build();
+    }
+    /** s494: 실제 글꼴로 잰 글 폭(em) — 바뀌었을 때만 다시 배치한다. */
+    public void setSubEm(float em1, float em2) {
+        if (!(em1 > 1f) || !(em2 > 1f) || (Math.abs(em1 - subEm1) < 0.01f && Math.abs(em2 - subEm2) < 0.01f)) return;
+        subEm1 = em1; subEm2 = em2; build();
     }
     /** 남은 시간 글이 차지하는 높이(글 + 시계와의 사이) — 꺼져 있거나 출퇴근 장면이면 0. subTs · subH 도 여기서 정한다. */
     private float subReserve() {
         if (!sub || commute) { subTs = 0f; subH = 0f; return 0f; }
-        subTs = vertical ? clamp((W - 8f) / 6f, 9f, 13f) : clamp(H * 0.13f, 9f, 13f);
+        float cap = vertical ? SUB_MAX : clamp(H * 0.20f, 9f, 24f);                       // s494(YJ: 2배 · 한 줄): 세로형 26dp까지 · 가로형은 높이에 맞춰
+        float one = Math.min(cap, (W - 8f) / subEm1);                                       // 한 줄로 위젯 폭에 들어가는 크기
+        if (subMax >= 2 && one < SUB_MIN1) { subLines = 2; subTs = clamp(Math.min(cap, (W - 8f) / subEm2), 9f, cap); }          // 좁은 세로형: 예전처럼 두 줄
+        else { subLines = 1; subTs = clamp(one, 9f, Math.max(9f, cap)); }
         subH = subLines * subTs * LINE_K;
-        return subH + 3f;
+        return subH + SUB_GAP;
     }
     /** 말풍선 상자 높이(글 줄 수 × 글자 크기 × 줄 간격 + 위아래 여백). */
     public float bubbleHeight() { return bubLines * bubTs * LINE_K + 2f * bubPad; }
@@ -151,7 +164,7 @@ public final class WidgetGeo {
         stageW = clkW;
         if (commute) stageW = Math.max(clkW, STAGE_PER_CHAR * charH * 3f);
         btnH = commute ? btnHeightFor(vertical, btnTs) : BTN_MIN_H;
-        float sh = (sub && !commute) ? subH + 3f : 0f;                      // s485: 남은 시간 글 자리(꺼져 있으면 0)
+        float sh = (sub && !commute) ? subH + SUB_GAP : 0f;                 // s485: 남은 시간 글 자리(꺼져 있으면 0)
         if (!vertical) {
             if (!commute) {
                 stageL = (W - clkW) / 2f;
@@ -182,7 +195,7 @@ public final class WidgetGeo {
             bubT = btnT - GAP - bubH;
         }
         stageY = Math.min(ground, clkT + clkH + charH * 0.25f);
-        subT = (sub && !commute) ? ground + 2f : 0f;      // 캐릭터 바닥(시계 바로 아래) 2dp 밑 — 글 끝은 위젯 아래 끝에서 5dp 위
+        subT = (sub && !commute) ? ground + SUB_GAP - 2f : 0f;      // s494: 캐릭터 바닥(시계 바로 아래)에서 6dp 밑 — 캐릭터 발 · 그림자가 글에 닿지 않게 · 글 끝은 위젯 아래 끝에서 6dp 위
     }
     /** 캐릭터 한 마리가 줄 설 때 차지하는 폭(캐릭터 키의 배수) */
     public static final float STAGE_PER_CHAR = 0.82f;
