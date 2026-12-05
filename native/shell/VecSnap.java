@@ -71,6 +71,13 @@ final class VecSnap implements TileLoader.VecBack {
         return true;
     }
 
+    @Override public boolean covers(TileMapCore.View vw) { Snap s = snaps.get(vw.w + "x" + vw.h); return s != null && s.bmp != null && covers(s, vw); }
+    private static boolean covers(Snap s, TileMapCore.View vw) {
+        double sc = Math.pow(2.0, vw.zoom - s.z), bw = s.bmp.getWidth() * sc / 2.0, bh = s.bmp.getHeight() * sc / 2.0;
+        double[] c = vw.toScreen(s.la, s.lo);
+        return c[0] - bw <= 0.5 && c[1] - bh <= 0.5 && c[0] + bw >= vw.w - 0.5 && c[1] + bh >= vw.h - 0.5;
+    }
+
     // ── 받기 ──
     private void request(String key, TileMapCore.View vw, float dpr) {
         if (useRaster()) return;
@@ -83,7 +90,7 @@ final class VecSnap implements TileLoader.VecBack {
         r = new Req(); r.key = key; r.la = vw.cla; r.lo = vw.clo; r.z = vw.zoom; r.pw = vw.w; r.ph = vw.h; r.dpr = dpr;
         want = r;
         h.removeCallbacks(fire);
-        h.postDelayed(fire, s == null ? 0L : DEBOUNCE_MS);                           // 처음은 곧바로 · 손으로 움직이는 중이면 멈춘 뒤에
+        h.postDelayed(fire, s == null || s.bmp == null || !covers(s, vw) ? 0L : DEBOUNCE_MS);          // 처음 · 받아 둔 그림 밖으로 옮겼으면 곧바로(받는 중이면 끝나자마자 이어서 — s492 끄는 동안에도 따라온다) · 그림 안에서 움직이면 멈춘 뒤에
     }
     private final Runnable fire = new Runnable() { @Override public void run() {
         if (want == null) return;

@@ -28,22 +28,28 @@ final class TileMapArt {
     static void draw(Canvas cv, TileLoader tl, TileMapCore.View vw, List<TileMapCore.Pin> pins, float dpr, int focus, boolean label, long nowMs) { draw(cv, tl, vw, pins, dpr, focus, label, nowMs, null); }
 
     /** path = 걷는 길 [la0,lo0,la1,lo1…](없으면 null) — 타일 위 · 핀 아래에 웹 _foodDrawRoute 처럼(주황 점선 + 방향 화살표) 그린다. */
-    static void draw(Canvas cv, TileLoader tl, TileMapCore.View vw, List<TileMapCore.Pin> pins, float dpr, int focus, boolean label, long nowMs, double[] path) {
+    static void draw(Canvas cv, TileLoader tl, TileMapCore.View vw, List<TileMapCore.Pin> pins, float dpr, int focus, boolean label, long nowMs, double[] path) { draw(cv, tl, vw, pins, dpr, focus, label, nowMs, path, false); }
+
+    /** fill = 손으로 옮기는 지도(s492 고르는 지도): 받아 둔 벡터 그림이 아직 덮지 못한 가장자리를 타일 그림으로 먼저 채운다 — 끄는 동안에도 빈 자리 없이 지도가 따라 보인다. */
+    static void draw(Canvas cv, TileLoader tl, TileMapCore.View vw, List<TileMapCore.Pin> pins, float dpr, int focus, boolean label, long nowMs, double[] path, boolean fill) {
         P.setStyle(Paint.Style.FILL); P.setColor(C_BG);
         cv.drawRect(0, 0, vw.w, vw.h, P);
         TileLoader.VecBack vs = tl.vecBack();
+        if (fill && vs != null && !vs.useRaster() && !vs.covers(vw)) raster(cv, tl, vw);         // 벡터 그림 아래 깔기(새 그림이 오면 그 위를 덮는다)
         boolean vec = vs != null && vs.draw(cv, vw, dpr);                                      // 정류장 지도와 같은 벡터 지도 바탕(받는 동안은 빈 바탕)
-        if (!vec && (vs == null || vs.useRaster())) {                                            // 벡터 바탕을 못 받는 동안만 예전 OSM 타일 그림으로 대신한다
-            for (int[] t : vw.tiles()) {
-                Bitmap b = tl.peek(t[0], t[1], t[2]);
-                if (b == null) continue;
-                R.set(t[3], t[4], t[3] + t[5], t[4] + t[5]);
-                cv.drawBitmap(b, null, R, P);
-            }
-        }
+        if (!vec && (vs == null || vs.useRaster())) raster(cv, tl, vw);                          // 벡터 바탕을 못 받는 동안만 예전 OSM 타일 그림으로 대신한다
         if (path != null && path.length >= 4) drawPath(cv, vw, path, dpr);
         drawPins(cv, vw, pins, dpr, focus, label, nowMs);
         drawAttribution(cv, vw.w, vw.h, dpr, vec ? "\u00A9 OpenFreeMap \u00A9 OpenStreetMap" : "\u00A9 OpenStreetMap");
+    }
+
+    private static void raster(Canvas cv, TileLoader tl, TileMapCore.View vw) {
+        for (int[] t : vw.tiles()) {
+            Bitmap b = tl.peek(t[0], t[1], t[2]);
+            if (b == null) continue;
+            R.set(t[3], t[4], t[3] + t[5], t[4] + t[5]);
+            cv.drawBitmap(b, null, R, P);
+        }
     }
 
     static final int C_ROUTE = 0xFFF07830, C_FROM = 0xFF2B7CFF, C_TO = 0xFFE8482E;      // 웹 경로 #f07830 · 출발 #2b7cff · 도착 #e8482e

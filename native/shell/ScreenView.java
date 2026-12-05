@@ -2114,7 +2114,7 @@ public class ScreenView extends View {
         cv.clipPath(tmClip);
         cv.translate(it.x, it.y);
         cv.scale(1f / dpr, 1f / dpr);
-        TileMapArt.draw(cv, tiles, tmView, tmPins, dpr, it.on ? tmFocus : -1, tmLabel, it.on ? now : 0L, tmPath);
+        TileMapArt.draw(cv, tiles, tmView, tmPins, dpr, it.on ? tmFocus : -1, tmLabel, it.on ? now : 0L, tmPath, it.pk);          // s492 고르는 지도: 끄는 동안 빈 가장자리는 타일 그림으로
         if (it.on) { drawTmapChrome(cv, it.label); tmDrawn = true; }
         else if (it.pk) drawTmapChrome(cv, it.label);                                   // s492 고르는 지도: ± 단추
         cv.restore();

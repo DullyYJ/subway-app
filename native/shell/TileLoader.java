@@ -48,6 +48,7 @@ final class TileLoader {
     interface VecBack {
         boolean draw(Canvas cv, TileMapCore.View vw, float dpr);      // (0,0)~(vw.w,vw.h) 에 바탕을 그린다 · 받아 둔 그림이 있으면 true
         boolean useRaster();                                          // 벡터 바탕을 못 받는 중 — 예전 OSM 타일로 대신
+        boolean covers(TileMapCore.View vw);                          // s492: 받아 둔 그림이 지금 보이는 자리를 다 덮나(손으로 옮기는 지도의 가장자리 채우기)
     }
     private volatile VecBack vecBack;
     void setVecBack(VecBack v) { vecBack = v; }
