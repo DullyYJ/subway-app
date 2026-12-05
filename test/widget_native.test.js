@@ -146,6 +146,17 @@ const RES = path.join(ROOT, 'shell-android', 'app', 'src', 'main', 'res');
     assert.ok(/\\"gw\\",\\"dev\\"/.test(s), 'pgs 에 gw · dev');
     assert.ok(/devStart\(DevCore\.mode\(v\)\)/.test(a) && /"dev"\.equals\(e\.arg\)/.test(a) && /pageUrlDev\(DevCore\.withPerf\(DevCore\.pageFacts/.test(a), '개발자 도구 연결');
   });
+  await t('s497 배터리: 폰을 깨우는 알람은 출퇴근 장면뿐 · 프로세스는 깨우지 않는 30분 알람 · 앱이 앞이면 위젯을 안 그린다 · 앱이 뒤면 홈/소통방 박자 멈춤', async () => {
+    const wc = fs.readFileSync(N('WidgetCore.java'), 'utf8'), rc = fs.readFileSync(N('GdmWidgetReceiver.java'), 'utf8'), a = fs.readFileSync(N('ShellActivity.java'), 'utf8');
+    const sn = wc.slice(wc.indexOf('public static void scheduleNext('), wc.indexOf('public static void setAppFront('));
+    assert.ok(sn.length > 100 && !/roamNext\(/.test(sn), '3분마다 깨우던 알람 없음');
+    assert.ok(/am\.set\(AlarmManager\.RTC, now \+ REVIVE_MS, rv\)/.test(sn) && /REVIVE_MS = 1800000L/.test(wc), '깨우지 않는 30분 알람');
+    assert.ok((sn.match(/RTC_WAKEUP/g) || []).length === 4 && /pl\.nextAt\(now\)/.test(sn), '깨우는 알람은 출퇴근 장면 시각 하나');
+    assert.ok(/EXTRA_REVIVE, false\) && !WidgetCore\.screenOn\(c\)\) \{ WidgetCore\.revive\(c\); return; \}/.test(rc), '화면 꺼짐이면 그리지 않음');
+    assert.ok(/if \(appFront\) return;/.test(wc) && /WidgetCore\.setAppFront\(this, true\)/.test(a) && /appFront = false;/.test(wc), '앱이 앞이면 위젯 멈춤');
+    assert.ok(/SLOW_FRAME_MS = 160L/.test(wc) && /t0 - wokeAt > HELLO_MS \? SLOW_FRAME_MS : FRAME_MS/.test(wc) && /n\.sim\.step\(Math\.min\(0\.1f, r\)\)/.test(wc), '1분 뒤 느린 박자 · 같은 속도');
+    assert.ok(/!homeVisible\(\) \|\| !resumed\) \{ homeTickOn = false; return; \}/.test(a) && /isFinishing\(\) \|\| !resumed\) return;/.test(a) && /if \(homeVisible\(\)\) startHomeTick\(\); chatBgStart\(\)/.test(a), '앱이 뒤면 박자 멈춤 · 돌아오면 다시');
+  });
   console.log(`\n${pass} 통과 / ${fail} 실패`);
   process.exit(fail ? 1 : 0);
 })();
