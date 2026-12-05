@@ -108,6 +108,13 @@ const PG = cpk => E.settingsScreen({ cap: 8, p: 'cpk' }, { pf: { pop: true, cpk 
     assert.ok(/tmT = it\.pk && lay != null \? lay\.headH \+ it\.y - scrollY : it\.y;/.test(sv) && /else if \(it\.pk\) drawTmapChrome\(cv, it\.label\);/.test(sv), '화면 기준 위치 · ± 단추 그리기');
     assert.ok(/if \(ks\[0\] >= km && ks\[0\] <= pw - km && ks\[1\] >= km && ks\[1\] <= ph - km\) \{ tmView\.cla = keepV\.cla;/.test(sv), '누른 자리가 보이는 곳 안이면 확대 · 가운데를 그대로 둔다');
   });
+  await t('s493: 고르는 지도를 끄는 동안에도 지도가 따라 보인다(빈 가장자리는 타일로 먼저 · 벡터 그림은 그림 밖으로 나가면 곧바로 다시 받기)', () => {
+    const art = R('TileMapArt.java'), vs = R('VecSnap.java'), tl = R('TileLoader.java'), sv = R('ScreenView.java');
+    assert.ok(/if \(fill && vs != null && !vs\.useRaster\(\) && !vs\.covers\(vw\)\) raster\(cv, tl, vw\);\s*\/\/[^\n]*\n\s*boolean vec = vs != null && vs\.draw\(cv, vw, dpr\);/.test(art), '벡터 그림 아래에 타일을 먼저(덮지 못한 때만)');
+    assert.ok(/boolean covers\(TileMapCore\.View vw\);/.test(tl) && /@Override public boolean covers\(TileMapCore\.View vw\)/.test(vs), 'VecBack.covers');
+    assert.ok(/h\.postDelayed\(fire, s == null \|\| s\.bmp == null \|\| !covers\(s, vw\) \? 0L : DEBOUNCE_MS\);/.test(vs), '그림 밖으로 옮기면 곧바로 새 그림(받는 중이면 끝나자마자)');
+    assert.ok(/tmLabel, it\.on \? now : 0L, tmPath, it\.pk\);/.test(sv), '고르는 지도만 채우기(다른 고정 지도는 예전 그대로)');
+  });
   await t('commute-brief: 지점(pt)은 이름이 역 이름과 같아도 고른 좌표 그대로 · 혼잡도는 주변 역', () => {
     const p = CB.cbPlan({ kind: 'morn', from: { nm: '아라', lat: 37.6, lng: 126.65, pt: true }, to: { nm: '강남' } });
     assert.ok(p.fromStn && p.fromStn.pt === true && p.fromStn.lat === 37.6 && p.fromStn.name === '아라', JSON.stringify(p.fromStn));
