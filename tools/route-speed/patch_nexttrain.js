@@ -12,7 +12,7 @@ function body(f){
   t=t.replace(/^\s*module\.exports\s*=[^\n]*\n?/mg,'');
   return t;
 }
-const code='// ===== next-train 시작 =====\n'+body('holidays-data.js')+'\n'+body('holidays.js')+'\n'+body('next-train-data.js')+'\n'+body('next-train-tt.js')+'\n'+body('next-train.js')+'\n'+body('next-train-worker.js')+'\n// ===== next-train 끝 =====\n';
+const code='// ===== next-train 시작 =====\n'+body('holidays-data.js')+'\n'+body('holidays.js')+'\n'+body('next-train-data.js')+'\n'+body('next-train-tt.js')+'\n'+body('next-train.js')+'\n'+body('train-tt.js')+'\n'+body('next-train-worker.js')+'\n// ===== next-train 끝 =====\n';
 rep('async function handleFetch(request, env, ctx) {',code+'async function handleFetch(request, env, ctx) {');
 rep('\n  if (url.pathname === "/ride-eta") return handleRideEta(request);','\n  if (url.pathname === "/ride-eta") return handleRideEtaNT(request, env);\n  if (url.pathname === "/next-train") return handleNextTrain(request, env);\n  if (url.pathname === "/holidays") return handleHolidays(request, env);');
 // 공휴일 단일 출처: 요청마다(1시간에 한 번만 실제로 KV 를 읽음) 최신 공휴일을 확보 — 장거리(KTX) 요일 판정도 같은 자료를 쓴다
