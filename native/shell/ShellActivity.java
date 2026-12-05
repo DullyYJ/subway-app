@@ -382,7 +382,7 @@ public class ShellActivity extends Activity {
         try { if (it != null && it.hasExtra("kids_open")) { it.removeExtra("kids_open"); String kp = it.getStringExtra("kids_pop"); it.removeExtra("kids_pop"); if (kp != null && kids != null && kids.linked()) kids.popFromIntent(kp); return kids != null && kids.linked(); } } catch (Throwable ignored) { }
         return false;
     }
-    @Override protected void onStart() { super.onStart(); if (vec != null) vec.onStart(); }
+    @Override protected void onStart() { super.onStart(); WidgetCore.setAppFront(this, true); if (vec != null) vec.onStart(); }      // s497: 앱이 앞에 있는 동안 위젯 그림은 멈춘다(안 보인다)
     @Override protected void onStop() { RideService.setAppFront(false); if (vec != null) vec.onStop(); super.onStop(); WidgetCore.onAppLeft(this); }
     @Override public void onLowMemory() { super.onLowMemory(); if (vec != null) vec.onLowMemory(); }
 
@@ -478,7 +478,7 @@ public class ShellActivity extends Activity {
         } catch (Throwable t) { /* 못 읽으면 이전 값 */ }
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
-    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); chatBgStart(); setupResume(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
     @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); super.onPause(); }
 
     private View sbStripV;
@@ -2109,8 +2109,8 @@ public class ShellActivity extends Activity {
     private boolean chatBgOn;
     private final Runnable chatBg = new Runnable() { @Override public void run() {
         chatBgOn = false;
-        if (isFinishing()) return;
-        if (resumed) { chatBgAt = android.os.SystemClock.uptimeMillis(); chatBgSweep(); }
+        if (isFinishing() || !resumed) return;                                       // s497 배터리: 앱이 뒤로 가면 20초 박자도 멈춘다(onResume 의 chatBgStart 가 다시 건다)
+        chatBgAt = android.os.SystemClock.uptimeMillis(); chatBgSweep();
         chatBgOn = true; main.postDelayed(this, CHAT_BG_MS);
     } };
     /** 소통방을 열 때(첫 진입 · 오래 뒤 복귀) 다른 모든 방도 바로 훑어 받는다 — 20초 주기를 기다리지 않고(s286). */
@@ -4427,7 +4427,7 @@ public class ShellActivity extends Activity {
         pollHomeTalks();
         main.postDelayed(new Runnable() {
             @Override public void run() {
-                if (!homeVisible()) { homeTickOn = false; return; }
+                if (!homeVisible() || !resumed) { homeTickOn = false; return; }        // s497 배터리: 앱이 뒤로 가면 5초마다 받기를 멈춘다(onResume 이 다시 건다)
                 pollHomeTalks();
                 pollRide();
                 hcEnsureDong();

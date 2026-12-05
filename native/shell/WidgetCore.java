@@ -47,7 +47,8 @@ import java.util.Random;
  *    · 시계 글자는 시스템 TextClock(분이 바뀌어도 우리가 깨어 있을 필요 없음).
  *    · 캐릭터 그림은 화면이 켜져 있는 동안만 갈아 끼운다. 동물들은 평소엔 캐릭터마다 소품과 함께 그린 자는 장면(고양이 캣타워 · 올챙이 물웅덩이 · 독수리 나뭇가지에 매달림 · 강아지 방석 · 두더지 흙집, 무작위 자리, `<id>_sleep.webp` 16프레임)에서 zzz 하며 자고 있고(잠든 뒤 30초만 숨 쉬는 모습을 움직이고 그 뒤는 멈춘 그림 한 장),
  *      깨울 수 있는 신호(화면 켜짐·잠금 해제·런처의 위젯 갱신·크기 변경·알람)를 받으면 마리마다 무작위로(0~3초) 일어나 나와 설정한 시간(기본 6분, 설정에서 2~10분) 돌아다니다가 다시 집으로 들어가 잔다.
- *      ROAM_EVERY_MIN(3분)마다 정확 알람(조용한 내부 타이머, 폰 알림 아님)이 앱 프로세스를 되살린다 — 앱 프로세스가 죽어 있으면 화면 켜짐을 들을 수 없으므로, 알람이 프로세스를 되살려 수신기를 다시 달아 둔다(알람마다 움직이진 않고, 마지막 움직임이 끝난 지 10분이 지났을 때만 움직인다).
+ *      (s497 배터리: 아래 3분 알람은 없앴다 — 폰을 깨우는 알람은 출퇴근 장면 시각뿐이고, 프로세스는 '깨우지 않는' 30분 알람(REVIVE_MS)이 폰이 이미 깨어 있을 때만 되살린다.)
+ *      옛: ROAM_EVERY_MIN(3분)마다 정확 알람(조용한 내부 타이머, 폰 알림 아님)이 앱 프로세스를 되살린다 — 앱 프로세스가 죽어 있으면 화면 켜짐을 들을 수 없으므로, 알람이 프로세스를 되살려 수신기를 다시 달아 둔다(알람마다 움직이진 않고, 마지막 움직임이 끝난 지 10분이 지났을 때만 움직인다).
  *      화면을 켤 때마다 캐릭터 셋은 바뀐다. 위젯 본체를 누르면 앱이 열려 커뮤니티 탭으로 간다(동물을 깨우는 용도가 아님). 출퇴근 장면은 자지 않고 BURST_MS(45초) 뒤 줄 선 자세로 멈춘다. 화면이 꺼지면 즉시 멈춘다.
  *    · 출퇴근 시각은 정확 알람(AlarmManager) 한 번 — 계속 시간을 확인하는 루프는 없다.
  *  ■ 계산은 엔진이 한다 — 응원·위로 말은 엔진(/widget-say)이 요일·공휴일·날씨·공지를 보고 고른다. 여기선 받아서 말풍선에 그린다.
@@ -60,8 +61,11 @@ public final class WidgetCore {
     public static final String PREFS = "gdm_widget";
     public static final String ACTION_POKE = "com.dullyyj.subway.WIDGET_POKE";
     public static final String ACTION_TICK = "com.dullyyj.subway.WIDGET_TICK";
-    public static final String EXTRA_GO = "gdm_widget_go", EXTRA_TAB = "gdm_widget_tab";
+    public static final String EXTRA_GO = "gdm_widget_go", EXTRA_TAB = "gdm_widget_tab", EXTRA_REVIVE = "gdm_widget_rv";
     static final long BURST_MS = 45000L, FRAME_MS = 100L;                       // 출퇴근 장면: 켜진 뒤 45초
+    static final long HELLO_MS = 60000L, SLOW_FRAME_MS = 160L;                   // s497 배터리: 깨어난 뒤 1분은 10장/초, 그 뒤 돌아다니는 동안은 약 6장/초(움직이는 속도는 같다)
+    static final long REVIVE_MS = 1800000L;                                      // s497 배터리: 프로세스를 되살리는 '깨우지 않는' 알람 간격(폰이 이미 깨어 있을 때만 온다)
+    static boolean appFront;                                                     // s497: 길동무 앱 화면이 앞에 있다 — 위젯이 안 보이니 그리지 않는다
     static final long BED_MS = 20000L, SLEEP_FRAME_MS = 200L, SLEEP_SHOW_MS = 30000L;   // 집에 들어가는 데 최대 20초 · 모두 잠든 뒤 숨 쉬는 모습을 보여 주는 동안 그림 갱신 간격 · 그 시간(지나면 멈춘 그림 한 장으로 끝)
     static final float ROAM_SPREAD = 3f;                                     // 깨우면 마리마다 0~3초 사이 무작위로 집에서 나온다
     static final long ROAM_ALARM_COOLDOWN_MS = 600000L;                      // 알람은 프로세스만 되살린다: 마지막 움직임이 끝난 지 10분이 안 됐으면 알람으로는 또 움직이지 않는다
@@ -244,14 +248,16 @@ public final class WidgetCore {
         Intent it = new Intent(a, GdmWidgetReceiver.class).setAction(ACTION_TICK);
         int fl = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0);
         PendingIntent pi = PendingIntent.getBroadcast(a, 7700, it, fl);
+        PendingIntent rv = PendingIntent.getBroadcast(a, 7701, new Intent(a, GdmWidgetReceiver.class).setAction(ACTION_TICK).putExtra(EXTRA_REVIVE, true), fl);
         if (am == null) return;
-        am.cancel(pi);
+        am.cancel(pi); am.cancel(rv);
         if (ids(a).length == 0) return;                          // 위젯이 하나도 없으면 알람도 없다
         Cfg f = cfg(a); long now = System.currentTimeMillis(), next = Long.MAX_VALUE;
+        // s497 배터리: 폰이 자고 있으면 깨우지 않는 알람(RTC · 정확하지 않음) — 폰이 다른 일로 깨어 있거나 화면을 켤 때 와서 프로세스를 되살리고 화면 켜짐 수신기를 다시 단다.
+        try { am.set(AlarmManager.RTC, now + REVIVE_MS, rv); } catch (Exception ignored) { }
         Scene s = scene(a); if (s.kind.length() > 0 && s.until > now) next = Math.min(next, s.until + 1000L);
-        next = Math.min(next, WidgetSim.roamNext(now, java.util.TimeZone.getDefault(), WidgetSim.ROAM_EVERY_MIN) + 500L);   // 정시 기준 ROAM_EVERY_MIN 분마다: 앱을 깨워 동물을 내보낸다(조용한 타이머, 알림 아님)
-        if (f.on) { WidgetSceneCore.Plan pl = plan(a); if (pl != null) next = Math.min(next, pl.nextAt(now)); }       // 엔진이 정한 목록의 다음 시작 시각
-        if (next == Long.MAX_VALUE) return;
+        if (f.on) { WidgetSceneCore.Plan pl = plan(a); if (pl != null) next = Math.min(next, pl.nextAt(now)); }       // 엔진이 정한 목록의 다음 시작 시각(사용자가 정한 출퇴근 시각)
+        if (next == Long.MAX_VALUE) return;                      // s497: 폰을 깨우는 알람은 출퇴근 장면(시작·끝)뿐 — 예전 3분마다 깨우던 알람은 없앴다
         try {
             boolean exact = Build.VERSION.SDK_INT < 31 || am.canScheduleExactAlarms();
             if (Build.VERSION.SDK_INT >= 23) { if (exact) am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi); else am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, next, pi); }
@@ -260,6 +266,13 @@ public final class WidgetCore {
             try { am.set(AlarmManager.RTC_WAKEUP, next, pi); } catch (Exception ignored) { }
         }
     }
+    /** s497: 길동무 앱 화면이 앞에 오면(위젯이 안 보임) 돌아다니던 그림을 멈추고, 앞에 있는 동안은 깨우지 않는다. 앱을 나가면 onAppLeft 가 다시 깨운다. */
+    public static void setAppFront(Context c, boolean front) {
+        appFront = front;
+        if (front && running) { try { stop(c.getApplicationContext(), true); } catch (Exception ignored) { } }
+    }
+    /** s497: '깨우지 않는' 알람이 왔는데 화면이 꺼져 있다 — 그리지 않고 수신기만 달고 다음 알람을 건다. */
+    static void revive(Context c) { Context a = c.getApplicationContext(); app = a; ensureReceiver(a); scheduleNext(a); }
 
     // ───────── 위젯 목록·크기 ─────────
     static final Class<?>[] PROVIDERS = { GdmWidgetHB.class, GdmWidgetHW.class, GdmWidgetVB.class, GdmWidgetVW.class };
@@ -593,7 +606,7 @@ public final class WidgetCore {
     }
 
     // ───────── 애니메이션(화면이 켜져 있는 동안 잠깐) ─────────
-    static boolean running; static long burstUntil, last, bedUntil, sleepShowUntil; static int phase; static boolean bedding; static boolean rcvOn;   // phase 0 놀기(출퇴근 장면 포함) · 1 잠자리로 가는 중
+    static boolean running; static long wokeAt, burstUntil, last, bedUntil, sleepShowUntil; static int phase; static boolean bedding; static boolean rcvOn;   // phase 0 놀기(출퇴근 장면 포함) · 1 잠자리로 가는 중
     static boolean screenOn(Context c) {
         try { PowerManager pm = (PowerManager) c.getSystemService(Context.POWER_SERVICE); return pm == null || pm.isInteractive(); } catch (Exception e) { return true; }
     }
@@ -618,6 +631,7 @@ public final class WidgetCore {
         Context a = c.getApplicationContext(); app = a;
         ensureReceiver(a);
         if (ids(a).length == 0 || !screenOn(a)) return;
+        if (appFront) return;                                // s497: 앱 화면이 앞에 있으면 위젯이 안 보인다 — 그리지 않는다(앱을 나갈 때 onAppLeft 가 깨운다)
         if (!"cfg".equals(why)) armScene(a);                 // 앱을 만지는 중(설정 전달)에는 위젯이 안 보이니 세지 않는다
         if ("cfg".equals(why) && !anyCommute()) return;      // 앱 안에서 설정을 바꾸는 중에는 동물을 깨우지 않는다
         long now = SystemClock.uptimeMillis();
@@ -628,13 +642,14 @@ public final class WidgetCore {
             else if (commute) { phase = 0; bedding = false; burstUntil = now + BURST_MS; for (Inst n : INST.values()) n.sim.wakeAll(0f); }
             return;
         }
-        burstUntil = now + (commute ? BURST_MS : roamMs(a)); phase = 0; bedding = false; sleepShowUntil = 0L;
+        wokeAt = now; burstUntil = now + (commute ? BURST_MS : roamMs(a)); phase = 0; bedding = false; sleepShowUntil = 0L;
         for (Inst n : INST.values()) n.sim.wakeAll(commute ? 0f : ROAM_SPREAD);
         running = true; last = SystemClock.uptimeMillis();
         handler().post(TICK);
     }
     /** 길동무 앱 화면이 닫혀(홈·다른 앱으로 나감) 위젯이 보일 수 있게 됐다: 앱과 위젯은 한 프로세스라 바로 깨운다(설정한 시간 돌아다니고 잔다). */
     public static void onAppLeft(Context c) {
+        appFront = false;
         try { if (evalScene(c)) refreshAll(c, true); wake(c, "app"); } catch (Exception ignored) { }
     }
     /** 설정한 '돌아다니는 시간'(기본 6분). */
@@ -644,7 +659,7 @@ public final class WidgetCore {
         if (!running || app == null) return;
         long t0 = SystemClock.uptimeMillis();
         if (!screenOn(app)) { stop(app, true); return; }
-        float dt = Math.min(0.1f, (t0 - last) / 1000f); last = t0;
+        float dt = Math.min(0.2f, (t0 - last) / 1000f); last = t0;                  // s497: 느린 박자(0.16초)에서도 같은 속도 — 아래에서 0.1초씩 나눠 걷는다
         boolean commute = anyCommute();
         if (commute && phase == 1 && bedding) { phase = 0; bedding = false; burstUntil = t0 + BURST_MS; }   // 자러 가는 중에 출퇴근 시간이 되면 깨어 줄을 선다
         if (phase == 0 && t0 >= burstUntil) {
@@ -659,7 +674,7 @@ public final class WidgetCore {
             try {
                 Inst n = cached(app, id);
                 if (settling) n.sim.requestSettle();
-                n.sim.step(dt);
+                for (float r = dt; r > 0.0001f; r -= 0.1f) n.sim.step(Math.min(0.1f, r));
                 render(n);
                 m.partiallyUpdateAppWidget(id, views(app, n, false));
                 if (!n.sim.isSettled()) allDone = false;
@@ -675,7 +690,8 @@ public final class WidgetCore {
             } else if (t0 >= bedUntil) { sleepShowUntil = 0L; endAsleep(app); return; }       // 시간이 다 됐다: 억지로 재워 멈춘다
         }
         long spent = SystemClock.uptimeMillis() - t0;
-        handler().postDelayed(this, Math.max(10L, (phase == 1 && allBed && !commute ? SLEEP_FRAME_MS : FRAME_MS) - spent));
+        long gap = phase == 1 && allBed && !commute ? SLEEP_FRAME_MS : (phase == 0 && !commute && t0 - wokeAt > HELLO_MS ? SLOW_FRAME_MS : FRAME_MS);   // s497 배터리: 첫 1분 뒤엔 느린 박자
+        handler().postDelayed(this, Math.max(10L, gap - spent));
     } };
     /** 모두 집에서 자는 모습(zzz)으로 한 번 그려 놓고 끝낸다. 다음 신호(화면 켜짐·알람 등)가 깨운다. */
     static void endAsleep(Context c) {
