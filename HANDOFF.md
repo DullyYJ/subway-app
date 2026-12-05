@@ -4451,3 +4451,9 @@ YJ: "닫기버튼은 지워줘. 스크롤시 저 부분은 유지하고 현시�
 - **엔진**: `CmCore.placeJson` 이 `pt:true` 를 보내면 `cbResolve` 가 좌표 그대로 쓰고, `cbCompose` 는 지점 근처 역을 찾아 경로를 짠다(버스와 같은 처리). ShellActivity: 후보는 기존 `suggestGet`(버스 · 카카오 장소), 동 이름은 `HcardsCore.dongUrl`. 저장하면 알람 다시 걸기 · gwSync · cmReload.
 - **시험**: 새 `test/java/CpkJvmTest.java`(57) · `test/cpk_native.test.js`(build-shell CI 목록) · settings_engine(cpk 허용 · 뒤로 없음) · shell_native 컴파일 목록에 CpkCore.
 - **실기기 확인 필요(YJ)**: 팝업에서 키보드가 올라올 때 지도 · 단추가 가려지지 않는지(ADJUST_RESIZE), 지도 누름 → 핀 이동 · 동 이름, 저장 뒤 브리핑 알림이 고른 지점 기준으로 오는지.
+
+## s492 (2026-12-05) — 출퇴근 장소 팝업: 지도 끌기 · 확대/축소 후 누르기 + 팝업에서 길동무 패밀리 줄 빼기 (새 APK + 엔진 `route-v2-2026-12-05s492`)
+- **YJ 요청**: 팝업에 '길동무 패밀리 연결' 줄은 필요 없다 · 지도를 확대 · 축소 · 이동해서 지정할 수 있게.
+- **패밀리 줄**: `ScreenCore.settingsExtra`(KidsHub 가 주는 가족 줄)가 화면 id 'settings' 면 모두 끼워져, 하위 화면 · 팝업(cpk · wl · cmb …)에도 맨 위에 들어갔다 → 엔진 화면에 `info.page` 가 있으면(하위 화면) 끼우지 않는다. 설정 첫 화면은 그대로.
+- **고르는 지도(tmap `pk:1`)**: 엔진 cpk 팝업 지도에 `pk:1`(높이 230, 안내 "지도를 끌거나 두 손가락으로 키워서 원하는 자리를 누르면 그 자리로 정해져요."). 앱(ScreenView): 본문 안의 pk 지도도 `liveMapAt` 이 잡아 mode 5(끌기 · 두 손가락 확대 · ± 단추) → 움직이지 않고 한 번 누르면 `tmPick` 이 '위도|경도|' 를 act(cpk.map)로 보낸다. 손가락 계산 위치는 화면 기준(headH + y − scrollY). 다시 그릴 때 새 핀이 지금 보이는 곳 안이면 가운데 · 배율을 그대로(누른 자리 그대로), 멀리 고른 곳(역 · 장소)이면 그 자리로 옮긴다. 살아 있는 지도(live · 가족 지도)와는 따로라 기존 동작은 그대로. 옛 앱은 pk 를 몰라 예전처럼 누르기만.
+- **시험**: 새 `test/java/CpkScreenTest.java`(가족 줄: 첫 화면 +1 · 팝업 그대로 / pk 읽기) · cpk_native 에 s492 항목.
