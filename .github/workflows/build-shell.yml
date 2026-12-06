@@ -43,6 +43,7 @@ jobs:
           - s473_bus_xfer_wait.test.js
           - s498_short_route.test.js
           - s498_express.test.js
+          - s499_sim_fix.test.js
           - rules_engine.test.js
           - legal_engine.test.js
           - scene_native.test.js
