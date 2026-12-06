@@ -45,16 +45,16 @@ t('3노드(2정거장) 경로: 오버레이 단계에 2가 없고 "2정거장 �
 });
 t('3노드 경로: 탑승역에서는 알림이 하나도 울리지 않고, 전 정거장에서 곧 하차 · 도착 순', () => {
   const rows = run(3), al = rows.filter(r => r.a).map(r => r.a.title);
-  assert.deepStrictEqual(al, ['곧 하차', '목적지 도착']);
+  assert.deepStrictEqual(al, ['곧 하차', '곧 목적지 도착']);      // s499: 이 시험은 GPS 좌표 없이 시각표로만 따라가므로 도착은 '곧 목적지 도착'
 });
 t('4노드(3정거장) 경로도 같은 규칙', () => {
   const rows = run(4), al = rows.filter(r => r.a).map(r => r.a.title);
-  assert.deepStrictEqual(al, ['곧 하차', '목적지 도착']);
+  assert.deepStrictEqual(al, ['곧 하차', '곧 목적지 도착']);      // s499: 이 시험은 GPS 좌표 없이 시각표로만 따라가므로 도착은 '곧 목적지 도착'
   assert.ok(rows.every(r => r.o.alert !== 2));
 });
 t('5노드(4정거장) 경로는 예전 그대로: 2정거장 전 알림 · 단계 2 · 글', () => {
   const rows = run(5), al = rows.filter(r => r.a).map(r => r.a.title);
-  assert.deepStrictEqual(al, ['목적지 2정거장 전', '곧 하차', '목적지 도착']);
+  assert.deepStrictEqual(al, ['목적지 2정거장 전', '곧 하차', '곧 목적지 도착']);      // s499: 이 시험은 GPS 좌표 없이 시각표로만 따라가므로 도착은 '곧 목적지 도착'
   assert.ok(rows.some(r => r.o.alert === 2) && rows.some(r => /2정거장/.test(r.o.banner || '')));
 });
 t('하차 추천: 3정거장 이내 경로는 카드(reco 줄)도 알림(reco.fire)도 없고, 긴 경로는 예전처럼 나온다', () => {
