@@ -59,11 +59,12 @@ function resNormStop(sv) {
   return o;
 }
 
-// s498 (YJ: 급행은 급행이라고 표시): 이 지하철 구간을 급행 열차로 가나. 시각표 계획(sp.ttx)이 있으면 그 열차가 전부 급행일 때만, 없으면 급행 대기(xpWaitSec)가 잡힌 구간(갈아타기 없는 급행)만 'express'. 일반·섞임은 ''.
+// s498 (YJ: 급행은 급행이라고 표시): 이 지하철 구간을 급행 열차로 가나. 시각표 계획(sp.ttx)이 있으면 그 열차가 전부 급행일 때만, 없으면 경로 표시(sp.express, s499) · 급행 대기(xpWaitSec)가 잡힌 구간(갈아타기 없는 급행)만 'express'. 일반·섞임은 ''.
 function resSvc(sp) {
   if (!sp || sp.trafficType !== 1) return '';
   var tr = sp.ttx && Array.isArray(sp.ttx.trains) ? sp.ttx.trains : null;
   if (tr && tr.length) return tr.every(function (g) { return g && g.x; }) ? 'express' : '';
+  if (sp.express) return 'express';      // s499: 경로를 짤 때 급행 열차로만 간 구간(갈아타기 없음) — 급행 대기가 기본보다 짧아 xpWaitSec 가 없던 구간도
   if (Array.isArray(sp.trainChanges) && sp.trainChanges.length) return '';
   return (sp.xpWaitSec != null && sp.xpWaitSec > 0) ? 'express' : '';
 }

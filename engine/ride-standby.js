@@ -83,21 +83,42 @@ function rsSegStart(targets, tg) {
   (targets || []).forEach(function (t) { if (t && t.kind === 'transfer' && t.seqPos < tg.seqPos && t.seqPos + 1 > start) start = t.seqPos + 1; });
   return start;
 }
-function rsStageOk(cfg, tg, remain, curPos) {
+// s499 (가상 시뮬: 1정거장 구간은 '곧 하차'가 아예 없고 도착 알림만 열차가 선 뒤 30~40초에 — 문이 닫힐 즈음이라 졸면 못 내린다):
+//   구간 시작(탑승역)에서도 열차가 그 역을 떠난 게 마커(pos)로 보이면 '1정거장 전'을 한 번 낸다(= 1정거장 구간의 '전 정거장'은 탑승역).
+function rsDeparted(pos, cfg, curPos) {
+  var sq = (cfg && cfg.seq) || [], n = sq[curPos];
+  if (n == null || !pos || pos.from == null || !isFinite(+pos.from)) return false;
+  return +pos.from > n || (+pos.from === n && pos.to != null && +pos.to > n && +pos.ratio > 0);
+}
+function rsStageOk(cfg, tg, remain, curPos, pos) {
   if (!rsShortRoute(cfg)) return true;
   if (remain === 2) return false;
-  if (remain === 1 && curPos <= rsSegStart(cfg.targets, tg)) return false;
+  if (remain === 1) { var s0 = rsSegStart(cfg.targets, tg); if (curPos <= s0) return curPos === s0 && rsDeparted(pos, cfg, curPos); }
   return true;
 }
 function rsShortDest(cfg) { return rsShortRoute(cfg); }
-function rsAlerts(cfg, fired, curIdx, etaMs, now, mtFn) {
+// s499 (가상 시뮬: 시각표만 있는 노선에서 승강장부터 GPS 가 한 번도 안 잡히면 열차가 늦은 만큼 '목적지 도착'이 일찍 — 최대 2분 남짓):
+//   목적지 구간 승차역에 열차가 닿을 시각 뒤로 위치를 한 번도 못 받았으면(시각표로만 따라온 것) 도착을 단정하지 않고 '곧 도착 — 내릴 준비'로 알린다.
+//   시각을 늦추지는 않는다(정시 열차면 늦춘 만큼 내릴 역을 지나친다).
+function rsBlind(st, cfg, etaMs) {
+  var tg = (cfg && cfg.targets) || [], dest = null, i;
+  for (i = 0; i < tg.length; i++) if (tg[i] && tg[i].kind === 'dest') dest = tg[i];
+  if (!dest) return false;
+  var b = ((cfg.seq) || [])[rsSegStart(tg, dest)], bm = (b != null && etaMs) ? etaMs[b] : null;
+  if (bm == null || !isFinite(bm)) return false;
+  if (st && st.lastFixMs != null && isFinite(st.lastFixMs) && st.lastFixMs >= bm) return false;
+  var ps = (st && st.eta && st.eta.passes) || [];      // 승차역 다음 역부터를 위치(gps)·실시간으로 확인한 통과가 있으면 근거가 있다(승차역 통과는 시각표로도 'gps' 로 적힐 수 있어 뺀다)
+  for (i = 0; i < ps.length; i++) if (ps[i] && ps[i].idx > b && (ps[i].src === 'gps' || ps[i].src === 'realtime' || ps[i].src === 'realboard')) return false;
+  return true;
+}
+function rsAlerts(cfg, fired, curIdx, etaMs, now, mtFn, pos) {
   var targets = cfg.targets || [], seq = cfg.seq || [], allowed = cfg.allowed || {}, curPos = -1, i;
   for (i = 0; i < seq.length; i++) { if (seq[i] <= curIdx) curPos = i; else break; }
   if (curPos < 0) return { alert: null, extra: [], curPos: curPos };
   var due = [];
   targets.forEach(function (tg) {
     var remain = tg.seqPos - curPos;
-    if ((remain === 2 || remain === 1) && !rsStageOk(cfg, tg, remain, curPos)) return;
+    if ((remain === 2 || remain === 1) && !rsStageOk(cfg, tg, remain, curPos, pos)) return;
     if (remain === 2 || remain === 1 || (remain === 0 && tg.kind === 'dest')) {
       var type = rsAlertType(tg, remain), key = tg.nodeIdx + '_' + remain;
       if (!fired[key] && allowed[type] !== false) due.push({ tg: tg, remain: remain, key: key, type: type });
@@ -1367,15 +1388,15 @@ function rsOverlay(st, r, curIdx, curPos, now, dest, destName, moving, done, sho
   var lv = 0, tg = (st.cfg && st.cfg.targets) || [], i, bTg = null;
   for (i = 0; i < tg.length; i++) {
     var rem = tg[i].seqPos - curPos;
-    if (curPos >= 0 && (rem === 1 || rem === 2) && rsStageOk(st.cfg, tg[i], rem, curPos)) { if (!lv || rem < lv) { lv = rem; bTg = tg[i]; } }
+    if (curPos >= 0 && (rem === 1 || rem === 2) && rsStageOk(st.cfg, tg[i], rem, curPos, r && r.pos)) { if (!lv || rem < lv) { lv = rem; bTg = tg[i]; } }
   }
   var banner = '';
   if (bTg && !(dest && curPos >= dest.seqPos)) {
     banner = bTg.kind === 'transfer' ? (lv === 1 ? '다음 정거장 ' + bTg.name + ' — ' + (bTg.nextLine || '다음 노선') + ' 환승 준비' : bTg.name + '에서 ' + (bTg.nextLine || '다음 노선') + ' 환승 · 2정거장 전')
       : (lv === 1 ? '다음 정거장 ' + bTg.name + ' — 내릴 준비하세요' : bTg.name + '까지 2정거장 남았어요');
-  } else if (dest && curPos >= dest.seqPos) banner = (destName || dest.name || '목적지') + '에 도착했어요';
+  } else if (dest && curPos >= dest.seqPos) banner = (destName || dest.name || '목적지') + (rsBlind(st, st.cfg, r && r.etaMs) ? ' 도착 즈음이에요 — 내릴 준비하세요' : '에 도착했어요');      // s499: 시각표로만 따라왔으면 단정하지 않는다
   // ★ 하이라이트 단계(웹 _ovlAlertLevelRaw): 타고 있는 구간 기준, 환승역은 1정거장 전부터, 최종은 2·1정거장 전, 한 번 켜진 단계는 환승 승차/하차 판정까지 유지
-  var al = rsOvlLevel(st, curIdx, curPos);
+  var al = rsOvlLevel(st, curIdx, curPos, r && r.pos);
   var oa = st.ovlAlert || (st.ovlAlert = { lv: 0, at: 0 });
   if (oa.lv !== al.lv) { oa.lv = al.lv; if (al.lv > 0) oa.at = now; }
   var allowed = (st.cfg && st.cfg.allowed) || {};
@@ -1419,7 +1440,7 @@ function rsXferCell(map, cur, bi, atBoard) {
 // 하차·환승 하이라이트 단계 — 웹 _ovlAlertLevelRaw 를 옮겼다. 반환 { lv(0|1|2), fin(마지막 구간 여부), pre(최종 3정거장 전), finLv(마지막 구간 한 정거장 전) }.
 //   · 타고 있는 구간(승차 대기·환승 대기가 아니고 차량 노드 위)의 하차 대상까지 남은 정거장: 2 → 2, 1 이하 → 1, 환승역(뒤에 더 탈 구간)은 2정거장 전을 알리지 않는다.
 //   · 한 번 켜진 단계는 래치(st.ovlLatch)로 붙잡는다 — 2→1 로만. 환승이면 다음 구간 승차가 확인될 때(탑승 기록·통과 증거·진행도), 마지막이면 하차 노드를 지날 때 푼다.
-function rsOvlLevel(st, curIdx, curPos) {
+function rsOvlLevel(st, curIdx, curPos, pos) {
   var cfg = st.cfg || {}, tg = cfg.targets || [], eta = st.eta || {}, nodes = eta.nodes || [], i;
   var L = st.ovlLatch || (st.ovlLatch = { a: -1, lv: 0, fin: true });
   if (L.a >= 0) {
@@ -1437,7 +1458,7 @@ function rsOvlLevel(st, curIdx, curPos) {
       aNow = seg.nodeIdx;
       var rem = seg.seqPos - curPos;
       lv = rem === 2 ? 2 : (rem <= 1 ? 1 : 0);
-      if (lv > 0 && !rsStageOk(cfg, seg, lv, curPos)) lv = 0;      // s498: 3정거장 이내 구간은 2정거장 전 단계 없음 · 탑승역에서는 1정거장 전도 없음
+      if (lv > 0 && !rsStageOk(cfg, seg, lv, curPos, pos)) lv = 0;      // s498: 3정거장 이내 구간은 2정거장 전 단계 없음 · 탑승역에서는 1정거장 전도 없음
       fin = seg.kind !== 'transfer';
       if (!fin && lv === 2) lv = 0;
       pre = (fin && rem === 3) ? 1 : 0;
@@ -2183,7 +2204,11 @@ function rideStandby(req) {
     for (var q0 = 0; q0 < sq0.length; q0++) { if (sq0[q0] <= curIdx) p0 = q0; else break; }
     if (p0 >= 0) { st.al0 = 1; if (p0 === 0) (cfg.targets || []).forEach(function (tg) { if (tg && tg.seqPos === 2) fired[tg.nodeIdx + '_2'] = 1; }); }     // 첫 걸음이 승차역 그 자리일 때만(늦게 잡힌 탑승에서 정상 알림을 지우지 않게)
   }
-  var al = rsAlerts(cfg, fired, curIdx, r.etaMs, now);
+  var al = rsAlerts(cfg, fired, curIdx, r.etaMs, now, null, r.pos);
+  if (al.alert && al.alert.type === 'arrive' && rsBlind(st, cfg, r.etaMs)) {      // s499: 위치 근거 없이 시각표로만 잡은 도착 — '곧 도착 · 내릴 준비'
+    var dNm = ''; (cfg.targets || []).forEach(function (t) { if (t && t.kind === 'dest') dNm = t.name || ''; });
+    al.alert.title = '곧 목적지 도착'; al.alert.body = dNm + ' 도착 시간이에요 — 위치 신호가 없어 시각표로 알려 드려요. 내릴 준비하세요';
+  }
   // ★ 2026-10-14 (YJ: "고치지 못한 것 전부 진행 — 카카오지하철처럼 네이티브 활용"): 앱을 닫은 뒤에도 경로를 벗어나면(중간에 내려 걷거나 택시) 알림으로 알린다.
   //   판정은 ride-track rtOff(지하철 탑승 확정 중에는 '신선하고 정확한 좌표가 2분 가까이 전부 경로선 600m 밖'일 때만). 벗어난 동안에는 하차 알림을 울리지 않는다(내린 사람에게 '곧 하차'는 거짓).
   var offRes = null, offActive = false;
@@ -2283,4 +2308,4 @@ function handleRideStandby(request, env) {
   }, function () { return new Response(JSON.stringify({ error: '요청을 읽지 못함' }), { status: 400, headers: H }); });
 }
 
-if (typeof module !== 'undefined') module.exports = { rsRecoFresh: rsRecoFresh, rsRtCross: rsRtCross, rsLegReset: rsLegReset, rsMtqSet: rsMtqSet, rsTtNow: rsTtNow, rsMonoPos: rsMonoPos, rideStandby: rideStandby, rsPressQuery: rsPressQuery, rsDetourQuery: rsDetourQuery, rsAttachDetourTT: rsAttachDetourTT, rsDtTarget: rsDtTarget, rsAttachPressTT: rsAttachPressTT, rsPickMs: rsPickMs, rsPickLive: rsPickLive, rsPickLiveX: rsPickLiveX, rsBlLivePickX: rsBlLivePickX, rsRtPickX: rsRtPickX, rsMtBind: rsMtBind, rsMtFor: rsMtFor, rsRtGate: rsRtGate, rsTlErr: rsTlErr, rsRtWatch: rsRtWatch, rsAttachPressLive: rsAttachPressLive, rsFetchSeoulArrivals: rsFetchSeoulArrivals, rsLegsOf: rsLegsOf, rsXwait: rsXwait, rsWait: rsWait, rsNextMs: rsNextMs, rsResync: rsResync, rsFuse: rsFuse, handleRideStandby: handleRideStandby, rsBlAsk: rsBlAsk, rsBlApply: rsBlApply, rsBlLivePick: rsBlLivePick, rsArrivalMs: rsArrivalMs, rsRecMs: rsRecMs, rsBlTable: rsBlTable, rsBlReconcile: rsBlReconcile, rsBlBusPick: rsBlBusPick, rsRtPick: rsRtPick, rsRtArm: rsRtArm, rsRtAsk: rsRtAsk, rsRtApply: rsRtApply, rsBoardLive: rsBoardLive, handleBoardLive: handleBoardLive, RS_BL: { STEP_MS: RS_BL_STEP_MS, AHEAD_MAX_MIN: RS_BL_AHEAD_MAX_MIN }, rsSubwayId: rsSubwayId, rsFetchSeoulPath: rsFetchSeoulPath, rsAlerts: rsAlerts, RIDE_STANDBY_DEFAULTS: RIDE_STANDBY_DEFAULTS };
+if (typeof module !== 'undefined') module.exports = { rsBlind: rsBlind, rsDeparted: rsDeparted, rsRecoFresh: rsRecoFresh, rsRtCross: rsRtCross, rsLegReset: rsLegReset, rsMtqSet: rsMtqSet, rsTtNow: rsTtNow, rsMonoPos: rsMonoPos, rideStandby: rideStandby, rsPressQuery: rsPressQuery, rsDetourQuery: rsDetourQuery, rsAttachDetourTT: rsAttachDetourTT, rsDtTarget: rsDtTarget, rsAttachPressTT: rsAttachPressTT, rsPickMs: rsPickMs, rsPickLive: rsPickLive, rsPickLiveX: rsPickLiveX, rsBlLivePickX: rsBlLivePickX, rsRtPickX: rsRtPickX, rsMtBind: rsMtBind, rsMtFor: rsMtFor, rsRtGate: rsRtGate, rsTlErr: rsTlErr, rsRtWatch: rsRtWatch, rsAttachPressLive: rsAttachPressLive, rsFetchSeoulArrivals: rsFetchSeoulArrivals, rsLegsOf: rsLegsOf, rsXwait: rsXwait, rsWait: rsWait, rsNextMs: rsNextMs, rsResync: rsResync, rsFuse: rsFuse, handleRideStandby: handleRideStandby, rsBlAsk: rsBlAsk, rsBlApply: rsBlApply, rsBlLivePick: rsBlLivePick, rsArrivalMs: rsArrivalMs, rsRecMs: rsRecMs, rsBlTable: rsBlTable, rsBlReconcile: rsBlReconcile, rsBlBusPick: rsBlBusPick, rsRtPick: rsRtPick, rsRtArm: rsRtArm, rsRtAsk: rsRtAsk, rsRtApply: rsRtApply, rsBoardLive: rsBoardLive, handleBoardLive: handleBoardLive, RS_BL: { STEP_MS: RS_BL_STEP_MS, AHEAD_MAX_MIN: RS_BL_AHEAD_MAX_MIN }, rsSubwayId: rsSubwayId, rsFetchSeoulPath: rsFetchSeoulPath, rsAlerts: rsAlerts, RIDE_STANDBY_DEFAULTS: RIDE_STANDBY_DEFAULTS };
