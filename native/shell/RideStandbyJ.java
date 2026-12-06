@@ -45,6 +45,23 @@ final class RideStandbyJ {
         return "transfer".equals(tg.get("kind")) ? (remain == 2 ? "transfer2" : "transfer") : (remain == 2 ? "near_arrive2" : (remain == 1 ? "near_arrive" : "arrive"));
     }
     static final class Al { Map<String, Object> alert; List<String> extra = new ArrayList<String>(); int curPos = -1; }
+    // s498 (YJ: 3정거장 이내 경로는 '전 정거장'에서만 하차 안내 · 탑승하자마자 울리면 이상하다 · 추천도 내지 않는다) — 엔진 ride-standby.js 의 rsShortRoute · rsStageOk 와 같다.
+    static boolean shortRoute(Map<String, Object> cfg) {
+        List<Object> sq = cfg == null ? null : l(cfg.get("seq"));
+        return sq != null && sq.size() > 0 && sq.size() - 1 <= 3;
+    }
+    static int segStart(Map<String, Object> cfg, Map<String, Object> tg) {
+        int start = 0; List<Object> ts = cfg == null ? null : l(cfg.get("targets")); if (ts == null) return 0;
+        for (Object to : ts) { Map<String, Object> t = mm(to); if (t != null && "transfer".equals(t.get("kind")) && num(t.get("seqPos")) < num(tg.get("seqPos")) && num(t.get("seqPos")) + 1 > start) start = (int) num(t.get("seqPos")) + 1; }
+        return start;
+    }
+    static boolean stageOk(Map<String, Object> cfg, Map<String, Object> tg, int remain, int curPos) {
+        if (!shortRoute(cfg)) return true;
+        if (remain == 2) return false;
+        if (remain == 1 && curPos <= segStart(cfg, tg)) return false;
+        return true;
+    }
+
     static Al alerts(Map<String, Object> cfg, Map<String, Object> fired, double curIdx, Object etaMs, double now) {
         List<Object> targets = l(cfg.get("targets")), seq = l(cfg.get("seq")); Map<String, Object> allowed = mm(cfg.get("allowed"));
         if (targets == null) targets = new ArrayList<Object>(); if (seq == null) seq = new ArrayList<Object>(); if (allowed == null) allowed = obj();
@@ -56,6 +73,7 @@ final class RideStandbyJ {
         for (Object to : targets) {
             Map<String, Object> tg = mm(to); if (tg == null) continue;
             int remain = (int) (num(tg.get("seqPos")) - curPos);
+            if ((remain == 2 || remain == 1) && !stageOk(cfg, tg, remain, curPos)) continue;
             if (remain == 2 || remain == 1 || (remain == 0 && "dest".equals(tg.get("kind")))) {
                 String type = alertType(tg, remain), key = ns(num(tg.get("nodeIdx"))) + "_" + remain;
                 if (!truthy(fired.get(key)) && !Boolean.FALSE.equals(allowed.get(type))) due.add(new Object[] { tg, remain, key, type });
@@ -1089,7 +1107,7 @@ final class RideStandbyJ {
             double gat = num(st.get("arrivedAt"));
             getoff = obj("on", Boolean.TRUE, "ch", charOf(gat), "a", "도착했어요", "b", clampTxt(cheer, 40), "end", "앱 종료", "at", gat); k = 2;
         } else if (ad != null && !Boolean.FALSE.equals(mm(cfg.get("allowed")) == null ? null : mm(cfg.get("allowed")).get("arrive_reco")) && !(st.get("rcDis") != null && num(st.get("rcDis")) == num(ad.get("at")))
-            && now - num(ad.get("at")) < 25 * 60000 && !Double.isNaN(rem) && rem <= 7 * 60 && rem > -30 && st.get("wait") == null) {
+            && now - num(ad.get("at")) < 25 * 60000 && !Double.isNaN(rem) && rem <= 7 * 60 && rem > -30 && st.get("wait") == null && !shortRoute(cfg)) {
             reco = obj("on", Boolean.TRUE, "ch", charOf(num(ad.get("at"))), "a", ad.get("a"), "b", ad.get("b"), "m", ad.get("m"), "go", ad.get("go"), "ok", "확인", "at", ad.get("at")); k = 1;
         }
         Map<String, Object> rh = mm(st.get("rowHold"));
@@ -1160,6 +1178,7 @@ final class RideStandbyJ {
                 aNow = num(seg.get("nodeIdx"));
                 int rem = (int) (num(seg.get("seqPos")) - curPos);
                 lv = rem == 2 ? 2 : (rem <= 1 ? 1 : 0);
+                if (lv > 0 && !stageOk(mm(st.get("cfg")), seg, lv, curPos)) lv = 0;      // s498
                 fin = !"transfer".equals(seg.get("kind"));
                 if (!fin && lv == 2) lv = 0;
                 pre = (fin && rem == 3) ? 1 : 0;
@@ -1217,7 +1236,7 @@ final class RideStandbyJ {
         for (int i = 0; i < tg.size(); i++) {
             Map<String, Object> t = mm(tg.get(i));
             int rem = (int) (num(t.get("seqPos")) - curPos);
-            if (curPos >= 0 && (rem == 1 || rem == 2)) { if (lv == 0 || rem < lv) { lv = rem; bTg = t; } }
+            if (curPos >= 0 && (rem == 1 || rem == 2) && stageOk(mm(st.get("cfg")), t, rem, curPos)) { if (lv == 0 || rem < lv) { lv = rem; bTg = t; } }
         }
         String banner = "";
         if (bTg != null && !(dest != null && curPos >= num(dest.get("seqPos")))) {
@@ -1325,6 +1344,7 @@ final class RideStandbyJ {
         Map<String, Object> cfg = mm(st.get("cfg")); if (cfg == null) cfg = obj();
         Map<String, Object> base = obj("fire", Boolean.FALSE, "dest", destName == null ? "" : destName, "alertAt", truthy(st.get("recoAt")) ? st.get("recoAt") : 0);
         if (dest == null || st.get("wait") != null || off || Boolean.FALSE.equals(mm(cfg.get("allowed")) == null ? null : mm(cfg.get("allowed")).get("arrive_reco"))) { base.put("why", "off"); return base; }
+        if (shortRoute(cfg)) { base.put("why", "short"); return base; }      // s498: 3정거장 이내 경로는 하차 추천을 내지 않는다
         int dn = (int) num(dest.get("nodeIdx")); Object etaMs = r.get("etaMs");
         double arrMs = (etaMs != null && dn >= 0) ? etaAt(etaMs, dn) : Double.NaN;
         if (Double.isNaN(arrMs) || !fin(arrMs)) { base.put("why", "noeta"); return base; }
