@@ -69,6 +69,27 @@ function rsAlertType(tg, remain) {
 }
 // 앱 _checkTransitAlerts / _fireTransitAlert 의 규칙을 그대로 옮겼다: 환승·하차 2·1정거장 전, 목적지 도착. 한 번의 판정에는 가장 급한(남은 정거장이 적은) 하나만 울린다.
 // mtFn(tg, remain) → '(약 N분 후)' 같은 덧말 — 안 주면 대기 모드 규칙(rsMinTxt: 0~4분 안일 때만). 앞 화면 알림(ride-alert)은 자기 규칙을 넘긴다.
+// s498 (YJ: 3정거장 이내 경로는 '전 정거장'에서만 하차 안내 · 탑승하자마자 울리면 이상하다 · 추천도 내지 않는다):
+//   짧은 경로 = 경로 전체가 3정거장 이내(교통 노드 수 - 1 이하 3). 이때만 다음을 적용한다(긴 경로는 예전 그대로).
+//   · '2정거장 전' 단계(알림·테두리·글)를 건너뛰고 '1정거장 전'(전 정거장)부터 안내한다.
+//   · '1정거장 전'은 구간 시작(탑승역)에 있는 동안에는 내지 않는다(탑승하자마자 '곧 하차'가 뜨던 것). 구간 시작 = 앞 환승 대상의 다음 노드(없으면 0).
+//   · 하차 추천(7분 전 맛집·카페)도 내지 않는다.
+function rsShortRoute(cfg) {
+  var sq = (cfg && cfg.seq) || [];
+  return sq.length > 0 && sq.length - 1 <= 3;
+}
+function rsSegStart(targets, tg) {
+  var start = 0;
+  (targets || []).forEach(function (t) { if (t && t.kind === 'transfer' && t.seqPos < tg.seqPos && t.seqPos + 1 > start) start = t.seqPos + 1; });
+  return start;
+}
+function rsStageOk(cfg, tg, remain, curPos) {
+  if (!rsShortRoute(cfg)) return true;
+  if (remain === 2) return false;
+  if (remain === 1 && curPos <= rsSegStart(cfg.targets, tg)) return false;
+  return true;
+}
+function rsShortDest(cfg) { return rsShortRoute(cfg); }
 function rsAlerts(cfg, fired, curIdx, etaMs, now, mtFn) {
   var targets = cfg.targets || [], seq = cfg.seq || [], allowed = cfg.allowed || {}, curPos = -1, i;
   for (i = 0; i < seq.length; i++) { if (seq[i] <= curIdx) curPos = i; else break; }
@@ -76,6 +97,7 @@ function rsAlerts(cfg, fired, curIdx, etaMs, now, mtFn) {
   var due = [];
   targets.forEach(function (tg) {
     var remain = tg.seqPos - curPos;
+    if ((remain === 2 || remain === 1) && !rsStageOk(cfg, tg, remain, curPos)) return;
     if (remain === 2 || remain === 1 || (remain === 0 && tg.kind === 'dest')) {
       var type = rsAlertType(tg, remain), key = tg.nodeIdx + '_' + remain;
       if (!fired[key] && allowed[type] !== false) due.push({ tg: tg, remain: remain, key: key, type: type });
@@ -1288,7 +1310,7 @@ function rsRows(st, r, now, dest, finLv, arrived) {
     var cf = rsCheerFn(), cheer = '오늘도 수고 많았어요';
     try { if (cf) cheer = cf(now, (st.eta && st.eta.tzOffsetMin) != null ? st.eta.tzOffsetMin : 540, null) || cheer; } catch (e) { }
     getoff = { on: true, ch: rsChar(st.arrivedAt), a: '도착했어요', b: rsClampTxt(cheer, 40), end: '앱 종료', at: st.arrivedAt }; k = 2;
-  } else if (ad && (cfg.allowed || {}).arrive_reco !== false && st.rcDis !== ad.at && now - ad.at < 25 * 60000 && rem != null && rem <= 7 * 60 && rem > -30 && !st.wait) {
+  } else if (ad && (cfg.allowed || {}).arrive_reco !== false && st.rcDis !== ad.at && now - ad.at < 25 * 60000 && rem != null && rem <= 7 * 60 && rem > -30 && !st.wait && !rsShortDest(cfg)) {
     reco = { on: true, ch: rsChar(ad.at), a: ad.a, b: ad.b, m: ad.m, go: ad.go, ok: '확인', at: ad.at }; k = 1;
   }
   var rh = st.rowHold || (st.rowHold = { k: 0, at: 0, reco: null, getoff: null });
@@ -1345,7 +1367,7 @@ function rsOverlay(st, r, curIdx, curPos, now, dest, destName, moving, done, sho
   var lv = 0, tg = (st.cfg && st.cfg.targets) || [], i, bTg = null;
   for (i = 0; i < tg.length; i++) {
     var rem = tg[i].seqPos - curPos;
-    if (curPos >= 0 && (rem === 1 || rem === 2)) { if (!lv || rem < lv) { lv = rem; bTg = tg[i]; } }
+    if (curPos >= 0 && (rem === 1 || rem === 2) && rsStageOk(st.cfg, tg[i], rem, curPos)) { if (!lv || rem < lv) { lv = rem; bTg = tg[i]; } }
   }
   var banner = '';
   if (bTg && !(dest && curPos >= dest.seqPos)) {
@@ -1415,6 +1437,7 @@ function rsOvlLevel(st, curIdx, curPos) {
       aNow = seg.nodeIdx;
       var rem = seg.seqPos - curPos;
       lv = rem === 2 ? 2 : (rem <= 1 ? 1 : 0);
+      if (lv > 0 && !rsStageOk(cfg, seg, lv, curPos)) lv = 0;      // s498: 3정거장 이내 구간은 2정거장 전 단계 없음 · 탑승역에서는 1정거장 전도 없음
       fin = seg.kind !== 'transfer';
       if (!fin && lv === 2) lv = 0;
       pre = (fin && rem === 3) ? 1 : 0;
@@ -1474,6 +1497,7 @@ function rsReco(st, r, dest, destName, now, off) {
   var cfg = st.cfg || {}, fn = rsRecoFn();
   var base = { fire: false, dest: destName || '', alertAt: st.recoAt || 0 };
   if (!fn || !dest || st.wait || off || (cfg.allowed || {}).arrive_reco === false) { base.why = 'off'; return base; }
+  if (rsShortDest(cfg)) { base.why = 'short'; return base; }      // s498: 3정거장 이내 경로는 하차 추천을 내지 않는다
   var dn = dest.nodeIdx, arrMs = (r.etaMs && dn >= 0) ? r.etaMs[dn] : null;
   if (arrMs == null || !isFinite(arrMs)) { base.why = 'noeta'; return base; }
   var remSec = Math.round((arrMs - now) / 1000);

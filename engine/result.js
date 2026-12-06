@@ -59,6 +59,14 @@ function resNormStop(sv) {
   return o;
 }
 
+// s498 (YJ: 급행은 급행이라고 표시): 이 지하철 구간을 급행 열차로 가나. 시각표 계획(sp.ttx)이 있으면 그 열차가 전부 급행일 때만, 없으면 급행 대기(xpWaitSec)가 잡힌 구간(갈아타기 없는 급행)만 'express'. 일반·섞임은 ''.
+function resSvc(sp) {
+  if (!sp || sp.trafficType !== 1) return '';
+  var tr = sp.ttx && Array.isArray(sp.ttx.trains) ? sp.ttx.trains : null;
+  if (tr && tr.length) return tr.every(function (g) { return g && g.x; }) ? 'express' : '';
+  if (Array.isArray(sp.trainChanges) && sp.trainChanges.length) return '';
+  return (sp.xpWaitSec != null && sp.xpWaitSec > 0) ? 'express' : '';
+}
 // 예전 웹 _convertSinglePathToRoute 와 같다: 경로 하나 → { summary, sections, why, rvSplit, transfers, ld }.  교통 구간이 없으면 null.
 function resConvertPath(path) {
   if (!path || typeof path !== 'object') return null;
@@ -74,7 +82,7 @@ function resConvertPath(path) {
       startSec: (sp.startSec != null ? sp.startSec : null), endSec: (sp.endSec != null ? sp.endSec : null),
       stopSec: (Array.isArray(sp.stopSec) ? sp.stopSec.slice() : null),
       boardStopId: (sp.boardStopId || null), waitReal: !!sp.waitReal, waitLive: !!sp.waitLive,
-      trainChanges: (Array.isArray(sp.trainChanges) ? sp.trainChanges : null),
+      trainChanges: (Array.isArray(sp.trainChanges) ? sp.trainChanges : null), svc: resSvc(sp),
       xpWaitSec: (sp.xpWaitSec != null ? sp.xpWaitSec : null),
       xfer: (sp.xfer || null), exitFast: (sp.exitFast || null), stnName: (sp.endName || sp.startName || ''),
       xferWaitSec: (sp.xferWaitSec != null ? sp.xferWaitSec : null), waitEstimated: !!sp.waitEstimated,
@@ -204,7 +212,7 @@ function resTrkFacts(route, r, noGeo) {
     var tr = sec.transportation || {}, ps = sec.passStopList || {}, stops = ps.stationList || ps.stations || [];
     return { ty: tr.type || 3, nm: tr.name || '', du: sec.duration || 0, di: sec.distance || 0, ws: sec.waitSec, ar: sec.arriveSec, ss: sec.startSec, es: sec.endSec,
       sts: Array.isArray(sec.stopSec) ? sec.stopSec : null, tw: sec.ttWaitMs, we: sec.waitEstimated ? 1 : 0,
-      tc: Array.isArray(sec.trainChanges) ? sec.trainChanges.slice(0, 8).map(function (c) { return c ? { at: c.at, to: c.to } : null; }).filter(Boolean) : null,
+      tc: Array.isArray(sec.trainChanges) ? sec.trainChanges.slice(0, 8).map(function (c) { return c ? { at: c.at, to: c.to } : null; }).filter(Boolean) : null, sv: sec.svc === 'express' ? 'express' : '',
       st: stops.slice(0, 150).map(function (q) { q = q || {}; return noGeo ? [q.stationName || ''] : [q.stationName || '', resR5(q.lat != null ? q.lat : q.y), resR5(q.lon != null ? q.lon : (q.lng != null ? q.lng : q.x))]; }) };
   });
   return { lv: resLiveFacts(r), secs: secs, xf: Array.isArray(route.transfers) ? route.transfers.slice(0, 12).map(function (x) { return x ? { k: x.kind, xi: x.xferSecIdx, si: x.secIdx } : null; }).filter(Boolean) : null,
@@ -299,7 +307,7 @@ function resDetailScreen(route, r, tab, cap) {
       var hex = /^#[0-9a-fA-F]{6}$/.test(col);
       row.ic = isSub ? 's' : isBus ? 'b' : 'w'; row.col = col; row.tcol = hex ? col : 'sub';
       row.trk = hex ? resRgba(col, 0.1875) : 'border'; row.ibg = hex ? resRgba(col, 0.157) : 'card2'; row.bbg = hex ? resRgba(col, 0.133) : 'card2'; row.bfg = hex ? col : 'sub';
-      row.lab = String(tr.name || '이동').slice(0, 24);
+      row.lab = (String(tr.name || '이동') + (isSub && sec.svc === 'express' ? ' 급행' : '')).slice(0, 24);      // s498: 급행 열차 구간은 '급행' 표시
       var stops = ((sec.passStopList || {}).stationList) || [], from = stops.length ? String(stops[0].stationName || '') : '', to = stops.length > 1 ? String(stops[stops.length - 1].stationName || '') : '';
       if (from) row.path = (from + (to ? ' → ' + to : '')).slice(0, 60);
       if (stops.length > 2) row.cnt = (stops.length - 2) + '정거장 경유';

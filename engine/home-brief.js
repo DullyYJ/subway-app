@@ -110,7 +110,7 @@ function homeBrief(o) {
         if (!sg) return;
         var ln = sg.line || (sg.type === 2 ? '' : '열차'), tl2 = [{ stn: [sg.from, sg.line] }, '에서 '];
         if (sg.type === 2) { tl2.push({ ln: ln ? ln + '번' : '버스' }); tl2.push(ln ? ' 버스 탑승 후 ' : ' 탑승 후 '); }
-        else { tl2.push({ ln: ln }); tl2.push(' 탑승 후 '); }
+        else { tl2.push({ ln: ln }); tl2.push(sg.svc === 'express' ? ' 급행 탑승 후 ' : ' 탑승 후 '); }      // s498: 급행 열차면 '1호선 급행 탑승 후'
         tl2.push({ stn: [sg.to, sg.line] }); tl2.push(' 하차.');                 // s221: '테크노파크에서 인천1호선 탑승 후 원인재 하차. (00분 소요)'
         var sm = hbNum(sg.min, 0);
         if (sg.type === 4 && sg.depClock && sg.arrClock) { tl2.push(' ('); tl2.push({ b: sg.depClock }); tl2.push(' 출발, '); tl2.push({ b: sg.arrClock }); tl2.push(' 도착' + (sm > 0 ? ', ' + durTxt(sm) + ' 소요' : '') + ')'); }

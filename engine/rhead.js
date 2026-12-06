@@ -415,7 +415,7 @@ function rheadTrkSec(s) {
   var tc = Array.isArray(s.tc) ? s.tc.slice(0, 8).filter(function (t) { return t && typeof t === 'object'; }).map(function (t) { return { at: rheadStr(t.at, 30), to: t.to === 'express' ? 'express' : 'local' }; }) : null;
   return {
     ty: ty, nm: rheadStr(s.nm, 40).trim(), du: Math.max(0, rheadTrkNum(s.du) || 0), di: Math.max(0, rheadTrkNum(s.di) || 0),
-    ws: rheadTrkNum(s.ws), ar: rheadTrkNum(s.ar), ss: rheadTrkNum(s.ss), es: rheadTrkNum(s.es), sts: sts, tw: rheadTrkNum(s.tw), we: s.we ? 1 : 0, tc: tc,
+    ws: rheadTrkNum(s.ws), ar: rheadTrkNum(s.ar), ss: rheadTrkNum(s.ss), es: rheadTrkNum(s.es), sts: sts, tw: rheadTrkNum(s.tw), we: s.we ? 1 : 0, tc: tc, sv: s.sv === 'express' ? 'express' : '',
     st: rheadList(s.st, 150).map(function (r) { r = Array.isArray(r) ? r : []; return { n: rheadStr(r[0], 40), la: rheadTrkNum(r[1]), lo: rheadTrkNum(r[2]) }; })
   };
 }
@@ -542,7 +542,7 @@ function rheadTrkPoints(f) {
         for (var q = 0; q < sg.tc.length; q++) { if (used[q]) continue; if (rheadTrkNm(sg.tc[q].at) === nm0) { used[q] = 1; tcg = sg.tc[q]; break; } }
       }
       var absMs = sg.ty === 4 ? null : (isF ? segMs[si] : segMs[si] + (off[ni] || 0) * 1000);
-      pts.push({ type: 'stn', nm: rheadTrkNm(st.n), col: col, lC: lC, lineNm: sg.nm, lineLabel: rheadTrkLabel(sg.ty, sg.nm), xfIn: (ni === 0 && sg.xfIn) ? sg.xfIn : null, trainChg: tcg,
+      pts.push({ type: 'stn', nm: rheadTrkNm(st.n), col: col, lC: lC, lineNm: sg.nm, sv: sg.ty === 1 ? sg.sv : '', lineLabel: rheadTrkLabel(sg.ty, sg.nm), xfIn: (ni === 0 && sg.xfIn) ? sg.xfIn : null, trainChg: tcg,
         arrT: arr, isF: isF, isL: isL, ni: ni, ld: sg.ty === 4, ldRole: sg.ty === 4 ? (ni === 0 ? 'dep' : 'arr') : null, ldDur: ldLbl,
         sty: sg.ty, la: st.la, lo: st.lo, ms: absMs });
       gIdx++;
@@ -561,7 +561,7 @@ function rheadTrkCells(pts, th, ea) {
     var endpoint = pi === 0 || pi === last, myTi = (!walk || endpoint) ? ti++ : -1;      // 위치 추적이 쓰는 칸 번호(도보 중간 칸은 -1)
     if (walk) { if (pt.xf) { c.n = '환승'; c.nc = 'gold'; c.ns = 11; c.nb = true; c.np = 2; } else { c.n = '도보'; c.nc = 'sub'; c.ns = 9; c.nb = false; c.np = 2; } }
     else { c.n = pt.nm; c.nc = pt.ld ? pt.col : 'text'; c.ns = pt.ld ? 11 : 10; c.nb = true; }
-    var g = null, nm = pt.lineLabel || pt.lineNm;
+    var g = null, nm = (pt.lineLabel || pt.lineNm) + (pt.sv === 'express' ? ' 급행' : '');      // s498: 급행 열차 구간은 노선 이름 뒤에 '급행'
     if (pt.ld) g = { s: nm + ' ' + (pt.ldRole === 'dep' ? '출발' : '도착'), k: 'p', c: pt.col, z: 7.5 };
     else if (walk) {
       var hadBefore = false;

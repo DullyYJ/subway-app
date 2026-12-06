@@ -103,7 +103,7 @@ function hcRoute(r, now, tz) {
     var sl = ((sec.passStopList || {}).stationList) || [];
     var s = { type: tt, line: (sec.transportation || {}).name || (tt === 2 ? '버스' : tt === 4 ? '장거리' : '지하철'),
       from: sl.length ? (sl[0].stationName || '') : '', to: sl.length ? (sl[sl.length - 1].stationName || '') : '', stops: Math.max(0, sl.length - 1),
-      min: Math.max(1, Math.round((sec.duration || 0) / 60)), nextTrain: tt === 1 ? (sec.nextTrain || null) : null,
+      min: Math.max(1, Math.round((sec.duration || 0) / 60)), svc: tt === 1 && sec.svc === 'express' ? 'express' : '', nextTrain: tt === 1 ? (sec.nextTrain || null) : null,
       fromLL: sl.length && sl[0].lat != null && sl[0].lon != null ? [sl[0].lat, sl[0].lon] : null, toLL: sl.length && sl[sl.length - 1].lat != null && sl[sl.length - 1].lon != null ? [sl[sl.length - 1].lat, sl[sl.length - 1].lon] : null };
     if (tt === 4 && base != null && sec.startSec != null && sec.endSec != null && isFinite(sec.startSec) && isFinite(sec.endSec)) {
       s.depClock = hcClock(base + sec.startSec * 1000, tz); s.arrClock = hcClock(base + sec.endSec * 1000, tz); s.rideMin = Math.round(Math.max(0, sec.endSec - sec.startSec) / 60);
