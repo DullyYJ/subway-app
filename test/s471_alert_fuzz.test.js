@@ -35,6 +35,14 @@ function mkRoute() {
 const TYPES = ['transfer2', 'transfer', 'near_arrive2', 'near_arrive', 'arrive'];
 const typeOf = (tg, R) => tg.kind === 'transfer' ? (R === 2 ? 'transfer2' : 'transfer') : (R === 2 ? 'near_arrive2' : (R === 1 ? 'near_arrive' : 'arrive'));
 // 알림이 켜져야 하는 (대상, 남은) — 규칙: 남은 2·1(환승·하차) · 0(목적지만) · 그 노드를 지났을 때(seqPos-R >= 0)
+// s498: 경로 전체가 3정거장 이내(교통 노드 수 - 1 이하 3)면 '2정거장 전' 단계가 없고, 구간 시작(탑승역)에서는 '1정거장 전'도 없다(엔진 rsStageOk 와 같은 규칙)
+function stageOff(all, x, R) {
+  if (!(all.seq.length > 0 && all.seq.length - 1 <= 3)) return false;
+  if (R === 2) return true;
+  if (R !== 1) return false;
+  let start = 0; all.targets.forEach(t => { if (t.kind === 'transfer' && t.seqPos < x.seqPos && t.seqPos + 1 > start) start = t.seqPos + 1; });
+  return x.seqPos - 1 <= start;
+}
 function dueAt(tg, R, curPos) { return tg.seqPos - curPos === R && (R === 2 || R === 1 || (R === 0 && tg.kind === 'dest')); }
 const TITLE = { transfer2: '환승 2정거장 전', transfer: '환승 준비', near_arrive2: '목적지 2정거장 전', near_arrive: '곧 하차', arrive: '목적지 도착' };
 
@@ -67,7 +75,7 @@ t('무작위 600 경로 × 한 칸씩 진행: 켜진 알림은 빠짐없이 울�
     nRoutes++; nAlert += d.alerts.length;
     // 기대 키: 모든 (대상, R) 중 그 노드를 지난 것
     const want = [];
-    tg.targets.forEach(x => [2, 1, 0].forEach(R => { if (R === 0 && x.kind !== 'dest') return; if (x.seqPos - R >= 0) want.push(x.nodeIdx + '_' + R); }));
+    tg.targets.forEach(x => [2, 1, 0].forEach(R => { if (R === 0 && x.kind !== 'dest') return; if (x.seqPos - R >= 0 && !stageOff(tg, x, R)) want.push(x.nodeIdx + '_' + R); }));
     want.forEach(k => assert.ok(d.fired[k], '켜졌어야 할 알림이 없다 ' + k + ' @ ' + JSON.stringify(nodes.map(n => n.k ? n.k + n.l : '-').join(' '))));
     Object.keys(d.fired).forEach(k => assert.ok(want.indexOf(k) >= 0, '엉뚱한 키 ' + k));
     nMuted += Object.keys(d.fired).length - d.alerts.length;
@@ -110,7 +118,7 @@ t('끈 알림 종류 32가지 조합: 끈 것은 울리지도 묻히지도 않�
       const d = drive(nodes, steps, allowed);
       d.alerts.forEach(x => assert.ok(allowed[x.a.type] !== false, '끈 종류가 울림 ' + x.a.type));
       const want = [];
-      tg.targets.forEach(x => [2, 1, 0].forEach(R => { if (R === 0 && x.kind !== 'dest') return; if (x.seqPos - R >= 0 && allowed[typeOf(x, R)] !== false) want.push(x.nodeIdx + '_' + R); }));
+      tg.targets.forEach(x => [2, 1, 0].forEach(R => { if (R === 0 && x.kind !== 'dest') return; if (x.seqPos - R >= 0 && !stageOff(tg, x, R) && allowed[typeOf(x, R)] !== false) want.push(x.nodeIdx + '_' + R); }));
       want.forEach(k => assert.ok(d.fired[k], '켠 알림이 빠짐 ' + k + ' mask=' + mask));
       Object.keys(d.fired).forEach(k => assert.ok(want.indexOf(k) >= 0, '끈 종류가 묻힘으로라도 기록됨 ' + k + ' mask=' + mask));
     }
@@ -166,18 +174,18 @@ t('시각 덧말(약 N분 후): eta 가 있으면 그 노드까지 0~240분일 �
   for (let it = 0; it < 400; it++) {
     const nowMin = ri(0, 1439), dm = ri(-30, 300), etaMin = (((nowMin + dm) % 1440) + 1440) % 1440;
     const hm = String(Math.floor(etaMin / 60)).padStart(2, '0') + ':' + String(etaMin % 60).padStart(2, '0');
-    const nodes = [{ k: 's', l: 'A', n: 'a' }, { k: 's', l: 'A', n: 'b' }, { k: 's', l: 'A', n: 'c' }, { k: 's', l: 'A', n: 'd' }];
-    const eta = { 3: hm };
-    const r = rideAlert({ nodes: nodes, curIdx: 1, fired: {}, nowMin: nowMin, eta: eta, jr: null });
-    assert.ok(r.alert && r.alert.type === 'near_arrive2', '목적지 2정거장 전이어야 한다(curIdx 1 → 남은 2)');
+    const nodes = [{ k: 's', l: 'A', n: 'a' }, { k: 's', l: 'A', n: 'b' }, { k: 's', l: 'A', n: 'c' }, { k: 's', l: 'A', n: 'd' }, { k: 's', l: 'A', n: 'e' }, { k: 's', l: 'A', n: 'f' }];      // s498: 3정거장 이내 경로는 2정거장 전이 없어 6노드(5정거장)로
+    const eta = { 5: hm };
+    const r = rideAlert({ nodes: nodes, curIdx: 3, fired: {}, nowMin: nowMin, eta: eta, jr: null });
+    assert.ok(r.alert && r.alert.type === 'near_arrive2', '목적지 2정거장 전이어야 한다(curIdx 3 → 남은 2)');
     // 규칙을 따로 한 번 더 적어 맞춰 본다: 예정까지 td(분, 12시간 접힘)가 0 이상 240 미만이면 '(약 N분 후)'
     let td = etaMin - nowMin; if (td < -720) td += 1440; if (td > 720) td -= 1440;
     const m = /\(약 (\d+)분 후\)/.exec(r.alert.body);
     if (td >= 0 && td < 240) { assert.ok(m && +m[1] === Math.max(1, Math.round(td)), '덧말 ' + r.alert.body + ' td=' + td); } else assert.ok(!m, '덧말이 없어야 한다 td=' + td + ' ' + r.alert.body);
     // eta 가 없고 jr(여정 남은 분)이 있으면 그 분수 — 목적지 도착(남은 0)에는 붙이지 않는다
-    const r2 = rideAlert({ nodes: nodes, curIdx: 1, fired: {}, nowMin: nowMin, eta: {}, jr: 17 });
+    const r2 = rideAlert({ nodes: nodes, curIdx: 3, fired: {}, nowMin: nowMin, eta: {}, jr: 17 });
     assert.ok(/\(약 17분 후\)/.test(r2.alert.body), 'jr 덧말 ' + r2.alert.body);
-    const r3 = rideAlert({ nodes: nodes, curIdx: 3, fired: {}, nowMin: nowMin, eta: eta, jr: 17 });
+    const r3 = rideAlert({ nodes: nodes, curIdx: 5, fired: {}, nowMin: nowMin, eta: eta, jr: 17 });
     assert.ok(r3.alert && r3.alert.type === 'arrive' && !/약 \d+분 후/.test(r3.alert.body), '목적지 도착 덧말 ' + (r3.alert && r3.alert.body));
   }
 });

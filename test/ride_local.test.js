@@ -156,6 +156,31 @@ const RIDE = ['RideJs', 'RideTrackJ', 'RideEtaJ', 'RideStandbyJ', 'RidePosFusion
     assert.ok(/ALL OK \((\d+)\)/.test(r.stdout), (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-300));
     console.log('        s483: ' + r.stdout.split('\n').filter(l => /같음|ALL OK/.test(l)).join(' / '));
   });
+  await t('s498 3정거장 이내 경로(전 정거장에서만 하차 안내 · 추천 없음): 폰 안 엔진(자바)이 서버 JS 와 걸음마다 같은 답 · 같은 상태를 낸다', async () => {
+    const { rideStandby } = require(path.join(ROOT, 'engine', 'ride-standby.js')), J = (x) => JSON.parse(JSON.stringify(x)), lines = [];
+    const DAY = Date.parse('2026-12-06T00:00:00+09:00'), at = (h, m, s) => DAY + ((h * 60 + m) * 60 + (s || 0)) * 1000;
+    let total = 0;
+    [3, 4, 8].forEach((N) => {
+      const nd = [{ name: '출발', isOrigin: true }], cells = [], map = [], stops = [], seq = [];
+      for (let i = 1; i <= N; i++) {
+        const pl = 12 * 60 + 50 + 2 * (i - 1);
+        nd.push({ name: 'S' + (i - 1), isSub: true, lineName: '1호선', planMin: pl });
+        cells.push({ n: 'S' + (i - 1), t: '--:--', dc: '#336699', dk: 1, m: 'S' + (i - 1) + '(이동중)' }); map.push(i);
+        stops.push({ i: i, lat: 37.5, lng: 126.9 + 0.0137 * (i - 1), arrMs: DAY + pl * 60000, pass: true, fin: i === N }); seq.push(i);
+      }
+      let st = { v: 1, tripSig: 'X498' + N, eta: { nodes: nd, passes: [{ idx: 1, ms: at(12, 50, 0), src: 'gps' }], boarded: true, notDeparted: false, timetableFirst: true, tzOffsetMin: 540 },
+        stops: stops, trail: [], cfg: { targets: [{ seqPos: N - 1, nodeIdx: N, name: 'S' + (N - 1), kind: 'dest' }], seq: seq, allowed: {}, destName: 'S' + (N - 1) }, fired: {},
+        ovl: { cells: cells, map: map, base: 0, theme: { bg: '#fff', fg: '#111', sub: '#888' } }, rcAd: { at: at(12, 49, 0), a: '김초밥', b: '10도라 점심은 초밥', m: '', go: '', ch: 0 } };
+      for (let ms = at(12, 50, 10); ms <= at(13, 5, 0); ms += 5000) {
+        const req = { nowMs: ms, fixes: [], state: J(st) }, o = rideStandby(J(req)); st = o.state;
+        lines.push(JSON.stringify({ fn: 'standby', in: J(req), out: J(o) })); total++;
+      }
+    });
+    const f = path.join(out, 'ride_corpus_s498.jsonl'); fs.writeFileSync(f, lines.join('\n') + '\n');
+    const r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstrict=1', '-cp', out, 'com.dullyyj.subway.RideLocalJvmTest', f], { env: ENV, encoding: 'utf8' });
+    assert.ok(/ALL OK \((\d+)\)/.test(r.stdout), (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-300));
+    assert.ok(+/ALL OK \((\d+)\)/.exec(r.stdout)[1] >= total, '걸음이 모자라다');
+  });
   await t('계산 코어는 안드로이드·네트워크·시계를 쓰지 않는다(순수 자바)', async () => {
     for (const c of RIDE) {
       const src = fs.readFileSync(N(c + '.java'), 'utf8').replace(/System\.currentTimeMillis\(\)/g, '0');   // 서버 JS 의 'nowMs 없으면 Date.now()' 대비 줄만 허용(승차 엔진은 늘 nowMs 를 준다)

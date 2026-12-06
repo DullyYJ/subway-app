@@ -57,9 +57,9 @@ t('시점: 환승역과 목적지가 같은 순간에 걸리면 가장 급한(�
   // seq 0..4 · 환승(c, seqPos2) · 목적지(d, seqPos4). curIdx 2 → 환승 remain0(대상 아님), 목적지 remain 2
   const r = rideAlert({ nodes, curIdx: 2, fired: {}, allowed: {} });
   assert.strictEqual(r.alert.type, 'near_arrive2');
-  const nodes2 = [{ k: 's', l: 'A', n: 'a' }, { k: 's', l: 'A', n: 'b' }, { k: 's', l: 'B', n: 'b' }, { k: 's', l: 'B', n: 'c' }];
-  // 환승(b, seqPos1) · 목적지(c, seqPos3). curIdx 1 → 환승 remain0 아님 / 목적지 remain 2 · curIdx 2 → 환승 없음(지남)
-  const r2 = rideAlert({ nodes: nodes2, curIdx: 1, fired: {}, allowed: {} });
+  const nodes2 = [{ k: 's', l: 'A', n: 'p' }, { k: 's', l: 'A', n: 'q' }, { k: 's', l: 'A', n: 'a' }, { k: 's', l: 'A', n: 'b' }, { k: 's', l: 'B', n: 'b' }, { k: 's', l: 'B', n: 'c' }];
+  // 환승(b, seqPos3) · 목적지(c, seqPos5). curIdx 3 → 환승 remain0 아님 / 목적지 remain 2 (s498: 경로가 3정거장 이내면 2정거장 전이 없으니 앞에 두 칸을 더했다)
+  const r2 = rideAlert({ nodes: nodes2, curIdx: 3, fired: {}, allowed: {} });
   assert.strictEqual(r2.alert.type, 'near_arrive2');
   const nodes3 = [{ k: 's', l: 'A', n: 'a' }, { k: 's', l: 'A', n: 'b' }, { k: 's', l: 'B', n: 'b' }, { k: 's', l: 'B', n: 'c' }, { k: 's', l: 'B', n: 'd' }];
   // 환승(b, seqPos1) · 목적지(d, seqPos4): curIdx 0 → 환승 remain 1 · 목적지 remain 4(없음)

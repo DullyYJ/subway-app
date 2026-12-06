@@ -125,12 +125,29 @@ t('설정에서 끈 알림 종류는 나가지 않는다(allowed:false) — 나�
 });
 
 t('환승역이 있으면 환승 1정거장 전 알림이 나가고, 같은 순간 걸린 목적지 알림은 보낸 것으로 처리된다', () => {
-  const a = rsAlerts({ targets: [{ seqPos: 1, nodeIdx: 2, name: 'X', kind: 'transfer', nextLine: '2호선' }, { seqPos: 3, nodeIdx: 4, name: 'Y', kind: 'dest' }], seq: [1, 2, 3, 4] }, {}, 1, [], 0);
-  // curPos=0: 환승 remain 1, 목적지 remain 3 → 환승만
+  // s498: 경로가 3정거장 이내면 2정거장 전 단계가 없으므로 6노드(5정거장) 경로로 시험한다
+  const a = rsAlerts({ targets: [{ seqPos: 2, nodeIdx: 3, name: 'X', kind: 'transfer', nextLine: '2호선' }, { seqPos: 5, nodeIdx: 6, name: 'Y', kind: 'dest' }], seq: [1, 2, 3, 4, 5, 6] }, {}, 2, [], 0);
+  // curPos=1: 환승 remain 1, 목적지 remain 4 → 환승만
   assert.strictEqual(a.alert.title, '환승 준비'); assert.deepStrictEqual(a.extra, []);
-  const b = rsAlerts({ targets: [{ seqPos: 2, nodeIdx: 3, name: 'X', kind: 'transfer', nextLine: '2호선' }, { seqPos: 3, nodeIdx: 4, name: 'Y', kind: 'dest' }], seq: [1, 2, 3, 4] }, {}, 2, [], 0);
-  // curPos=1: 환승 remain 1, 목적지 remain 2 → 급한 환승이 울리고 목적지 2정거장 전은 보낸 것으로
-  assert.strictEqual(b.alert.title, '환승 준비'); assert.deepStrictEqual(b.extra, ['4_2']);
+  const b = rsAlerts({ targets: [{ seqPos: 4, nodeIdx: 5, name: 'X', kind: 'transfer', nextLine: '2호선' }, { seqPos: 5, nodeIdx: 6, name: 'Y', kind: 'dest' }], seq: [1, 2, 3, 4, 5, 6] }, {}, 4, [], 0);
+  // curPos=3: 환승 remain 1, 목적지 remain 2 → 급한 환승이 울리고 목적지 2정거장 전은 보낸 것으로
+  assert.strictEqual(b.alert.title, '환승 준비'); assert.deepStrictEqual(b.extra, ['6_2']);
+});
+
+t('s498: 3정거장 이내 경로는 탑승하자마자 울리지 않고 전 정거장(1정거장 전)에서만 하차 안내 · 4정거장 경로는 예전 그대로', () => {
+  const cfg3 = { targets: [{ seqPos: 3, nodeIdx: 3, name: '부평', kind: 'dest' }], seq: [0, 1, 2, 3], allowed: {} };     // 승차 + 3정거장
+  assert.strictEqual(rsAlerts(cfg3, {}, 0, [], 0).alert, null);                                                  // 탑승역: 2정거장 전 없음
+  assert.strictEqual(rsAlerts(cfg3, {}, 1, [], 0).alert, null);                                                  // 2정거장 남음: 건너뜀
+  assert.strictEqual(rsAlerts(cfg3, {}, 2, [], 0).alert.title, '곧 하차');                                        // 전 정거장
+  assert.strictEqual(rsAlerts(cfg3, {}, 3, [], 0).alert.title, '목적지 도착');
+  const cfg2 = { targets: [{ seqPos: 2, nodeIdx: 2, name: '부평', kind: 'dest' }], seq: [0, 1, 2], allowed: {} };     // 주안 → 동암 → 부평
+  assert.strictEqual(rsAlerts(cfg2, {}, 0, [], 0).alert, null);
+  assert.strictEqual(rsAlerts(cfg2, {}, 1, [], 0).alert.title, '곧 하차');
+  const cfg1 = { targets: [{ seqPos: 1, nodeIdx: 1, name: '동암', kind: 'dest' }], seq: [0, 1], allowed: {} };       // 한 정거장: 탑승역에서 '곧 하차' 없음, 도착만
+  assert.strictEqual(rsAlerts(cfg1, {}, 0, [], 0).alert, null);
+  assert.strictEqual(rsAlerts(cfg1, {}, 1, [], 0).alert.title, '목적지 도착');
+  const cfg4 = { targets: [{ seqPos: 4, nodeIdx: 4, name: '부평', kind: 'dest' }], seq: [0, 1, 2, 3, 4], allowed: {} };     // 4정거장: 예전 그대로(2정거장 전 있음)
+  assert.strictEqual(rsAlerts(cfg4, {}, 2, [], 0).alert.title, '목적지 2정거장 전');
 });
 
 t('GPS 가 한 번도 없어도(지하) 시각표대로 이어서 알림이 나간다', () => {

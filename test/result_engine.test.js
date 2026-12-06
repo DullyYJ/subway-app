@@ -28,6 +28,7 @@ const PW = { info: { totalTime: 9, transferCount: 0 }, subPath: [walk(9)] };
 [P1, P2, P3].forEach((p, i) => {
   const a = E.resConvertPath(p), b = web.conv(p);
   delete b.ld; delete a.ld;                                                 // 장거리 칸은 아래에서 따로
+  a.sections.forEach(function (x) { delete x.svc; });                       // s498: 급행 표시(svc)는 옛 웹 변환에 없는 새 필드
   ok(JSON.stringify(a.sections) === JSON.stringify(b.sections) && JSON.stringify(a.summary) === JSON.stringify(b.summary) && JSON.stringify(a.transfers) === JSON.stringify(b.transfers) && JSON.stringify(a.rvSplit) === JSON.stringify(b.rvSplit), '경로 변환 #' + i + ' 웹과 같다');
 });
 ok(E.resConvertPath(PW) === null && JSON.stringify(web.conv(PW)) === JSON.stringify({ summary: {}, sections: [] }), '교통 구간이 없으면 무효 경로');

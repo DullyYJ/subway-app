@@ -144,7 +144,7 @@ const PG = cpk => E.settingsScreen({ cap: 8, p: 'cpk' }, { pf: { pop: true, cpk 
     const esc = s => s.replace(/[\u0080-\uffff]/g, c => '\\u' + c.charCodeAt(0).toString(16).padStart(4, '0'));
     const cut = s => { const i = s.indexOf('if (typeof module'); return (i > 0 ? s.slice(0, i) : s).trimEnd(); };
     for (const f of ['settings.js', 'commute-brief.js']) assert.ok(w.includes(esc(cut(fs.readFileSync(path.join(ROOT, 'engine', f), 'utf8')))), f);
-    assert.ok(/var ENGINE_VERSION = "route-v2-2026-12-05s49[1-9]"/.test(w), '버전');
+    assert.ok(/var ENGINE_VERSION = "route-v2-2026-12-(0[5-9]|[1-3]\d)s(49[1-9]|[5-9]\d\d)"/.test(w), '버전');
   });
   console.log(`\n${pass} 통과 / ${fail} 실패`);
   process.exit(fail ? 1 : 0);
