@@ -1,0 +1,83 @@
+name: Deploy route-v2 (engine)
+
+# s499 (2026-12-06): 운영 route-v2 워커 코드를 저장소의 engine/route-v2-worker.ascii.js 로 바꾼다.
+#   대시보드 코드 편집기에 4MB 파일을 붙여넣으면 편집기가 멈추고, 대시보드 내부 API 는 자동 요청에 보안 확인(캡차)을 띄워 막는다.
+#   → 손으로 돌릴 때만(workflow_dispatch). '코드만' 바꾸는 API(PUT …/workers/scripts/route-v2/content)를 써서
+#     바인딩(BUSAPI · DB · ROWS_KV · SHOP_SVC · FOOD_SVC · 시크릿)과 설정은 건드리지 않는다.
+#   배포 전: 이 파일이 정말 route-v2 인지 · 문법 · 노드에서 /health 버전 확인. 배포 뒤: 운영 /health 버전 · 운영 코드 sha1 = 저장소 sha1.
+#   되돌리기: 대시보드 → route-v2 → 배포 → 이전 버전으로 롤백.
+on:
+  workflow_dispatch:
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Guard - route-v2 코드인지 확인
+        run: |
+          set -e
+          F=engine/route-v2-worker.ascii.js
+          [ -f "$F" ] || { echo "::error::$F 없음"; exit 1; }
+          grep -q 'var ENGINE_VERSION = "route-v2-' "$F" || { echo "::error::ENGINE_VERSION 이 없다 — route-v2 코드가 아니다"; exit 1; }
+          for K in handleRideStandby rsAlerts resConvertPath; do grep -q "$K" "$F" || { echo "::error::$K 없음"; exit 1; }; done
+          if grep -q "gildongmu-bus-proxy" "$F"; then echo "::error::gentle-lab 코드가 섞여 있다"; exit 1; fi
+          if grep -q $'\r' "$F"; then echo "::error::CRLF 줄바꿈이 있다"; exit 1; fi
+          if LC_ALL=C grep -q -P '[^\x00-\x7F]' "$F"; then echo "::error::ASCII 가 아닌 글자가 있다"; exit 1; fi
+          cp "$F" /tmp/w.mjs
+          node --check /tmp/w.mjs
+          VER=$(node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();if(!j.ok)process.exit(2);console.log(j.version)})")
+          FV=$(grep -o 'var ENGINE_VERSION = "[^"]*"' "$F" | head -1 | sed 's/.*"\(.*\)"/\1/')
+          [ "$VER" = "$FV" ] || { echo "::error::노드 /health 버전($VER)이 파일 버전($FV)과 다르다"; exit 1; }
+          echo "VER=$FV" >> "$GITHUB_ENV"
+          echo "SHA=$(sha1sum "$F" | cut -c1-40)" >> "$GITHUB_ENV"
+          echo "확인 완료 — route-v2 $FV · sha1 $(sha1sum "$F" | cut -c1-12) · $(wc -c < "$F") bytes"
+
+      - name: 배포 전 운영 상태
+        env:
+          CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACC: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -e
+          echo "운영 /health: $(curl -s -m 20 https://route-v2.phg0643.workers.dev/health | head -c 120)"
+          curl -s -m 30 -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACC/workers/scripts/route-v2/settings" \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(!j.success){console.log('::error::설정 읽기 실패 '+JSON.stringify(j.errors));process.exit(1)}const b=j.result.bindings.map(x=>x.type+':'+x.name);console.log('바인딩 '+b.length+': '+b.join(', '));require('fs').writeFileSync('/tmp/bind_before.txt',b.sort().join('\n'))})"
+
+      - name: Deploy (코드만 교체)
+        env:
+          CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACC: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -e
+          cp engine/route-v2-worker.ascii.js /tmp/route-v2-worker.js
+          OUT=$(curl -s -m 120 -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACC/workers/scripts/route-v2/content" \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            -F 'metadata={"main_module":"route-v2-worker.js"};type=application/json' \
+            -F "route-v2-worker.js=@/tmp/route-v2-worker.js;filename=route-v2-worker.js;type=application/javascript+module")
+          echo "$OUT" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{let j;try{j=JSON.parse(s)}catch(e){console.log('::error::응답이 JSON 이 아니다');process.exit(1)}if(!j.success){console.log('::error::배포 실패 '+JSON.stringify(j.errors));process.exit(1)}console.log('업로드 성공 · modified_on '+(j.result&&j.result.modified_on))})"
+
+      - name: 배포 확인
+        env:
+          CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACC: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -e
+          ok=0
+          for i in 1 2 3 4 5 6 7 8 9 10 11 12; do
+            sleep 5
+            H=$(curl -s -m 20 "https://route-v2.phg0643.workers.dev/health?t=$i" || echo "")
+            if echo "$H" | grep -q "\"version\":\"$VER\""; then ok=1; echo "운영 /health = $VER"; break; fi
+          done
+          [ $ok = 1 ] || { echo "::error::운영 /health 가 $VER 로 바뀌지 않았다: $H"; exit 1; }
+          curl -s -m 60 -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACC/workers/scripts/route-v2/content/v2" -o /tmp/live.bin -D /tmp/live.h
+          node -e "const fs=require('fs');const b=fs.readFileSync('/tmp/live.bin');const t=b.toString('latin1');let body=t;const ct=(fs.readFileSync('/tmp/live.h','latin1').match(/content-type:\s*([^\r\n]+)/i)||[])[1]||'';const m=/boundary=\"?([^\";]+)/i.exec(ct);if(m){const bd='--'+m[1];const i=t.indexOf('\r\n\r\n');body=t.slice(i+4);const j=body.lastIndexOf('\r\n'+bd);body=body.slice(0,j);}const h=require('crypto').createHash('sha1').update(Buffer.from(body,'latin1')).digest('hex');console.log('운영 코드 sha1 '+h.slice(0,12)+' · 저장소 '+process.env.SHA.slice(0,12));if(h!==process.env.SHA){console.log('::error::운영 코드가 저장소 파일과 다르다');process.exit(1)}"
+          curl -s -m 30 -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACC/workers/scripts/route-v2/settings" \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const b=j.result.bindings.map(x=>x.type+':'+x.name).sort().join('\n');const a=require('fs').readFileSync('/tmp/bind_before.txt','utf8');console.log('바인딩 '+j.result.bindings.length+'개 '+(a===b?'그대로':'달라짐!'));if(a!==b)process.exit(1)})"
+          echo "배포 확인 완료 — route-v2 $VER"
