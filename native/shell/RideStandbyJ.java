@@ -55,14 +55,39 @@ final class RideStandbyJ {
         for (Object to : ts) { Map<String, Object> t = mm(to); if (t != null && "transfer".equals(t.get("kind")) && num(t.get("seqPos")) < num(tg.get("seqPos")) && num(t.get("seqPos")) + 1 > start) start = (int) num(t.get("seqPos")) + 1; }
         return start;
     }
-    static boolean stageOk(Map<String, Object> cfg, Map<String, Object> tg, int remain, int curPos) {
+    // s499: 구간 시작(탑승역)에서도 열차가 그 역을 떠난 게 마커(pos)로 보이면 '1정거장 전'을 낸다(엔진 ride-standby.js 의 rsDeparted · rsStageOk 와 같다).
+    static boolean departed(Map<String, Object> pos, Map<String, Object> cfg, int curPos) {
+        List<Object> sq = cfg == null ? null : l(cfg.get("seq"));
+        Object no = sq != null && curPos >= 0 && curPos < sq.size() ? sq.get(curPos) : null;
+        if (no == null || pos == null || pos.get("from") == null || !fin(pos.get("from"))) return false;
+        double n = num(no), f = num(pos.get("from"));
+        return f > n || (f == n && pos.get("to") != null && num(pos.get("to")) > n && num(pos.get("ratio")) > 0);
+    }
+    static boolean stageOk(Map<String, Object> cfg, Map<String, Object> tg, int remain, int curPos, Map<String, Object> pos) {
         if (!shortRoute(cfg)) return true;
         if (remain == 2) return false;
-        if (remain == 1 && curPos <= segStart(cfg, tg)) return false;
+        if (remain == 1) { int s0 = segStart(cfg, tg); if (curPos <= s0) return curPos == s0 && departed(pos, cfg, curPos); }
+        return true;
+    }
+    // s499: 목적지 구간 승차역에 열차가 닿을 시각 뒤로 위치를 한 번도 못 받았으면(시각표로만 따라옴) 도착을 단정하지 않는다(엔진 rsBlind 와 같다).
+    static boolean blind(Map<String, Object> st, Map<String, Object> cfg, Object etaMs) {
+        List<Object> tg = cfg == null ? null : l(cfg.get("targets")); if (tg == null) return false;
+        Map<String, Object> dest = null;
+        for (Object to : tg) { Map<String, Object> t = mm(to); if (t != null && "dest".equals(t.get("kind"))) dest = t; }
+        if (dest == null) return false;
+        List<Object> sq = l(cfg.get("seq")); int si = segStart(cfg, dest);
+        Object b = sq != null && si >= 0 && si < sq.size() ? sq.get(si) : null;
+        Object bm = b != null && etaMs != null ? at(etaMs, (int) num(b)) : null;
+        if (bm == null || !fin(bm)) return false;
+        Object lf = st == null ? null : st.get("lastFixMs");
+        if (lf != null && fin(lf) && num(lf) >= num(bm)) return false;
+        List<Object> ps = st == null || mm(st.get("eta")) == null ? null : l(mm(st.get("eta")).get("passes"));      // 승차역 다음 역부터를 위치(gps)·실시간으로 확인한 통과가 있으면 근거가 있다(승차역 통과는 시각표로도 'gps' 로 적힐 수 있어 뺀다)
+        if (ps != null) for (Object po : ps) { Map<String, Object> pp = mm(po); if (pp != null && num(pp.get("idx")) > num(b)) { Object sr = pp.get("src"); if ("gps".equals(sr) || "realtime".equals(sr) || "realboard".equals(sr)) return false; } }
         return true;
     }
 
-    static Al alerts(Map<String, Object> cfg, Map<String, Object> fired, double curIdx, Object etaMs, double now) {
+    static Al alerts(Map<String, Object> cfg, Map<String, Object> fired, double curIdx, Object etaMs, double now) { return alerts(cfg, fired, curIdx, etaMs, now, null); }
+    static Al alerts(Map<String, Object> cfg, Map<String, Object> fired, double curIdx, Object etaMs, double now, Map<String, Object> pos) {
         List<Object> targets = l(cfg.get("targets")), seq = l(cfg.get("seq")); Map<String, Object> allowed = mm(cfg.get("allowed"));
         if (targets == null) targets = new ArrayList<Object>(); if (seq == null) seq = new ArrayList<Object>(); if (allowed == null) allowed = obj();
         Al res = new Al(); int curPos = -1, i;
@@ -73,7 +98,7 @@ final class RideStandbyJ {
         for (Object to : targets) {
             Map<String, Object> tg = mm(to); if (tg == null) continue;
             int remain = (int) (num(tg.get("seqPos")) - curPos);
-            if ((remain == 2 || remain == 1) && !stageOk(cfg, tg, remain, curPos)) continue;
+            if ((remain == 2 || remain == 1) && !stageOk(cfg, tg, remain, curPos, pos)) continue;
             if (remain == 2 || remain == 1 || (remain == 0 && "dest".equals(tg.get("kind")))) {
                 String type = alertType(tg, remain), key = ns(num(tg.get("nodeIdx"))) + "_" + remain;
                 if (!truthy(fired.get(key)) && !Boolean.FALSE.equals(allowed.get(type))) due.add(new Object[] { tg, remain, key, type });
@@ -1153,7 +1178,8 @@ final class RideStandbyJ {
         return (bj - 1 > cur) ? bj - 1 : -1;
     }
     /** 하차·환승 하이라이트 단계(웹 _ovlAlertLevelRaw, JS rsOvlLevel) → { 단계, 마지막 구간(1|0), 최종 3정거장 전(1|0), 마지막 구간 한 정거장 전(1|0) } */
-    static int[] ovlLevel(Map<String, Object> st, double curIdx, int curPos) {
+    static int[] ovlLevel(Map<String, Object> st, double curIdx, int curPos) { return ovlLevel(st, curIdx, curPos, null); }
+    static int[] ovlLevel(Map<String, Object> st, double curIdx, int curPos, Map<String, Object> pos) {
         Map<String, Object> cfg = mm(st.get("cfg")); if (cfg == null) cfg = obj();
         List<Object> tg = l(cfg.get("targets")); if (tg == null) tg = new ArrayList<Object>();
         Map<String, Object> eta = mm(st.get("eta")); if (eta == null) eta = obj();
@@ -1178,7 +1204,7 @@ final class RideStandbyJ {
                 aNow = num(seg.get("nodeIdx"));
                 int rem = (int) (num(seg.get("seqPos")) - curPos);
                 lv = rem == 2 ? 2 : (rem <= 1 ? 1 : 0);
-                if (lv > 0 && !stageOk(mm(st.get("cfg")), seg, lv, curPos)) lv = 0;      // s498
+                if (lv > 0 && !stageOk(mm(st.get("cfg")), seg, lv, curPos, pos)) lv = 0;      // s498 · s499
                 fin = !"transfer".equals(seg.get("kind"));
                 if (!fin && lv == 2) lv = 0;
                 pre = (fin && rem == 3) ? 1 : 0;
@@ -1236,15 +1262,15 @@ final class RideStandbyJ {
         for (int i = 0; i < tg.size(); i++) {
             Map<String, Object> t = mm(tg.get(i));
             int rem = (int) (num(t.get("seqPos")) - curPos);
-            if (curPos >= 0 && (rem == 1 || rem == 2) && stageOk(mm(st.get("cfg")), t, rem, curPos)) { if (lv == 0 || rem < lv) { lv = rem; bTg = t; } }
+            if (curPos >= 0 && (rem == 1 || rem == 2) && stageOk(mm(st.get("cfg")), t, rem, curPos, mm(r.get("pos")))) { if (lv == 0 || rem < lv) { lv = rem; bTg = t; } }
         }
         String banner = "";
         if (bTg != null && !(dest != null && curPos >= num(dest.get("seqPos")))) {
             String bn = str(bTg.get("name")), nl = or(bTg.get("nextLine"), "다음 노선");
             banner = "transfer".equals(bTg.get("kind")) ? (lv == 1 ? "다음 정거장 " + bn + " — " + nl + " 환승 준비" : bn + "에서 " + nl + " 환승 · 2정거장 전")
                 : (lv == 1 ? "다음 정거장 " + bn + " — 내릴 준비하세요" : bn + "까지 2정거장 남았어요");
-        } else if (dest != null && curPos >= num(dest.get("seqPos"))) banner = (truthy(destName) ? destName : or(dest.get("name"), "목적지")) + "에 도착했어요";
-        int[] al = ovlLevel(st, curIdx, curPos);      // { 단계, 마지막 구간(1|0), 최종 3정거장 전, 마지막 구간 한 정거장 전 }
+        } else if (dest != null && curPos >= num(dest.get("seqPos"))) banner = (truthy(destName) ? destName : or(dest.get("name"), "목적지")) + (blind(st, mm(st.get("cfg")), r.get("etaMs")) ? " 도착 즈음이에요 — 내릴 준비하세요" : "에 도착했어요");      // s499
+        int[] al = ovlLevel(st, curIdx, curPos, mm(r.get("pos")));      // { 단계, 마지막 구간(1|0), 최종 3정거장 전, 마지막 구간 한 정거장 전 }
         Map<String, Object> oa = mm(st.get("ovlAlert")); if (oa == null) { oa = obj("lv", 0, "at", 0); st.put("ovlAlert", oa); }
         if (num(oa.get("lv")) != al[0]) { oa.put("lv", (double) al[0]); if (al[0] > 0) oa.put("at", now); }
         Map<String, Object> alw = mm(mm(st.get("cfg")) == null ? null : mm(st.get("cfg")).get("allowed"));
@@ -2148,7 +2174,12 @@ final class RideStandbyJ {
                 if (tg0 != null) for (Object t0 : tg0) if (t0 != null && gn(t0, "seqPos") == 2) fired.put(ns(gn(t0, "nodeIdx")) + "_2", 1.0);
             }
         }
-        Al al = alerts(cfg, fired, curIdx, etaMs, now);
+        Al al = alerts(cfg, fired, curIdx, etaMs, now, rpos);
+        if (al.alert != null && "arrive".equals(al.alert.get("type")) && blind(st, cfg, etaMs)) {      // s499: 위치 근거 없이 시각표로만 잡은 도착 — '곧 도착 · 내릴 준비'
+            String dNm = ""; List<Object> tgB = l(cfg.get("targets"));
+            if (tgB != null) for (Object t : tgB) { Map<String, Object> tm = mm(t); if (tm != null && "dest".equals(tm.get("kind"))) dNm = or(tm.get("name"), ""); }
+            al.alert.put("title", "곧 목적지 도착"); al.alert.put("body", dNm + " 도착 시간이에요 — 위치 신호가 없어 시각표로 알려 드려요. 내릴 준비하세요");
+        }
         // 경로 이탈
         Map<String, Object> offRes = null; boolean offActive = false;
         try {
