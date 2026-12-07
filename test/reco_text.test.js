@@ -161,11 +161,26 @@ t('s350 가게 목록을 못 받아도 추천 줄(ad)이 있고, 찾을 말(q)�
   const a3 = R.recoAlert({ arrMs: t + 6 * 60000, nowMs: t, dest: '아라', weather: null, food: [{ n: '아라국밥', c: '음식점 > 한식 > 국밥', d: 120 }], recent: [], seed: 1 }).ad;
   assert.ok(a3 && a3.q === '아라국밥' && a3.pn === '아라국밥', '가게를 골랐으면 그 가게 이름: ' + JSON.stringify(a3));
 });
-t('s351 반경 밖에만 가게가 있어도(한적한 역) 가장 가까운 카페·식당을 골라 그 이름으로 연동한다', () => {
+t('s351 반경 밖에만 가게가 있어도(한적한 역) 1km 안의 가장 가까운 카페·식당을 골라 그 이름으로 연동한다(s503: 1km 밖은 안 고른다)', () => {
   const t = Date.parse('2026-10-30T07:40:00+09:00'), o = R.recoAlert({ arrMs: t + 6 * 60000, nowMs: t, dest: '아라', weather: null, food: [{ n: '먼카페', c: '비알코올 카페', d: 900 }, { n: '더먼카페', c: '비알코올 카페', d: 1300 }], recent: [], seed: 1 });
   assert.ok(o.ad && o.ad.k === 'cafe' && /먼카페$/.test(o.ad.pn) && o.ad.q === o.ad.pn && o.ad.go.endsWith(' 보기'), JSON.stringify(o.ad));
   const t3 = Date.parse('2026-10-30T18:24:00+09:00'), o2 = R.recoAlert({ arrMs: t3 + 6 * 60000, nowMs: t3, dest: '아라', weather: null, food: [{ n: '먼국밥', c: '한식 국밥', d: 1400 }], recent: [], seed: 1 });
-  assert.ok(o2.ad && o2.ad.pn === '먼국밥' && o2.ad.q === '먼국밥', JSON.stringify(o2.ad));
+  assert.ok(o2.ad && o2.ad.pn === '' && /맛집$/.test(o2.ad.q) && !/먼국밥/.test(o2.body), 's503: 1km 밖 가게는 고르지 않고 지도에서 "<메뉴> 맛집"을 찾게 한다 ' + JSON.stringify(o2.ad));
+});
+t('s503 하차 추천 가게는 도착지 1km 안에서만 — 거리 모르는 가게 · 1km 밖 가게는 고르지 않는다', () => {
+  const t3 = Date.parse('2026-12-07T18:40:00+09:00');
+  const far = [{ n: '한촌설렁탕김포', c: '음식점 > 한식 > 설렁탕', d: 9200 }, { n: '거리없는국밥', c: '음식점 > 한식 > 국밥' }, { n: '먼카페', c: '카페 > 커피', d: 1200 }];
+  for (let s = 1; s <= 30; s++) {
+    for (const nowMs of [t3, Date.parse('2026-12-07T07:40:00+09:00'), Date.parse('2026-12-07T12:00:00+09:00'), Date.parse('2026-12-07T21:00:00+09:00')]) {
+      const o = R.recoAlert({ arrMs: nowMs + 6 * 60000, nowMs, dest: '귤현', weather: null, food: far, recent: [], seed: s });
+      const txt = JSON.stringify(o);
+      assert.ok(!/한촌설렁탕김포|거리없는국밥|먼카페/.test(txt), '1km 밖·거리 모름 가게가 나왔다 ' + txt);
+    }
+  }
+  const near = [{ n: '한촌설렁탕김포', c: '음식점 > 한식 > 설렁탕', d: 9200 }, { n: '귤현국밥', c: '음식점 > 한식 > 국밥', d: 950 }];
+  const o3 = R.recoAlert({ arrMs: t3 + 6 * 60000, nowMs: t3, dest: '귤현', weather: null, food: near, recent: [], seed: 3 });
+  assert.ok(o3.ad && o3.ad.pn === '귤현국밥' && o3.ad.q === '귤현국밥', '1km 안 가게는 그대로 고른다 ' + JSON.stringify(o3.ad));
+  assert.ok(/var RTX_MAX_M\s+= 1000;/.test(fs.readFileSync(path.join(root, 'engine/reco-text.js'), 'utf8')));
 });
 t('Worker 에 내장되고 /reco-text 길이 있다', () => {
   assert.ok(/\/\/ ===== reco-text \(/.test(worker)); assert.ok(/reco-text \\ub05d =====/.test(worker));
