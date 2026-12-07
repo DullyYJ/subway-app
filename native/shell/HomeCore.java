@@ -424,6 +424,14 @@ public final class HomeCore {
         return true;
     }
 
+    // ═════════════ s500 환승역(출퇴근 [출근하기]) ═════════════
+    /** [출근하기]가 정해 준 꼭 거칠 환승역 이름 — 그때의 출발 · 도착 칸(같은 Loc)이 그대로일 때만 경로 질의에 싣는다(바꾸기 · 다시 고르기면 자연히 빠진다). */
+    private String via = ""; private Loc viaS, viaD;
+    public void setVia(String nm) { via = nm == null ? "" : nm.trim(); if (via.length() > 30) via = via.substring(0, 30); viaS = loc[START]; viaD = loc[DEST]; }
+    public String viaNow() { return via.length() > 0 && loc[START] != null && loc[START] == viaS && loc[DEST] == viaD ? via : ""; }
+    /** 경로 질의에 환승역을 붙인다(없으면 그대로). */
+    public static String withVia(String qs, String via) { return qs == null || via == null || via.length() == 0 ? qs : qs + "&via=" + HomeSearchCore.enc(cut(via, 30)); }
+
     public void swap() {
         String t = text[START]; text[START] = text[DEST]; text[DEST] = t;
         Loc l = loc[START]; loc[START] = loc[DEST]; loc[DEST] = l;

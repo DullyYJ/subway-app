@@ -57,7 +57,7 @@ public final class CpkCore {
         int r = R_RENDER;
         String qq = q.trim();
         if (qq.length() < 2) { bus.clear(); pl.clear(); fetchedQ = ""; }
-        else if (!qq.equals(fetchedQ)) r |= R_FETCH;
+        else if (!qq.equals(fetchedQ) && !CmCore.isVia(k)) r |= R_FETCH;          // s500: 환승역은 지하철역만(엔진 역 표) — 버스 · 장소는 찾지 않는다
         return r;
     }
     /** 찾으러 갈 글자(R_FETCH 뒤 앱이 부른다). */

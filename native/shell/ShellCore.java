@@ -78,7 +78,7 @@ public final class ShellCore {
         b.append(",\"ovl\":").append(ovlOn(st.get(K_OVL, "")) ? 1 : 0);
         b.append(",\"sam\":").append("1".equals(st.get(K_SAM, "0")) ? 1 : 0).append(",\"samw\":").append("1".equals(st.get(K_SAMW, "0")) ? 1 : 0);
         b.append(",\"cm\":").append(CmCore.on(st) ? 1 : 0);
-        b.append(",\"cmi\":1,\"cmh\":1,\"cmf\":").append(CmCore.inlineFacts(st));                          // s278: 출퇴근 브리핑을 설정 화면 안에 펼친다(옛 엔진은 모르는 칸이라 무시)
+        b.append(",\"cmi\":1,\"cmh\":1,\"cmv\":1,\"cmf\":").append(CmCore.inlineFacts(st));                          // s278: 출퇴근 브리핑을 설정 화면 안에 펼친다(옛 엔진은 모르는 칸이라 무시)
         b.append(",\"cmm\":1");                                                                          // s491: 장소 칸을 누르면 지도 팝업(cpk) — 옛 엔진은 모르는 칸이라 그대로 입력칸
         b.append(",\"errn\":").append(ErrCore.count(st));
         b.append(",\"wlc\":1,\"wleft\":").append(GwCore.left(st)).append(",\"wl\":").append(WlCore.itemsJson(st));                 // s486: 남은 시간 알림 카드(스위치 · 내 알림 목록)

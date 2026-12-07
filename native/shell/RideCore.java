@@ -495,7 +495,38 @@ public final class RideCore {
 
     // ═════════════ 앱 화면용 ═════════════
     /** 결과 카드의 탑승 상태 { on:1, text } (HomeCore → 엔진 r.ride). */
-    public String rideJson() { return "{\"on\":1,\"text\":" + ShellCore.q(text) + (dtOn ? ",\"dt\":" + ShellCore.q(text) : "") + (rowJson.length() > 2 ? ",\"row\":" + rowJson : "") + "}"; }
+    public String rideJson() { String bj = busJson(); return "{\"on\":1,\"text\":" + ShellCore.q(text) + (dtOn ? ",\"dt\":" + ShellCore.q(text) : "") + (rowJson.length() > 2 ? ",\"row\":" + rowJson : "") + (bj.length() > 2 ? ",\"bus\":" + bj : "") + "}"; }
+    /**
+     * s500 (YJ: "나는 991 탔는데 77로 인식해"): 안내가 따라가는 버스 번호를 버스 구간 차례대로 ["991","6"] — 팝업 · 중간 환승에서 고른 번호로 엔진이 바꿔 둔 state.eta.nodes 의 lineName 을 옮겨 담을 뿐이다.
+     * 결과 카드 · AI 브리핑이 이 번호로 보이게 하는 일은 엔진(result.js resRideBus)이 한다. 버스 구간이 없거나 상태가 없으면 "".
+     */
+    private String busSrc = null, busOut = "";
+    @SuppressWarnings("unchecked")
+    String busJson() {
+        String s = stateJson;
+        if (s == busSrc) return busOut;
+        busSrc = s; busOut = busNos(s);
+        return busOut;
+    }
+    @SuppressWarnings("unchecked")
+    static String busNos(String state) {
+        try {
+            if (state == null || state.length() < 3) return "";
+            Object o = ScreenCore.parseSaved(state);
+            if (!(o instanceof Map) || !(((Map<String, Object>) o).get("eta") instanceof Map)) return "";
+            Object no = ((Map<String, Object>) ((Map<String, Object>) o).get("eta")).get("nodes");
+            if (!(no instanceof List)) return "";
+            StringBuilder b = new StringBuilder("[");
+            String prev = null; int c = 0;
+            for (Object x : (List<Object>) no) {
+                boolean bus = busNode(x);
+                String ln = bus ? String.valueOf(((Map<String, Object>) x).get("lineName")) : null;
+                if (bus && !ln.equals(prev) && c < 8) { if (c++ > 0) b.append(','); b.append(ShellCore.q(ln.length() > 14 ? ln.substring(0, 14) : ln)); }
+                prev = ln;
+            }
+            return c > 0 ? b.append(']').toString() : "";
+        } catch (Throwable t) { return ""; }
+    }
     /** 버튼 줄 오른쪽 칸: 지금 칸 이름("board"|"transfer"|"arrive"|"") · 지금 누르면 먹히나. */
     public String rowJson = "", rowSlot = ""; public boolean rowCan;
     /**
@@ -527,6 +558,8 @@ public final class RideCore {
             boolean boarded = m.get("wait") == null && !Boolean.FALSE.equals(eta.get("boarded"));
             Map<String, Object> res = new LinkedHashMap<String, Object>();
             res.put("here", Integer.valueOf(Math.max(0, cur))); res.put("boarded", Boolean.valueOf(boarded)); res.put("key", BoardCore.s(m.get("tripSig"), 40)); res.put("nodes", out);
+            Object xo = m.get("xw");                                                    // s500: 환승 대기 중이면 기다리는 탑승 노드 — 장면이 내린 버스 정류장이 아니라 다음 탈것(역 승강장)에서 기다린다(정하는 것은 엔진)
+            if (xo instanceof Map && ((Map<String, Object>) xo).get("i") instanceof Number) res.put("xw", Integer.valueOf(((Number) ((Map<String, Object>) xo).get("i")).intValue()));
             // s456: 도착지 도착 예정 시각(엔진이 계산해 state.etaMs 에 둔 값의 마지막 칸, 분 단위) — 홈 브리핑이 '지금 + 소요시간' 대신 이 값을 그대로 쓴다. 앱은 옮겨 담기만 한다.
             long etaEnd = sceneEta(m.get("etaMs"));
             if (etaEnd > 0L) res.put("eta", Long.valueOf(etaEnd));

@@ -359,12 +359,18 @@ final class RideStandbyJ {
     /** 환승 대기: 아직 안 탄 첫 환승 구간이 있고 앞 구간을 내렸으면 st.xw. 예약(xPend)은 그 시각이 되면 확정한다. */
     // s293 (YJ: 환승을 안 눌러도 GPS 로 이동하면 자동 탑승) — engine/ride-standby.js rsXGo 그대로. 확정이면 { 통과 시각(ms), 이유 글 } 을 돌려준다.
     static final double RS_XGO_AWAY_M = 400, RS_XGO_MPS = 4.0, RS_XGO_WIN_SEC = 60, RS_XGO_SPAN_SEC = 15, RS_XGO_FRESH_SEC = 25, RS_XGO_GRACE_MS = 240000;
+    /** s500 엔진 rsNearTs: 정류장 150m(정확도 반 · 최대 50m 덜어 냄) 안에 든 마지막 좌표의 시각 — 없으면 NaN. */
+    static double nearTs(List<Object> tr, Map<String, Object> s) {
+        if (s == null || !fin(s.get("lat")) || !fin(s.get("lng")) || tr == null) return Double.NaN;
+        for (int k = tr.size() - 1; k >= 0; k--) { Object a3 = at(tr.get(k), 3); if (rsHav(num(at(tr.get(k), 1)), num(at(tr.get(k), 2)), num(s.get("lat")), num(s.get("lng"))) - Math.min(a3 != null && fin(a3) ? num(a3) : 0, 100) * 0.5 <= RS_XNEAR_M) return num(at(tr.get(k), 0)); }
+        return Double.NaN;
+    }
     static Object[] xGo(Map<String, Object> st, List<Object> tr, double now, double bi, double depMs) {
         Map<String, Object> s = stopOf(st, bi);
         if (s == null || !fin(s.get("lat")) || !fin(s.get("lng"))) return null;
         Map<String, Object> g = mm(st.get("xGo"));
         if (g == null || num(g.get("i")) != bi) { g = obj("i", bi, "ts", 0.0); st.put("xGo", g); }
-        if (!tr.isEmpty() && atBoard(st, tr, bi)) g.put("ts", now);
+        if (!tr.isEmpty() && atBoard(st, tr, bi)) { double nt = nearTs(tr, s); g.put("ts", Math.max(num(g.get("ts")), Double.isNaN(nt) ? now : nt)); }      // s500: 역에 있던 그 좌표의 시각(엔진 rsNearTs)
         if (num(g.get("ts")) > 0 && !tr.isEmpty()) {
             Object last = null;
             for (int k = tr.size() - 1; k >= 0; k--) { Object a3 = at(tr.get(k), 3); if (a3 == null || !fin(a3) || num(a3) <= 150) { last = tr.get(k); break; } }
@@ -375,7 +381,32 @@ final class RideStandbyJ {
                     for (Object q : tr) { Object a3 = at(q, 3); if (now - num(at(q, 0)) <= RS_XGO_WIN_SEC * 1000 && (a3 == null || !fin(a3) || num(a3) <= 150)) win.add(q); }
                     if (win.size() >= 3) {
                         Object f0 = win.get(0), f1 = win.get(win.size() - 1); double dt = (num(at(f1, 0)) - num(at(f0, 0))) / 1000;
-                        if (dt >= RS_XGO_SPAN_SEC) { double sp = rsHav(num(at(f0, 1)), num(at(f0, 2)), num(at(f1, 1)), num(at(f1, 2))) / dt; if (sp >= RS_XGO_MPS) return new Object[] { num(g.get("ts")), "역에서 " + Math.round(dl) + "m · " + String.format(java.util.Locale.US, "%.1f", sp) + "m/s" }; }
+                        if (dt >= RS_XGO_SPAN_SEC) { double sp = rsHav(num(at(f0, 1)), num(at(f0, 2)), num(at(f1, 1)), num(at(f1, 2))) / dt; if (sp >= RS_XGO_MPS) { Map<String, Object> bl1 = mm(st.get("bl")), bx1 = bl1 == null ? null : mm(bl1.get("x")); double ex0 = (bx1 != null && num(bx1.get("i")) == bi && bx1.get("early") != null && fin(bx1.get("early"))) ? num(bx1.get("early")) : Double.NaN, gts = num(g.get("ts")), ms0 = (!Double.isNaN(ex0) && ex0 >= gts - 120000 && ex0 <= num(at(f1, 0))) ? ex0 : gts; return new Object[] { ms0, "역에서 " + Math.round(dl) + "m · " + String.format(java.util.Locale.US, "%.1f", sp) + "m/s" + (ms0 == ex0 ? " · 시각표 열차" : "") }; } }
+                    }
+                }
+            }
+        }
+        // s500: 지하역 — 다시 잡힌 위치 한 점이 승차역에서 1km 넘게 떨어진 이 구간의 앞 역(300m 안)이고 걷는 속도로 못 갈 거리면 탄 것(engine/ride-standby.js rsXGo 그대로)
+        if (num(g.get("ts")) > 0 && !tr.isEmpty()) {
+            Object fq = null; int fk;
+            for (fk = tr.size() - 1; fk >= 0; fk--) { Object a3 = at(tr.get(fk), 3); if (a3 == null || !fin(a3) || num(a3) <= RS_XFAR_ACC_M) { fq = tr.get(fk); break; } }
+            double ln0 = Double.NaN;
+            for (fk = tr.size() - 1; fk >= 0; fk--) { Object q = tr.get(fk), a3 = at(q, 3); if (rsHav(num(at(q, 1)), num(at(q, 2)), num(s.get("lat")), num(s.get("lng"))) - Math.min(a3 != null && fin(a3) ? num(a3) : 0, 100) * 0.5 <= RS_XNEAR_M) { ln0 = num(at(q, 0)); break; } }
+            if (Double.isNaN(ln0)) ln0 = num(g.get("ts"));
+            if (fq != null && now - num(at(fq, 0)) <= RS_XFAR_FRESH_MS && num(at(fq, 0)) > ln0) {
+                double fd = rsHav(num(at(fq, 1)), num(at(fq, 2)), num(s.get("lat")), num(s.get("lng")));
+                if (fd >= RS_XFAR_M && fd / Math.max(1, (num(at(fq, 0)) - ln0) / 1000) >= RS_XFAR_MPS) {
+                    Leg lg = null; for (Leg q : legsOf(mm(st.get("eta")))) if (q.bi == (int) bi) { lg = q; break; }
+                    int hitN = -1;
+                    if (lg != null) for (int fj = (int) bi + 1; fj <= lg.ai; fj++) {
+                        Map<String, Object> s2 = stopOf(st, fj); Object a3 = at(fq, 3);
+                        if (s2 != null && fin(s2.get("lat")) && fin(s2.get("lng")) && rsHav(num(at(fq, 1)), num(at(fq, 2)), num(s2.get("lat")), num(s2.get("lng"))) - Math.min(a3 != null && fin(a3) ? num(a3) : 0, 100) * 0.5 <= RS_XFAR_NEAR_M) { hitN = fj; break; }
+                    }
+                    if (hitN >= 0) {
+                        Map<String, Object> bl0 = mm(st.get("bl")), bx = bl0 == null ? null : mm(bl0.get("x"));
+                        double ex = (bx != null && num(bx.get("i")) == bi && bx.get("early") != null && fin(bx.get("early"))) ? num(bx.get("early")) : Double.NaN;
+                        double ms = (!Double.isNaN(ex) && ex >= ln0 - 120000 && ex <= num(at(fq, 0))) ? ex : ln0;
+                        return new Object[] { ms, "다시 잡힌 위치가 " + hitN + "번 역 부근(승차역에서 " + Math.round(fd) + "m)" + (ms == ex ? " · 시각표 열차" : ""), (double) hitN, num(at(fq, 0)) };
                     }
                 }
             }
@@ -383,6 +414,7 @@ final class RideStandbyJ {
         if (!Double.isNaN(depMs) && !Double.isInfinite(depMs) && now - depMs >= RS_XGO_GRACE_MS) return new Object[] { depMs, "계획 출발 " + Math.round((now - depMs) / 60000) + "분 뒤까지 증거가 없어 시각표대로" };
         return null;
     }
+    static final double RS_XFAR_M = 1000, RS_XFAR_MPS = 2.5, RS_XFAR_ACC_M = 300, RS_XFAR_FRESH_MS = 60000, RS_XFAR_NEAR_M = 300;
     // ★ s432 — engine/ride-standby.js rsSkipAhead 와 같은 로직: 계획한 승차역 대신 앞 역(승차역 뒤 · 내릴 역 앞)에서 45초 넘게 걷는 속도 이하로 머물면 그 역을 승차역으로 옮긴다.
     static final double RS_SKIP_WIN_MS = 60000, RS_SKIP_SPAN_MS = 40000, RS_SKIP_FRESH_MS = 30000, RS_SKIP_MPS = 2.0, RS_SKIP_NEAR_M = 150;
     static void skipAhead(Map<String, Object> st, List<Object> tr, double now, List<Object> notes) {
@@ -484,7 +516,15 @@ final class RideStandbyJ {
                 if (atBoard(st, trS, L.bi)) st.put("xBd", (double) L.bi);
             }
             Object[] go = xGo(st, tr, now, L.bi, num(xwN.get("arrMs")));      // s293: 안 눌러도 GPS 로 이동이 보이면 자동 승차
-            if (go != null) { xCommit(st, L.bi, now, (Double) go[0]); notes.add("환승 열차 자동 탑승(" + L.bi + "번) — " + go[1]); return; }
+            if (go != null) {
+                xCommit(st, L.bi, now, (Double) go[0]);
+                if (go.length > 3) {        // s500: 다시 잡힌 위치의 역도 통과로
+                    List<Object> ps2 = l(eta.get("passes")); if (ps2 == null) { ps2 = new ArrayList<Object>(); eta.put("passes", ps2); }
+                    int gh = -1; for (int gk = 0; gk < ps2.size(); gk++) if (gn(ps2.get(gk), "idx") == (Double) go[2]) gh = gk;
+                    Map<String, Object> gp = obj("idx", go[2], "ms", (double) round((Double) go[3]), "src", "gps"); if (gh >= 0) ps2.set(gh, gp); else ps2.add(gp);
+                }
+                notes.add("환승 열차 자동 탑승(" + L.bi + "번) — " + go[1]); return;
+            }
             if (bx != null && bx.get("ms") != null && now - num(xwN.get("arrMs")) >= RS_XAUTO_MS) { xCommit(st, L.bi, now, num(xwN.get("arrMs"))); notes.add("환승 열차 시각표 출발(" + L.bi + "번) — 시각표대로 탔다고 보고 이어서 GPS 영점"); return; }
             if (bx != null && bx.get("ms") == null && num(bx.get("n")) >= BLX_MAXTRY && !(st.get("xFree") != null && num(st.get("xFree")) == L.bi)) { st.put("xFree", (double) L.bi); notes.add("환승 시각표 다음 차를 못 구함 — 위치 판단으로"); }
         }
@@ -1518,6 +1558,46 @@ final class RideStandbyJ {
         notes.add("재동기 " + ns(num(best.get("i"))) + "번(GPS 끊김 뒤 위치로 통과 인정, " + ns(round(bestD)) + "m)");
         return true;
     }
+    // s500 — engine/ride-standby.js rsSubResync 그대로: 지하철 구간에서 계획보다 앞 열차를 탔으면 위치(두 점)로 다시 맞춘다
+    static final double RS_SR_NEAR_M = 200, RS_SR_ACC_M = 100, RS_SR_AHEAD_MS = 270000, RS_SR_SNAP_MS = 150000;
+    static boolean subResync(Map<String, Object> st, double now, List<Object> notes) {
+        Map<String, Object> eta = mm(st.get("eta")); List<Object> tr = trailOf(st);
+        List<Object> passes = eta == null ? null : l(eta.get("passes"));
+        if (eta == null || passes == null || st.get("wait") != null || st.get("xw") != null || st.get("xPend") != null || st.get("dt") != null || tr.size() < 2 || !ttNow(st, eta, passes)) return false;
+        double maxIdx = maxPass(eta); if (maxIdx < 1) return false;
+        Leg L = null; for (Leg q : legsOf(eta)) if ("sub".equals(q.mode) && q.bi <= maxIdx && maxIdx < q.ai) { L = q; break; }
+        if (L == null) return false;
+        Object a = tr.get(tr.size() - 1), b = null; int i, k;
+        if (now - num(at(a, 0)) > 30000 || (at(a, 3) != null && fin(at(a, 3)) && num(at(a, 3)) > RS_SR_ACC_M)) return false;
+        for (i = tr.size() - 2; i >= 0; i--) { Object ti = tr.get(i); if (num(at(a, 0)) - num(at(ti, 0)) >= 5000 && num(at(a, 0)) - num(at(ti, 0)) <= 90000 && (at(ti, 3) == null || !fin(at(ti, 3)) || num(at(ti, 3)) <= RS_SR_ACC_M)) { b = ti; break; } }
+        if (b == null) return false;
+        Map<String, Object> sb = stopOf(st, L.bi), best = null; double bestD = 1e9, bestT = 0;
+        if (sb == null || !fin(sb.get("arrMs"))) return false;
+        Object emR = st.get("etaMs");
+        for (k = (int) maxIdx + 1; k <= L.ai; k++) {
+            Map<String, Object> s = stopOf(st, k); if (s == null || !fin(s.get("lat")) || !fin(s.get("lng")) || !fin(s.get("arrMs"))) continue;
+            double da = rsHav(num(at(a, 1)), num(at(a, 2)), num(s.get("lat")), num(s.get("lng"))), db = rsHav(num(at(b, 1)), num(at(b, 2)), num(s.get("lat")), num(s.get("lng")));
+            if (da > RS_SR_NEAR_M || db > RS_SR_NEAR_M) continue;
+            double tm = (emR != null && hasEta(emR, k)) ? etaAt(emR, k) : num(s.get("arrMs"));
+            if (tm - num(at(a, 0)) < RS_SR_AHEAD_MS) continue;
+            if (da < bestD) { bestD = da; best = s; bestT = tm; }
+        }
+        if (best == null) return false;
+        double bdep = (double) round(num(at(a, 0)) - (num(best.get("arrMs")) - num(sb.get("arrMs")))); int hb = -1;
+        Map<String, Object> bl0 = mm(st.get("bl")), bx = bl0 == null ? null : mm(bl0.get("x"));
+        if (bx != null && num(bx.get("i")) == L.bi && bx.get("early") != null && fin(bx.get("early")) && Math.abs(num(bx.get("early")) - bdep) <= RS_SR_SNAP_MS) bdep = (double) round(num(bx.get("early")));
+        for (k = passes.size() - 1; k >= 0; k--) { double ix = gn(passes.get(k), "idx"); if (ix > L.bi && ix <= L.ai) passes.remove(k); else if (ix == L.bi) hb = k; }
+        if (hb >= 0) { if (bdep < gn(passes.get(hb), "ms")) passes.set(hb, obj("idx", (double) L.bi, "ms", bdep, "src", "gps")); } else passes.add(obj("idx", (double) L.bi, "ms", bdep, "src", "gps"));
+        passes.add(obj("idx", best.get("i"), "ms", at(a, 0), "src", "gps"));
+        Map<String, Object> ny = mm(st.get("notYet")); if (ny != null) for (k = L.bi; k <= (int) gn(best, "i"); k++) ny.remove(ik(k));
+        Map<String, Object> fd = mm(st.get("fired")); if (fd == null) { fd = obj(); st.put("fired", fd); }
+        Map<String, Object> cfg = mm(st.get("cfg")); List<Object> tgs = cfg == null ? null : l(cfg.get("targets"));
+        if (tgs != null) for (k = 0; k < tgs.size(); k++) if (tgs.get(k) != null && gn(tgs.get(k), "nodeIdx") < gn(best, "i")) for (int r2 = 0; r2 <= 2; r2++) fd.put(ns(gn(tgs.get(k), "nodeIdx")) + "_" + r2, 1.0);
+        double tzm = eta.get("tzOffsetMin") != null && fin(eta.get("tzOffsetMin")) ? num(eta.get("tzOffsetMin")) : 540;
+        java.util.Calendar c = java.util.Calendar.getInstance(java.util.TimeZone.getTimeZone("UTC")); c.setTimeInMillis((long) (bdep + tzm * 60000));
+        notes.add("지하철 앞 열차 재동기 " + ns(gn(best, "i")) + "번(표시보다 " + ns(round((bestT - num(at(a, 0))) / 60000)) + "분쯤 일찍 · " + ns(round(bestD)) + "m) — 승차 " + L.bi + "번 출발을 " + String.format(java.util.Locale.US, "%02d:%02d", c.get(java.util.Calendar.HOUR_OF_DAY), c.get(java.util.Calendar.MINUTE)) + "로");
+        return true;
+    }
     // s266 — engine/ride-standby.js rsXferNear: 환승 하차·탑승 전후 3분은 짧은 간격
     static final double XFER_WIN_MS = 180000;
     static boolean xferNear(Map<String, Object> st, Map<String, Object> r, double now) {
@@ -1728,7 +1808,7 @@ final class RideStandbyJ {
         if (b.get("ms") == null || !fin(b.get("ms")) || num(b.get("ms")) < now - 5000 || num(b.get("ms")) > now + BLX_MAXAHEAD_MS) return;
         // s472: 시각표(table) 답이 계획 승차 시각보다 90초 넘게 이르면 걷다가 놓치는 차 — 계획 시각 그대로(엔진 rsBlApplyX 와 같다)
         if ("table".equals(b.get("src")) && x.get("arrMs") != null && fin(x.get("arrMs")) && num(b.get("ms")) < num(x.get("arrMs")) - BLX_EARLY_TT_MS) {
-            bx.put("ms", (double) round(num(x.get("arrMs")))); bx.put("src", "plan"); bx.remove("tn");
+            bx.put("ms", (double) round(num(x.get("arrMs")))); bx.put("src", "plan"); bx.remove("tn"); bx.put("early", (double) round(num(b.get("ms"))));      // s500: 보류한 이른 열차
             notes.add("환승 다음 차(table)가 계획 승차보다 " + ns(round((num(x.get("arrMs")) - num(b.get("ms"))) / 1000)) + "초 일러 걷는 사이 놓치는 차 — 계획 시각 그대로");
             return;
         }
@@ -2111,6 +2191,7 @@ final class RideStandbyJ {
             }
         }
         if (!dtHold && resync(st, now, notes)) newPass = true;
+        else if (!dtHold && subResync(st, now, notes)) newPass = true;      // s500
         if (!dtHold && cfg0pf(st) && fuse(st, fx, now, notes)) newPass = true;      // 새 위치 판단기 보정(실험 · 설정에서 켠 때만)
         // 3) 도착 시각 계산
         List<Object> nyList = new ArrayList<Object>();

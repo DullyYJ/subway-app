@@ -15,7 +15,8 @@ import java.util.Map;
 public final class CmCore {
     public static final String K_ON = "cm_on", K_MORN = "cm_morn", K_EVE = "cm_eve", K_DAYS = "cm_days";
     /** 장소 칸 이름(엔진 SETTINGS_PICK 의 키와 같다): 출근 출발 · 출근 도착 · 퇴근 출발 · 퇴근 도착. */
-    public static final String[] PK = { "from", "to", "eFrom", "eTo" };
+    public static final String[] PK = { "from", "to", "eFrom", "eTo", "via", "eVia" };          // s500 via · eVia: 출근 · 퇴근 환승역(지하철역 이름만 — cm_via · cm_evia)
+    static boolean isVia(String k) { return "via".equals(k) || "eVia".equals(k); }
     /** s490 출퇴근 준비 구역 반경(m) — v1 은 200m 고정(설정 화면은 엔진이 그려서 바꾸려면 서버 배포가 필요해 아직 두지 않는다). 키만 만들어 둔다. */
     public static final String K_RAD = "cm_rad";
     public static final int RAD_DEF = 200, RAD_MIN = 100, RAD_MAX = 1000;

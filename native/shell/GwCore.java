@@ -45,7 +45,7 @@ public final class GwCore {
 
     /** 출퇴근 경로 한 쪽({name,lat,lng,bus}). */
     public static final class Pt { public String name = ""; public double lat, lng; public boolean bus; }
-    public static final class Route { public Pt from = new Pt(), to = new Pt(); }
+    public static final class Route { public Pt from = new Pt(), to = new Pt(); public String via = ""; }          // s500 via: 엔진이 정한 환승역 이름(없으면 "")
 
     /** /commute-brief 응답의 route → 출발·도착. 없으면(장소를 못 찾았거나 안 정함) null. */
     @SuppressWarnings("unchecked")
@@ -58,6 +58,8 @@ public final class GwCore {
             if (!(r instanceof Map)) return null;
             Route out = new Route();
             if (!pt(((Map<String, Object>) r).get("from"), out.from) || !pt(((Map<String, Object>) r).get("to"), out.to)) return null;
+            Object v = ((Map<String, Object>) r).get("via");
+            if (v instanceof String) out.via = ((String) v).length() > 30 ? ((String) v).substring(0, 30) : (String) v;
             return out;
         } catch (ScreenCore.ParseError e) { return null; }
     }

@@ -431,6 +431,7 @@ public class ShellActivity extends Activity {
                     closeSheet();
                     home.setStation(HomeCore.START, rt.from.name, "", rt.from.lat, rt.from.lng);
                     home.setStation(HomeCore.DEST, rt.to.name, "", rt.to.lat, rt.to.lng);
+                    home.setVia(rt.via);                                                  // s500: 설정한 환승역을 거치는 경로로
                     home.clearRoute(); chatRouteSync();
                     store.put(ShellCore.K_TAB, "home"); showTab("home");
                     setHomeFields();
@@ -4934,7 +4935,7 @@ public class ShellActivity extends Activity {
         if (rideLocked()) return;
         final boolean picked = home.baseMs >= 0;
         final long base = picked ? home.baseMs : System.currentTimeMillis();
-        final String qs = HomeCore.routeQuery(home.loc[HomeCore.START], home.loc[HomeCore.DEST], base, picked);
+        final String qs = HomeCore.withVia(HomeCore.routeQuery(home.loc[HomeCore.START], home.loc[HomeCore.DEST], base, picked), home.viaNow());      // s500: [출근하기]가 정한 환승역
         if (qs == null) { toast("출발지와 도착지를 목록에서 골라 주세요"); return; }
         final String url = HomeCore.routeUrl(qs), a = home.sendName(HomeCore.START), b = home.sendName(HomeCore.DEST);
         final long bt = picked ? base : -1, rb = System.currentTimeMillis();
