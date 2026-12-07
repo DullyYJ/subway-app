@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-07s501";
+var ENGINE_VERSION = "route-v2-2026-12-07s503";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -19027,6 +19027,7 @@ function rtxArrFn(name) { var f = (name === 'slot') ? (typeof arrSlot === 'funct
 // \u2550\u2550\u2550\u2550\u2550\u2550 \uc544\ub798 \ud45c\u00b7\uc870\uc0ac \ud568\uc218\ub294 \uc608\uc804 \uc6f9(www/index.html)\uc758 _arr\u2026 \ucf54\ub4dc\ub97c \uae00\uc790 \uadf8\ub300\ub85c \uc62e\uae34 \uac83(\uc774\ub984\ub9cc rtx\u2026) \u2550\u2550\u2550\u2550\u2550\u2550
 var RTX_CAFE_M  = 500;         // \uce74\ud398 \ubc18\uacbd(m)
 var RTX_NIGHT_M = 1000;        // \uc57c\uc2dd \uc2dd\ub2f9 \ubc18\uacbd(m)
+var RTX_MAX_M   = 1000;        // s503 (YJ: "\ub9db\uc9d1\ucd94\ucc9c\uc774 \ub108\ubb34 \uba40\uc5b4 \ubc18\uacbd 1km\ub85c \uc81c\ud55c"): \ud558\ucc28 \ucd94\ucc9c \uac00\uac8c\ub294 \ub3c4\ucc29\uc9c0\uc5d0\uc11c \uc774 \uac70\ub9ac \uc548(\uac70\ub9ac\ub97c \ubaa8\ub974\ub294 \uac00\uac8c\ub3c4 \ube7c\uace0)\ub9cc \uace0\ub978\ub2e4
 
 var RTX_DRINKS = ['\uc544\uc774\uc2a4 \uc544\uba54\ub9ac\uce74\ub178','\ub530\ub73b\ud55c \ub77c\ub5bc','\ubc14\ub2d0\ub77c \ub77c\ub5bc','\ucf5c\ub4dc\ube0c\ub8e8','\uce74\ud478\uce58\ub178',
   '\uc544\uc778\uc288\ud398\ub108','\ud50c\ub7ab\ud654\uc774\ud2b8','\ud5e4\uc774\uc990\ub11b \uc544\uba54\ub9ac\uce74\ub178','\uc790\ubabd \uc5d0\uc774\ub4dc','\uc720\uc790\ucc28','\ub179\ucc28 \ub77c\ub5bc',
@@ -19577,7 +19578,7 @@ function rtxSpotsFor(food, menu, kind, n) {
     var kws = (kind === 'cafe') ? ['\uce74\ud398', '\ucee4\ud53c', '\ubca0\uc774\ucee4\ub9ac', '\ube0c\ub7f0\uce58', '\ub514\uc800\ud2b8', '\uc81c\uacfc'] : (RTX_MENU_KW[menu] || [menu]);
     var list = arr.filter(function (it) {
       if (!it || !it.n) return false;
-      if (it.d != null && it.d > radius) return false;
+      if (it.d == null || !(it.d <= radius) || !(it.d <= RTX_MAX_M)) return false;   // s503: \uac70\ub9ac \ubaa8\ub974\ub294 \uac00\uac8c\ub3c4 \ube80\ub2e4(\uba40\ub9ac \uc788\ub294 \uac00\uac8c\uac00 \uc11e\uc5ec \ub4e4\uc5b4\uc654\ub2e4)
       var c = String(it.c || ''), nm = String(it.n || '');
       return kws.some(function (k) { return c.indexOf(k) >= 0 || (k.length >= 2 && nm.indexOf(k) >= 0); });
     });
@@ -19647,12 +19648,13 @@ function rtxPickPlace(food, recent, kind) {
     var list = [];
     arr.forEach(function (it, idx) {
       if (!it || !it.n) return;
-      if (it.d != null && it.d > radius) return;
+      if (it.d == null || !(it.d <= radius)) return;
       if (re.test(String(it.c || ''))) list.push({ idx: idx, it: it });
     });
     // \u2605 s351 (YJ: "\uce74\ud398\ub098 \ub9db\uc9d1\uc740 \ubb34\uc870\uac74 \uc5f0\ub3d9"): \ubc18\uacbd \uc548\uc5d0 \uc5c6\uc73c\uba74(\ud55c\uc801\ud55c \uc5ed) \ubc1b\uc544 \uc628 \ubaa9\ub85d \uc911 \uac00\uc7a5 \uac00\uae4c\uc6b4 \uacf3\uc73c\ub85c \u2014 \uac00\uac8c\ub97c \ubabb \uace0\ub974\uace0 \uae00\ub9cc \ubcf4\ub0b4\uc9c0 \uc54a\ub294\ub2e4
+    // \u2605 s503 (YJ: "\ub9db\uc9d1\ucd94\ucc9c\uc774 \ub108\ubb34 \uba40\uc5b4 \ubc18\uacbd 1km\ub85c \uc81c\ud55c"): \uadf8 '\uac00\uc7a5 \uac00\uae4c\uc6b4 \uacf3'\ub3c4 1km(RTX_MAX_M) \uc548\uc5d0\uc11c\ub9cc \u2014 \uc5c6\uc73c\uba74 \uac00\uac8c \uc5c6\uc774 '<\uba54\ub274> \ub9db\uc9d1'\uc744 \ub3c4\ucc29\uc9c0 \uadfc\ucc98\ub85c \ucc3e\uac8c \ud55c\ub2e4
     if (!list.length) {
-      arr.forEach(function (it, idx) { if (it && it.n && re.test(String(it.c || ''))) list.push({ idx: idx, it: it }); });
+      arr.forEach(function (it, idx) { if (it && it.n && it.d != null && it.d <= RTX_MAX_M && re.test(String(it.c || ''))) list.push({ idx: idx, it: it }); });
       list.sort(function (x, y) { return (x.it.d == null ? 1e9 : x.it.d) - (y.it.d == null ? 1e9 : y.it.d); });
       list = list.slice(0, 5);
     }
@@ -19977,7 +19979,7 @@ function rtxLoadFood(loc) {
       })
       .catch(function () { if (tm) clearTimeout(tm); return []; });
   };
-  var srvP = one(1500, 3000).then(function (it) { return it.length ? it : one(3000, 2000); });
+  var srvP = one(1500, 3000);   // s503: \ucd94\ucc9c\uc740 1km \uc548\uc5d0\uc11c\ub9cc \uace0\ub974\ub2c8 3km \ub85c \ub2e4\uc2dc \ubc1b\uc9c0 \uc54a\ub294\ub2e4
   return Promise.all([srvP, rtxLoadPub(loc)]).then(function (r2) {
     var it = rtxMergeFood(r2[0], r2[1]);
     if (!it.length) return null;

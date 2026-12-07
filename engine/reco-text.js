@@ -48,6 +48,7 @@ function rtxArrFn(name) { var f = (name === 'slot') ? (typeof arrSlot === 'funct
 // ══════ 아래 표·조사 함수는 예전 웹(www/index.html)의 _arr… 코드를 글자 그대로 옮긴 것(이름만 rtx…) ══════
 var RTX_CAFE_M  = 500;         // 카페 반경(m)
 var RTX_NIGHT_M = 1000;        // 야식 식당 반경(m)
+var RTX_MAX_M   = 1000;        // s503 (YJ: "맛집추천이 너무 멀어 반경 1km로 제한"): 하차 추천 가게는 도착지에서 이 거리 안(거리를 모르는 가게도 빼고)만 고른다
 
 var RTX_DRINKS = ['아이스 아메리카노','따뜻한 라떼','바닐라 라떼','콜드브루','카푸치노',
   '아인슈페너','플랫화이트','헤이즐넛 아메리카노','자몽 에이드','유자차','녹차 라떼',
@@ -598,7 +599,7 @@ function rtxSpotsFor(food, menu, kind, n) {
     var kws = (kind === 'cafe') ? ['카페', '커피', '베이커리', '브런치', '디저트', '제과'] : (RTX_MENU_KW[menu] || [menu]);
     var list = arr.filter(function (it) {
       if (!it || !it.n) return false;
-      if (it.d != null && it.d > radius) return false;
+      if (it.d == null || !(it.d <= radius) || !(it.d <= RTX_MAX_M)) return false;   // s503: 거리 모르는 가게도 뺀다(멀리 있는 가게가 섞여 들어왔다)
       var c = String(it.c || ''), nm = String(it.n || '');
       return kws.some(function (k) { return c.indexOf(k) >= 0 || (k.length >= 2 && nm.indexOf(k) >= 0); });
     });
@@ -668,12 +669,13 @@ function rtxPickPlace(food, recent, kind) {
     var list = [];
     arr.forEach(function (it, idx) {
       if (!it || !it.n) return;
-      if (it.d != null && it.d > radius) return;
+      if (it.d == null || !(it.d <= radius)) return;
       if (re.test(String(it.c || ''))) list.push({ idx: idx, it: it });
     });
     // ★ s351 (YJ: "카페나 맛집은 무조건 연동"): 반경 안에 없으면(한적한 역) 받아 온 목록 중 가장 가까운 곳으로 — 가게를 못 고르고 글만 보내지 않는다
+    // ★ s503 (YJ: "맛집추천이 너무 멀어 반경 1km로 제한"): 그 '가장 가까운 곳'도 1km(RTX_MAX_M) 안에서만 — 없으면 가게 없이 '<메뉴> 맛집'을 도착지 근처로 찾게 한다
     if (!list.length) {
-      arr.forEach(function (it, idx) { if (it && it.n && re.test(String(it.c || ''))) list.push({ idx: idx, it: it }); });
+      arr.forEach(function (it, idx) { if (it && it.n && it.d != null && it.d <= RTX_MAX_M && re.test(String(it.c || ''))) list.push({ idx: idx, it: it }); });
       list.sort(function (x, y) { return (x.it.d == null ? 1e9 : x.it.d) - (y.it.d == null ? 1e9 : y.it.d); });
       list = list.slice(0, 5);
     }
@@ -998,7 +1000,7 @@ function rtxLoadFood(loc) {
       })
       .catch(function () { if (tm) clearTimeout(tm); return []; });
   };
-  var srvP = one(1500, 3000).then(function (it) { return it.length ? it : one(3000, 2000); });
+  var srvP = one(1500, 3000);   // s503: 추천은 1km 안에서만 고르니 3km 로 다시 받지 않는다
   return Promise.all([srvP, rtxLoadPub(loc)]).then(function (r2) {
     var it = rtxMergeFood(r2[0], r2[1]);
     if (!it.length) return null;
