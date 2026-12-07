@@ -1433,6 +1433,15 @@ public class ScreenJvmTest {
             int nvN = 0, pa2 = 0; for (ScreenCore.Node fn : ls2.foot) { if ("navrow".equals(fn.t)) nvN++; if ("panel".equals(fn.t) && fn.act != null && "kc.open".equals(fn.act.v)) pa2++; }
             ok(nvN == 0 && pa2 == 1, "옛 서버 화면: 지난 대화 보기 줄은 없애고 박스에 같은 행동을 붙인다");
         }
+        {   // s504: 이미 다 센 버스의 낡은 값(같은 몇 번째전 · 더 긴 초)이 다시 와도 되돌려 세지 않는다
+            ok(ScreenCore.cdHold(-30.0, 125.0, true), "지나간 차(남은 -30초)에 같은 '2번째전 2분 05초'가 다시 오면 흐르던 값을 지킨다");
+            ok(ScreenCore.cdHold(40.0, 95.0, true), "거의 다 온 차(40초)도 같은 정거장 수의 더 긴 값으로 되돌리지 않는다");
+            ok(!ScreenCore.cdHold(-30.0, 1026.0, false), "정거장 수가 바뀐 새 값(다음 차 17분 10번째전)은 그대로 쓴다");
+            ok(!ScreenCore.cdHold(-30.0, 125.0, false), "몇 번째전이 달라졌으면(차가 움직였다) 새 값을 쓴다");
+            ok(!ScreenCore.cdHold(300.0, 340.0, true), "아직 한참 남은 차의 늘어난 값(정체)은 그대로 받아들인다");
+            ok(!ScreenCore.cdHold(20.0, 10.0, true), "새 값이 더 짧으면 새 값을 쓴다");
+            ok(!ScreenCore.cdHold(-100.0, 400.0, true), "5분 넘게 차이 나면 다른 차로 보고 새 값을 쓴다");
+        }
         System.out.println(fails == 0 ? "ALL OK (" + oks + ")" : fails + " FAIL");
         System.exit(fails == 0 ? 0 : 1);
     }
