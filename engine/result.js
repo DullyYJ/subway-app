@@ -127,6 +127,37 @@ function resApplyRv(data, paths) {
 }
 
 // 탭마다 대표 경로(예전 웹 _parseRouteOptions 의 '엔진이 탭을 정해 준' 쪽). 탭 표시가 없는 옛 응답이면 첫 경로가 최단시간.
+// s500 (YJ: "나는 991 탔는데 77로 인식해"): 탑승 안내 중이면 앱이 알려 준 '실제로 탄 버스 번호'(r.ride.bus — 버스 구간마다 차례로, 팝업 · 중간 환승에서 고른 번호)로
+//   결과 카드 · 세부경로 · AI 브리핑의 버스 번호를 맞춘다. 그 구간이 알려 준 번호(lane · altBus)에 있을 때만 바꾸고, 고른 번호가 다른 정류장에 내려 주면(altEnd) 하차 정류장 이름도 그곳으로.
+//   원래 경로 응답은 건드리지 않는다(바꾼 사본을 돌려준다). 바꿀 것이 없으면 받은 것 그대로.
+function resRideBus(path, ride) {
+  if (!path || typeof path !== 'object' || !ride || typeof ride !== 'object' || !ride.on || !Array.isArray(ride.bus) || !Array.isArray(path.subPath)) return path;
+  var nos = ride.bus.map(function (x) { return String(x == null ? '' : x).replace(/\s+/g, '').slice(0, 14); });
+  var norm = function (x) { return String(x == null ? '' : x).replace(/\s+/g, ''); };
+  var j = 0, out = null;
+  path.subPath.forEach(function (sp, i) {
+    if (!sp || sp.trafficType !== 2) return;
+    var no = nos[j++];
+    var lanes = Array.isArray(sp.lane) ? sp.lane : [], l0 = lanes[0] || {};
+    if (!no || norm(l0.busNo) === no) return;
+    var at = -1;
+    lanes.forEach(function (ln, k) { if (at < 0 && ln && norm(ln.busNo) === no) at = k; });
+    var alts = Array.isArray(sp.altBus) ? sp.altBus.map(norm) : [];
+    if (at < 0 && alts.indexOf(no) < 0) return;
+    if (!out) out = Object.assign({}, path, { subPath: path.subPath.slice() });
+    var nsp = Object.assign({}, sp);
+    if (at > 0) { var nl = lanes.slice(); var got = nl.splice(at, 1)[0]; nl.unshift(got); nsp.lane = nl; }
+    else nsp.lane = [Object.assign({}, l0, { busNo: no })].concat(lanes.slice(1));
+    var en = sp.altEnd && typeof sp.altEnd === 'object' ? (sp.altEnd[no] || null) : null;
+    if (en && typeof en.n === 'string' && en.n) {
+      nsp.endName = en.n;
+      var ps = sp.passStopList && Array.isArray(sp.passStopList.stations) ? sp.passStopList.stations : null;
+      if (ps && ps.length) { var st = ps.slice(); st[st.length - 1] = Object.assign({}, st[st.length - 1], { stationName: en.n }); if (isFinite(Number(en.la)) && isFinite(Number(en.lo))) { st[st.length - 1].y = Number(en.la); st[st.length - 1].x = Number(en.lo); } nsp.passStopList = Object.assign({}, sp.passStopList, { stations: st }); }
+    }
+    out.subPath[i] = nsp;
+  });
+  return out || path;
+}
 function resPickTabs(paths) {
   var byTab = {}, any = false;
   paths.forEach(function (p) {
@@ -493,6 +524,7 @@ function resultScreen(opt, r) {
     if (p2) { ldOrigPath = pick.longdist || null; pick.longdist = p2; }
   }
   var tab = RESULT_TABS.indexOf(r.tab) >= 0 ? r.tab : 'fast';
+  if (r.ride && r.ride.on && pick[tab]) pick[tab] = resRideBus(pick[tab], r.ride);          // s500: 실제로 탄 버스 번호로
   var has = {};
   RESULT_TABS.forEach(function (t) { has[t] = !!(pick[t] && resConvertPath(pick[t])); });
   var route = has[tab] ? resConvertPath(pick[tab]) : null;
@@ -505,7 +537,12 @@ function resultScreen(opt, r) {
   var h = anyRoute ? resPart(cap, 'h', hfacts) : null;
   if (anyRoute && !h) return { ok: false, error: 'head' };
   if (h) nodes = nodes.concat(h.body);
-  else nodes = nodes.concat(resNoRouteNodes(data));   // 응답에 쓸 수 있는 경로가 하나도 없을 때 — 왜 없는지(운행 종료 · 노선 데이터 없음 · 그 밖)를 말해 준다
+  else nodes = nodes.concat(resNoRouteNodes(data));
+  var vi = (data.via && typeof data.via === 'object' && typeof data.via.nm === 'string' && data.via.nm.trim()) ? data.via : null;      // s500: 출퇴근 환승역을 정한 탐색
+  if (vi && anyRoute && (tab === 'fast' || tab === 'less' || tab === 'sub')) {
+    var vn = vi.nm.trim().slice(0, 20).replace(/역$/, '') + '역';
+    nodes.push({ t: 'text', s: vi.ok === true ? (vn + '에서 갈아타는 경로예요 (출퇴근 설정)') : (vn + '을 거쳐 가는 경로를 찾지 못해 평소 경로를 보여 드려요'), size: 12.5, bold: vi.ok === true, color: vi.ok === true ? 'gold' : 'sub', lh: 1.4, pad: [0, 2, 0, 6] });
+  }   // 응답에 쓸 수 있는 경로가 하나도 없을 때 — 왜 없는지(운행 종료 · 노선 데이터 없음 · 그 밖)를 말해 준다
   if (anyRoute) { var t = resPart(cap, 't', { m: 0, tab: tab, ld: has.longdist ? 1 : 0 }); if (t) nodes = nodes.concat(t.body); }
   if (route) {
     total = Math.round(resNum(route.summary.duration, 0) / 60);
@@ -563,4 +600,4 @@ function resultScreens(opt, r, alts) {
   if (n) out.alts = made;
   return out;
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { resultScreens: resultScreens,  resLiveFacts: resLiveFacts, resNoRouteNodes: resNoRouteNodes, resTrkFacts: resTrkFacts, resultScreen: resultScreen, resConvertPath: resConvertPath, resApplyRv: resApplyRv, resPickTabs: resPickTabs, resNormStop: resNormStop, resNmFix: resNmFix };
+if (typeof module !== 'undefined' && module.exports) module.exports = { resultScreens: resultScreens,  resLiveFacts: resLiveFacts, resNoRouteNodes: resNoRouteNodes, resTrkFacts: resTrkFacts, resultScreen: resultScreen, resConvertPath: resConvertPath, resApplyRv: resApplyRv, resPickTabs: resPickTabs, resRideBus: resRideBus, resNormStop: resNormStop, resNmFix: resNmFix };

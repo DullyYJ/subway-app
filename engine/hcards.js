@@ -11,7 +11,7 @@
 //   눌림: ai.refresh · tk.open · tk.send(입력은 fields['talk.in'])
 'use strict';
 var HC_V = 1;
-var hcRes = (typeof resConvertPath === 'function') ? { conv: resConvertPath, rv: resApplyRv, pick: resPickTabs } : (function () { try { var m = require('./result'); return { conv: m.resConvertPath, rv: m.resApplyRv, pick: m.resPickTabs }; } catch (e) { return null; } })();
+var hcRes = (typeof resConvertPath === 'function') ? { conv: resConvertPath, rv: resApplyRv, pick: resPickTabs, rb: (typeof resRideBus === 'function' ? resRideBus : null) } : (function () { try { var m = require('./result'); return { conv: m.resConvertPath, rv: m.resApplyRv, pick: m.resPickTabs, rb: m.resRideBus || null }; } catch (e) { return null; } })();
 var hcAi = (typeof aiScreen === 'function') ? aiScreen : (function () { try { return require('./aicard').aiScreen; } catch (e) { return null; } })();
 var hcCong = (typeof congScreen === 'function') ? { screen: congScreen, facts: congFacts, pct: congPctSub } : (function () { try { var m = require('./cong'); return { screen: m.congScreen, facts: m.congFacts, pct: m.congPctSub }; } catch (e) { return null; } })();
 var hcScene = (typeof sceneDecide === 'function') ? sceneDecide : (function () { try { return require('./scene').sceneDecide; } catch (e) { return null; } })();
@@ -93,7 +93,9 @@ function hcRoute(r, now, tz) {
     if (p2) pick.longdist = p2;
   }
   var tab = ['fast', 'less', 'sub', 'bus', 'longdist'].indexOf(r.tab) >= 0 ? r.tab : 'fast';
-  var p = pick[tab] || pick.fast, route = p ? hcRes.conv(p) : null;
+  var p = pick[tab] || pick.fast;
+  if (p && pick[tab] && hcRes.rb && r.ride && r.ride.on) p = hcRes.rb(p, r.ride);          // s500: 실제로 탄 버스 번호로(결과 카드와 같은 바꿔 끼우기)
+  var route = p ? hcRes.conv(p) : null;
   if (!route) return null;
   var base = r.bt != null ? hcNum(r.bt, null) : (hcNum(r.rb, 0) || now);
   var segs = [];
@@ -152,7 +154,8 @@ function hcRideNodes(rd) {                                  // 앱이 보낸 탑
     n = (n && typeof n === 'object') ? n : {};
     return { name: hcStr(n.name, 24), isOrigin: n.isOrigin === true, isSub: n.isSub === true, isBus: n.isBus === true, lineName: hcStr(n.lineName, 16) };
   });
-  return { nodes: nodes, here: Math.max(0, Math.min(nodes.length - 1, Math.floor(hcNum(rd.here, 0)))), boarded: rd.boarded === true, key: hcStr(rd.key, 40) };
+  var xw = rd.xw != null && isFinite(Number(rd.xw)) ? Math.floor(Number(rd.xw)) : -1;          // s500: 환승 대기 중인 탑승 노드(없으면 -1)
+  return { nodes: nodes, here: Math.max(0, Math.min(nodes.length - 1, Math.floor(hcNum(rd.here, 0)))), boarded: rd.boarded === true, key: hcStr(rd.key, 40), xw: xw >= 1 && xw < nodes.length ? xw : -1 };
 }
 // 캐릭터 장면: 어떤 장면(시간대·날씨·계절·대표 캐릭터·동작 대본)인지는 장면 엔진(sceneDecide)이 정하고, 앱은 그 값(JSON 글)대로 그리기만 한다.
 // 탑승 중(rd 가 있을 때)이면 기다리는 중(wait) · 타고 가는 중(ride · 버스) · 내렸어요(alight) 장면을 보낸다. 지하철을 타고 가는 동안은 장면 대신 혼잡도 카드를 보이므로 장면 노드가 없다(sceneDecide 의 mode 가 null).
@@ -160,7 +163,7 @@ function hcSceneNode(now, tz, routeShown, wx, stn, rd) {
   if (!hcScene) return null;
   var sc, rn = hcRideNodes(rd);
   try {
-    sc = rn ? hcScene({ nowMs: now, tzOffsetMin: tz, locked: true, here: rn.here, boarded: rn.boarded, key: rn.key, nodes: rn.nodes, routeShown: true }, wx || null)
+    sc = rn ? hcScene({ nowMs: now, tzOffsetMin: tz, locked: true, here: rn.here, boarded: rn.boarded, key: rn.key, nodes: rn.nodes, routeShown: true, xw: rn.xw }, wx || null)
             : hcScene({ nowMs: now, tzOffsetMin: tz, locked: false, routeShown: routeShown === true, key: stn || '' }, wx || null);
   } catch (e) { return null; }
   if (!sc || sc.ok !== true || !sc.mode) return null;

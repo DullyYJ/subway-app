@@ -494,6 +494,12 @@ function rsTrFrozen(tr) {
   for (k = tr.length - 2; k >= 0; k--) { if (rsHav(tr[k][1], tr[k][2], q[1], q[2]) > 3) break; n++; first = tr[k][0]; }
   return n >= 4 && q[0] - first >= 30000;
 }
+// s500: 정류장 150m(정확도 반 · 최대 50m 덜어 냄) 안에 든 마지막 좌표의 시각 — 없으면 null
+function rsNearTs(tr, s) {
+  if (!s || !isFinite(s.lat) || !isFinite(s.lng) || !tr) return null;
+  for (var k = tr.length - 1; k >= 0; k--) if (rsHav(tr[k][1], tr[k][2], s.lat, s.lng) - Math.min(tr[k][3] != null && isFinite(tr[k][3]) ? +tr[k][3] : 0, 100) * 0.5 <= RS_XNEAR_M) return tr[k][0];
+  return null;
+}
 // s483: time of the last fix still standing at the station (within RS_XNEAR_M, walking speed from the fix before) since t0 = when the train left with the user. null if none.
 function rsLastStill(tr, s, t0) {
   if (!s || !isFinite(s.lat) || !isFinite(s.lng) || !tr) return null;
@@ -525,7 +531,8 @@ var RS_XGO_AWAY_M = 400, RS_XGO_MPS = 4.0, RS_XGO_WIN_SEC = 60, RS_XGO_SPAN_SEC 
 function rsXGo(st, tr, now, bi, depMs) {
   var s = rsStopOf(st, bi); if (!s || !isFinite(s.lat) || !isFinite(s.lng)) return null;
   var g = st.xGo && st.xGo.i === bi ? st.xGo : (st.xGo = { i: bi, ts: 0 });
-  if (tr.length && rsAtBoard(st, tr, bi)) g.ts = now;
+  // s500: 역에 있던 '그 좌표의 시각'을 적는다 — 예전엔 지금(now)을 적어, 궤적에 역 부근 좌표가 남아 있는 10분 동안 매 걸음 갱신돼 탄 시각이 늦게(06:08 열차인데 06:16 출발) 적혔다.
+  if (tr.length && rsAtBoard(st, tr, bi)) { var nt = rsNearTs(tr, s); g.ts = Math.max(g.ts || 0, nt != null ? nt : now); }
   if (g.ts > 0 && tr.length) {
     var last = null, k, z;
     for (k = tr.length - 1; k >= 0; k--) if (tr[k][3] == null || tr[k][3] <= 150) { last = tr[k]; break; }
@@ -535,7 +542,29 @@ function rsXGo(st, tr, now, bi, depMs) {
         var win = tr.filter(function (q) { return now - q[0] <= RS_XGO_WIN_SEC * 1000 && (q[3] == null || q[3] <= 150); });
         if (win.length >= 3) {
           var f0 = win[0], f1 = win[win.length - 1], dt = (f1[0] - f0[0]) / 1000;
-          if (dt >= RS_XGO_SPAN_SEC) { var sp = rsHav(f0[1], f0[2], f1[1], f1[2]) / dt; if (sp >= RS_XGO_MPS) return { ms: g.ts, why: '역에서 ' + Math.round(dl) + 'm · ' + sp.toFixed(1) + 'm/s' }; }
+          if (dt >= RS_XGO_SPAN_SEC) { var sp = rsHav(f0[1], f0[2], f1[1], f1[2]) / dt; if (sp >= RS_XGO_MPS) { var ex0 = st.bl && st.bl.x && st.bl.x.i === bi && st.bl.x.early != null && isFinite(+st.bl.x.early) ? +st.bl.x.early : null, ms0 = (ex0 != null && ex0 >= g.ts - 120000 && ex0 <= f1[0]) ? ex0 : g.ts; return { ms: ms0, why: '역에서 ' + Math.round(dl) + 'm · ' + sp.toFixed(1) + 'm/s' + (ms0 === ex0 ? ' · 시각표 열차' : '') }; } }
+        }
+      }
+    }
+  }
+  // ★ s500 (YJ: "버스가 빨리 도착해서 06시08분 열차를 탔는데 계속 아라역 대기로 되어있어"): 지하역은 열차 안에서 위치가 끊겨 위의 '연달아 빠르게' 증거가 안 잡힌다.
+  //   역에 있었던(g.ts) 사람의 위치가 다시 한 점이라도 잡혔을 때 그곳이 승차역에서 1km 넘게 떨어진 이 구간의 앞쪽 역(300m 안)이고, 역을 떠난 뒤 걷는 속도(2.5m/s)로는 못 갈 거리면 열차를 탄 것이다.
+  //   탄 시각은 그 사이 떠난 시각표 열차(계획보다 일러 보류해 둔 다음 차 bl.x.early)가 있으면 그 열차, 없으면 역에서 마지막으로 본 시각.
+  if (g.ts > 0 && tr.length) {
+    var fq = null, fk;
+    for (fk = tr.length - 1; fk >= 0; fk--) if (tr[fk][3] == null || tr[fk][3] <= RS_XFAR_ACC_M) { fq = tr[fk]; break; }
+    var ln0 = null;                                                   // 역 부근(150m)에서 마지막으로 잡힌 때
+    for (fk = tr.length - 1; fk >= 0; fk--) if (rsHav(tr[fk][1], tr[fk][2], s.lat, s.lng) - Math.min(tr[fk][3] != null && isFinite(tr[fk][3]) ? +tr[fk][3] : 0, 100) * 0.5 <= RS_XNEAR_M) { ln0 = tr[fk][0]; break; }
+    if (ln0 == null) ln0 = g.ts;
+    if (fq && now - fq[0] <= RS_XFAR_FRESH_MS && fq[0] > ln0) {
+      var fd = rsHav(fq[1], fq[2], s.lat, s.lng);
+      if (fd >= RS_XFAR_M && fd / Math.max(1, (fq[0] - ln0) / 1000) >= RS_XFAR_MPS) {
+        var lg = rsLegsOf(st.eta).filter(function (q) { return q.bi === bi; })[0], fj, s2, hitN = null;
+        if (lg) for (fj = bi + 1; fj <= lg.ai; fj++) { s2 = rsStopOf(st, fj); if (s2 && isFinite(s2.lat) && isFinite(s2.lng) && rsHav(fq[1], fq[2], s2.lat, s2.lng) - Math.min(fq[3] != null && isFinite(fq[3]) ? +fq[3] : 0, 100) * 0.5 <= RS_XFAR_NEAR_M) { hitN = fj; break; } }
+        if (hitN != null) {
+          var ex = st.bl && st.bl.x && st.bl.x.i === bi && st.bl.x.early != null && isFinite(+st.bl.x.early) ? +st.bl.x.early : null;
+          var ms = (ex != null && ex >= ln0 - 120000 && ex <= fq[0]) ? ex : ln0;
+          return { ms: ms, hit: hitN, hitMs: fq[0], why: '다시 잡힌 위치가 ' + hitN + '번 역 부근(승차역에서 ' + Math.round(fd) + 'm)' + (ms === ex ? ' · 시각표 열차' : '') };
         }
       }
     }
@@ -543,6 +572,7 @@ function rsXGo(st, tr, now, bi, depMs) {
   if (depMs != null && isFinite(depMs) && now - depMs >= RS_XGO_GRACE_MS) return { ms: depMs, why: '계획 출발 ' + Math.round((now - depMs) / 60000) + '분 뒤까지 증거가 없어 시각표대로' };
   return null;
 }
+var RS_XFAR_M = 1000, RS_XFAR_MPS = 2.5, RS_XFAR_ACC_M = 300, RS_XFAR_FRESH_MS = 60000, RS_XFAR_NEAR_M = 300;
 // ★ s432 (YJ: 다른 버스를 타고 계획한 승차역(지식정보단지)이 아닌 앞 역(테크노파크)에 먼저 내려 기다리는데 탑승 버튼도 시각 갱신도 없었다) — 아직 안 탄 지하철 구간의 승차역이 아니라
 //   같은 노선의 앞 역(승차역 뒤 · 내릴 역 앞)에서 45초 넘게 걷는 속도 이하로 머물면 '그 역에서 탄다'로 승차역을 옮긴다(eta.skipBd). 그러면 아래 환승 대기(rsXwait)가 그 역을 기준으로 탑승 버튼 · 시각표 · 도착 시각을 이어간다.
 //   (예전엔 위치 재동기가 그 역을 '지나갔다'고 적어 탑승 전인데 탄 것으로 처리됐다.) 계획한 승차역 근처에 있었거나(정상 환승) 이미 탔으면 건드리지 않는다.
@@ -626,7 +656,15 @@ function rsXwait(st, tr, now, notes) {
     //   Boarding is still assumed by timetable as before, but the marker waits at this station while the platform GPS lasts (st.xBd -> rsMonoPos dwell), and the real departure re-anchors the stations ahead.
     if (rsNrtLeg(eta.nodes || [], L.bi, L.bi + 1) && now >= st.xw.arrMs && !rsTrFrozen(tr) && rsAtBoard(st, tr.filter(function (q) { return now - q[0] <= RS_XSTAY_MS; }), L.bi)) st.xBd = L.bi;
     var go = rsXGo(st, tr, now, L.bi, st.xw.arrMs);      // s293: 안 눌러도 GPS 로 이동이 보이면 자동 승차
-    if (go) { rsXCommit(st, L.bi, now, go.ms); notes.push('환승 열차 자동 탑승(' + L.bi + '번) — ' + go.why); return; }
+    if (go) {
+      rsXCommit(st, L.bi, now, go.ms);
+      if (go.hit != null && go.hitMs != null) {         // s500: 다시 잡힌 위치의 역도 통과로 적는다 — 승차 통과 하나만으로는 '확인 안 된 큰 어긋남'이라 시각이 안 당겨진다
+        var gps2 = eta.passes, gh = -1, gk;
+        for (gk = 0; gk < gps2.length; gk++) if (gps2[gk].idx === go.hit) gh = gk;
+        var gp = { idx: go.hit, ms: Math.round(go.hitMs), src: 'gps' }; if (gh >= 0) gps2[gh] = gp; else gps2.push(gp);
+      }
+      notes.push('환승 열차 자동 탑승(' + L.bi + '번) — ' + go.why); return;
+    }
     if (bx && bx.ms != null && now - st.xw.arrMs >= RS_XAUTO_MS) { rsXCommit(st, L.bi, now, st.xw.arrMs); notes.push('환승 열차 시각표 출발(' + L.bi + '번) — 시각표대로 탔다고 보고 이어서 GPS 영점'); return; }
     if (bx && bx.ms == null && bx.n >= RS_BLX_MAXTRY && st.xFree !== L.bi) { st.xFree = L.bi; notes.push('환승 시각표 다음 차를 못 구함 — 위치 판단으로'); }      // 시각표가 없으면 위치 증거에 맡긴다
   }
@@ -1598,6 +1636,45 @@ function rsResync(st, now, notes) {
   return true;
 }
 
+// ★ s500 (YJ: "06시08분 열차를 탔는데 … 지금 경인교대인데 박촌이라고 나와 · 06시16분 아라 출발 열차는 없어"): 지하철 구간은 시각표가 이어가고 영점은 '표시 시각 앞 5분~뒤 7분' 창만 본다.
+//   계획보다 앞 열차(10분 일찍)를 탔으면 창이 영영 안 맞아 마커가 뒤에 머물렀다(그 사이 몇 역은 엉뚱한 시각으로 적혔다).
+//   → 지하철을 타고 가는 중 신선한 정확한 좌표 두 점(5~90초 간격)이 모두 이 구간의 앞쪽 역 200m 안이고 그 역의 표시 시각이 4분 반 넘게 남았으면 '앞 열차를 탔다'로 본다:
+//     이 구간에 적힌 승차 뒤 통과는 지우고, 승차 통과를 '지금 − 계획 소요(승차역→그 역)'로 다시 적고(= 실제로 탄 열차의 출발), 그 역을 지금 통과로 적는다. 사이 역은 ride-eta 가 시각표 비율로 채운다.
+var RS_SR_NEAR_M = 200, RS_SR_ACC_M = 100, RS_SR_AHEAD_MS = 270000, RS_SR_SNAP_MS = 150000;
+function rsSubResync(st, now, notes) {
+  var eta = st.eta, tr = st.trail || [], passes = eta && eta.passes, i, k;
+  if (!eta || !passes || st.wait || st.xw || st.xPend || st.dt || tr.length < 2 || !rsTtNow(st, eta, passes)) return false;
+  var maxIdx = rsMaxPass(eta); if (maxIdx < 1) return false;
+  var L = rsLegsOf(eta).filter(function (q) { return q.mode === 'sub' && q.bi <= maxIdx && maxIdx < q.ai; })[0];
+  if (!L) return false;
+  var a = tr[tr.length - 1], b = null;
+  if (now - a[0] > 30000 || (a[3] != null && a[3] > RS_SR_ACC_M)) return false;
+  for (i = tr.length - 2; i >= 0; i--) { if (a[0] - tr[i][0] >= 5000 && a[0] - tr[i][0] <= 90000 && (tr[i][3] == null || tr[i][3] <= RS_SR_ACC_M)) { b = tr[i]; break; } }
+  if (!b) return false;
+  var sb = rsStopOf(st, L.bi), best = null, bestD = 1e9, bestT = 0, s, da, db, tm, tzm = eta.tzOffsetMin != null && isFinite(+eta.tzOffsetMin) ? +eta.tzOffsetMin : 540;
+  if (!sb || !isFinite(sb.arrMs)) return false;
+  for (k = maxIdx + 1; k <= L.ai; k++) {
+    s = rsStopOf(st, k); if (!s || !isFinite(s.lat) || !isFinite(s.lng) || !isFinite(s.arrMs)) continue;
+    da = rsDistM(a[1], a[2], s.lat, s.lng); db = rsDistM(b[1], b[2], s.lat, s.lng);
+    if (da > RS_SR_NEAR_M || db > RS_SR_NEAR_M) continue;
+    tm = st.etaMs && st.etaMs[k] != null && isFinite(st.etaMs[k]) ? +st.etaMs[k] : s.arrMs;
+    if (tm - a[0] < RS_SR_AHEAD_MS) continue;                   // 곧 닿을 역은 영점(ride-track)이 맞춘다
+    if (da < bestD) { bestD = da; best = s; bestT = tm; }
+  }
+  if (!best) return false;
+  var bdep = Math.round(a[0] - (best.arrMs - sb.arrMs)), hb = -1;
+  var bxE = st.bl && st.bl.x && st.bl.x.i === L.bi && st.bl.x.early != null && isFinite(+st.bl.x.early) ? +st.bl.x.early : null;
+  if (bxE != null && Math.abs(bxE - bdep) <= RS_SR_SNAP_MS) bdep = Math.round(bxE);          // 환승역에서 보류해 둔 이른 시각표 열차와 맞으면 그 열차 출발로
+  for (k = passes.length - 1; k >= 0; k--) { if (passes[k].idx > L.bi && passes[k].idx <= L.ai) passes.splice(k, 1); else if (passes[k].idx === L.bi) hb = k; }
+  if (hb >= 0) { if (bdep < passes[hb].ms) passes[hb] = { idx: L.bi, ms: bdep, src: 'gps' }; } else passes.push({ idx: L.bi, ms: bdep, src: 'gps' });
+  passes.push({ idx: best.i, ms: a[0], src: 'gps' });
+  if (st.notYet) for (k = L.bi; k <= best.i; k++) delete st.notYet[k];
+  var fd = st.fired || (st.fired = {}), tgs = st.cfg && st.cfg.targets, r2;
+  if (tgs) for (k = 0; k < tgs.length; k++) if (tgs[k] && tgs[k].nodeIdx < best.i) for (r2 = 0; r2 <= 2; r2++) fd[tgs[k].nodeIdx + '_' + r2] = 1;
+  notes.push('지하철 앞 열차 재동기 ' + best.i + '번(표시보다 ' + Math.round((bestT - a[0]) / 60000) + '분쯤 일찍 · ' + Math.round(bestD) + 'm) — 승차 ' + L.bi + '번 출발을 ' + new Date(bdep + tzm * 60000).toISOString().slice(11, 16) + '로');
+  return true;
+}
+
 // 다음 호출까지 몇 ms 기다릴지 — 표시 도착 시각(정류장·역) 앞 nearBeforeSec ~ 뒤 nearAfterSec 안이면 짧게(영점이 도착 5초 안에 잡히게), 아니면 기본.
 // ★ s266 (YJ: 환승을 위한 하차 전후 3분 · 탑승 전후 3분은 GPS 를 촘촘히 돌려 환승 목적지 도착·환승 대중교통 탑승을 정확히 확인): 모든 구간의 승차 노드(탑승)와 마지막이 아닌 구간의 하차 노드(환승 하차)의
 //   표시 시각 앞뒤 RS_XFER_WIN_MS 안이면 짧은 간격(nearStepMs) — 승차 대기 중이어도 적용한다.
@@ -1808,7 +1885,7 @@ function rsBlApplyX(st, req, now, notes) {
   //   '목적지 도착'이 7분 넘게 일찍 울렸다): 계획의 승차 시각은 걷는 시간을 넣어 이미 시각표에서 잡은 것이다. 시각표(table) 답이 그보다 RS_BLX_EARLY_TT_MS 넘게 이르면 걷다가 놓치는 차 — 계획 시각을 그대로 둔다(그 차를 정말 탔다면 위치 이동(rsXGo)이 잡는다).
   //   실시간(realtime) 답은 승강장에서 보이는 차라 그대로 받는다.
   if (b.src === 'table' && x.arrMs != null && isFinite(x.arrMs) && +b.ms < x.arrMs - RS_BLX_EARLY_TT_MS) {
-    bx.ms = Math.round(x.arrMs); bx.src = 'plan'; delete bx.tn;
+    bx.ms = Math.round(x.arrMs); bx.src = 'plan'; delete bx.tn; bx.early = Math.round(+b.ms);      // s500: 보류한 이른 열차 — 그 차를 정말 탔다는 위치 증거(rsXGo)가 오면 탄 시각으로 쓴다
     notes.push('환승 다음 차(table)가 계획 승차보다 ' + Math.round((x.arrMs - +b.ms) / 1000) + '초 일러 걷는 사이 놓치는 차 — 계획 시각 그대로');
     return;
   }
@@ -2147,6 +2224,7 @@ function rideStandby(req) {
     });
   }
   if (!dtHold && rsResync(st, now, notes)) newPass = true;
+  else if (!dtHold && rsSubResync(st, now, notes)) newPass = true;      // s500: 지하철 — 계획보다 앞 열차를 탔으면 위치로 다시 맞춘다
   if (!dtHold && st.cfg && st.cfg.pfLive === true && rsFuse(st, fx, now, notes)) newPass = true;   // 2.6) 새 위치 판단기 보정(실험 · 설정에서 켠 때만)   // 2.5) 버스: 오래 끊겼던 GPS 가 돌아오면 앞쪽 정류장 통과로 다시 맞춘다(시각표 기준 여정은 시각표가 이어가므로 해당 없음)
   // 3) 도착 시각 계산
   var nyList = [], nk;

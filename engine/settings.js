@@ -75,7 +75,7 @@ function settingsFacts(f) {
     id: settingsStr(f.id, 12), np: {}, npd: settingsFlag(f.npd, false), rl: settingsFlag(f.rl, true), th: f.th === 'dark' ? 'dark' : 'pastel',
     sam: settingsFlag(f.sam, false), samw: settingsFlag(f.samw, false), ig: f.ig == null ? null : settingsFlag(f.ig, false), gr: f.gr == null ? null : settingsFlag(f.gr, false), sup: f.sup == null ? null : settingsFlag(f.sup, true), errn: Math.max(0, Math.min(999, Math.floor(Number(f.errn) || 0))),
     cm: f.cm == null ? null : settingsFlag(f.cm, false), ovl: f.ovl == null ? null : settingsFlag(f.ovl, false),
-    cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false), cmm: settingsFlag(f.cmm, false),          // s491 cmm: 장소 칸을 누르면 지도 팝업(새 앱만)
+    cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false), cmm: settingsFlag(f.cmm, false), cmv: settingsFlag(f.cmv, false),          // s500 cmv: 출퇴근 환승역 칸(새 앱만)          // s491 cmm: 장소 칸을 누르면 지도 팝업(새 앱만)
                                                          // s278: 새 앱은 출퇴근 브리핑을 설정 화면 안에 그대로 펼친다(옛 앱은 '시간 · 장소 · 요일 설정' 줄 → 하위 화면)
     cmf: f.cmf && typeof f.cmf === 'object' ? settingsPageFacts(f.cmf) : null,
     cmb: (f.cmf && Array.isArray(f.cmf.bus)) ? f.cmf.bus.slice(0, 12).map(function (x) { return settingsStr(x, 60).trim(); }) : [],
@@ -220,7 +220,9 @@ var SETTINGS_ASK = { askbat: 1, asksam: 1, askovl: 1 };      // 처음 설치 �
 var SETTINGS_DAY_NM = ['일', '월', '화', '수', '목', '금', '토'];
 var SETTINGS_BK = ['알 수 없음', '활성', '작업 집합', '자주 사용', '드물게 사용', '제한'];
 var SETTINGS_PICK = { from: ['출근 출발지 (집 근처)', '지하철·버스 (예: 아라)', '현재 위치 기준'], to: ['출근 도착지 (회사 근처)', '지하철·버스 (예: 강남)', '현재 위치 기준'],
-                      eFrom: ['퇴근 출발지', '비우면 회사 근처 역', '출근 도착지와 같음'], eTo: ['퇴근 도착지', '비우면 집 근처 역', '출근 출발지와 같음'] };
+                      eFrom: ['퇴근 출발지', '비우면 회사 근처 역', '출근 도착지와 같음'], eTo: ['퇴근 도착지', '비우면 집 근처 역', '출근 출발지와 같음'],
+                      via: ['출근 환승역', '지하철역 (예: 아라)', '앱이 골라요'], eVia: ['퇴근 환승역', '지하철역 (예: 아라)', '출근 환승역 그대로'] };      // s500 환승역(새 앱 cmv — 지하철역만)
+var SETTINGS_VIA = { via: 1, eVia: 1 };
 var SETTINGS_PICK_MAX = 12, SETTINGS_BUS_MAX = 5;
 
 function settingsHm(v, def) { return (typeof v === 'string' && /^([01]?\d|2[0-3]):[0-5]\d$/.test(v)) ? ('0' + v.split(':')[0]).slice(-2) + ':' + v.split(':')[1] : def; }
@@ -279,7 +281,7 @@ function settingsPageFacts(pf) {
     errs: (Array.isArray(pf.errs) ? pf.errs : []).slice(-40).map(function (e) { e = e && typeof e === 'object' ? e : {}; return { t: settingsStr(e.t, 24), m: settingsStr(e.m, 300), f: settingsStr(e.f, 200), s: settingsStr(e.s, 600), n: settingsInt(e.n, 1, 9999, 1) }; }),
     roam: settingsInt(pf.roam, 2, 10, 6), wleft: settingsFlag(pf.wleft, false), wl: settingsWlList(pf.wl), wd: settingsWlDraft(pf.wd), mOn: settingsFlag(pf.mOn, false), eOn: settingsFlag(pf.eOn, false),
     morn: settingsHm(pf.morn, '07:30'), eve: settingsHm(pf.eve, '18:30'), days: days,
-    from: settingsStr(pf.from, 60), to: settingsStr(pf.to, 60), eFrom: settingsStr(pf.eFrom, 60), eTo: settingsStr(pf.eTo, 60),
+    from: settingsStr(pf.from, 60), to: settingsStr(pf.to, 60), eFrom: settingsStr(pf.eFrom, 60), eTo: settingsStr(pf.eTo, 60), via: settingsStr(pf.via, 60), eVia: settingsStr(pf.eVia, 60),
     pop: settingsFlag(pf.pop, false),                                                       // 팝업(가운데 창)으로 열린 화면 — 뒤로 가기 줄 없이
     cb: (pf.cb && typeof pf.cb === 'object') ? { kind: pf.cb.kind === 'eve' ? 'eve' : 'morn', title: settingsStr(pf.cb.title, 80), body: settingsStr(pf.cb.body, 900) } : null,
     sub: pf.sub === 'tp' ? 'tp' : (pf.sub === 'pick' ? 'pick' : ''),
@@ -535,6 +537,7 @@ function settingsCpkStn(nm) {                                       // 역 이�
 }
 function settingsPageCpk(f) {
   var c = f.cpk || { k: 'from', q: '', sel: null, gps: null, bus: [], pl: [] }, P = SETTINGS_PICK[c.k], q = c.q.trim(), sel = c.sel;
+  if (SETTINGS_VIA[c.k]) return settingsPageCpkVia(f, c, P, q, sel);
   var k = [settingsTitleN(P[0], 4),
     { t: 'inbar', key: 'cpkq', hint: P[1].replace(/^지하철·버스/, '역 · 정류장 · 장소'), value: c.q, maxlen: 60, h: 44, size: 14, r: 9, fill: 'bg', line: 'border2', nobtn: true, btn: '찾기', onc: 'gold', watch: true, pad: [0, 0, 0, 6], act: settingsCall('cpk.go'), eact: settingsCall('cpk.go') }];
   var rows = [];
@@ -560,6 +563,29 @@ function settingsPageCpk(f) {
   k.push({ t: 'tmap', h: 230, r: 12, act: settingsCall('cpk.map'), pad: [0, 0, 0, 0], pts: [pin], foc: 0, fz: 17, pk: 1 });          // s492 pk: 끌기 · 확대 · ± 단추 · 누르면 그 자리(새 앱) — 옛 앱은 모르는 칸이라 예전처럼 누르기만
   var line = sel ? (sel.nm + ' · ' + SETTINGS_CPK_KIND[sel.s]) : (c.k === 'from' ? '아직 고르지 않았어요 · 비워 두면 현재 위치 기준이에요' : (c.k === 'to' ? '아직 고르지 않았어요' : '아직 고르지 않았어요 · 비워 두면 출근의 반대편을 써요'));
   k.push({ t: 'text', s: line, size: 12.5, bold: !!sel, color: sel ? 'text' : 'sub', lh: 1.45, pad: [0, 8, 0, 12] });
+  k.push(settingsRowN([settingsBtnN('비우기', 'cpk.clear', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('취소', 'cpk.cancel', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('저장', 'cpk.save', { size: 14, h: 44, gold: true })], 0));
+  return [settingsPanelN(k, f.pop ? 20 : 8)];
+}
+// s500 환승역 고르기(지하철역만): 입력칸 · 역 후보 · 고른 역 지도(누르기 없음) · 비우기/취소/저장. 저장하는 일은 앱(CpkCore) — 역은 이름만.
+function settingsPageCpkVia(f, c, P, q, sel) {
+  var k = [settingsTitleN(P[0], 4),
+    { t: 'inbar', key: 'cpkq', hint: P[1], value: c.q, maxlen: 60, h: 44, size: 14, r: 9, fill: 'bg', line: 'border2', nobtn: true, btn: '찾기', onc: 'gold', watch: true, pad: [0, 0, 0, 6], act: settingsCall('cpk.go'), eact: settingsCall('cpk.go') }];
+  var rows = [];
+  if (q && !(sel && sel.nm === q)) {
+    var st = settingsStnFind(q), nU = 0;
+    st.u.forEach(function (u) {
+      if (nU >= 6) return; nU++;
+      var tt = (typeof u.la === 'number' && typeof u.lo === 'number') ? (u.la.toFixed(6) + '|' + u.lo.toFixed(6) + '|') : '';
+      rows.push({ t: 'sug', badge: '지하철', bc: '#0a84ff', name: u.n, sub: u.l.replace(/^지하철 · /, ''), act: { a: 'call', v: 'cpk.u', id: u.n, t: tt } });
+    });
+  }
+  if (rows.length) { rows[rows.length - 1].last = true; rows.forEach(function (r) { k.push(r); }); k.push({ t: 'spacer', h: 6 }); }
+  else if (q && !(sel && sel.nm === q)) k.push(settingsSmallN('맞는 지하철역이 없어요. 역 이름으로 찾아 주세요.', 0, 6));
+  var g = sel ? (settingsCpkGeo(sel) || settingsCpkStn(sel.nm)) : (q ? settingsCpkStn(q) : null);
+  if (g) k.push({ t: 'tmap', h: 180, r: 12, act: settingsCall('cpk.noop'), pad: [0, 0, 0, 0], pts: [{ la: g[0], lo: g[1], k: 's', n: '', l: sel ? sel.nm : q }], foc: 0, fz: 15 });
+  var line = sel ? (sel.nm.replace(/역$/, '') + '역에서 갈아타요') : (c.k === 'eVia' ? '아직 고르지 않았어요 · 비워 두면 출근 환승역을 거꾸로 써요' : '아직 고르지 않았어요 · 비워 두면 앱이 가장 빠른 곳을 골라요');
+  k.push({ t: 'text', s: line, size: 12.5, bold: !!sel, color: sel ? 'text' : 'sub', lh: 1.45, pad: [0, 8, 0, 6] });
+  k.push(settingsSmallN('이 역을 거치는 경로로 [출근하기] · 브리핑 소요 시간을 찾아요. 그 역을 거쳐 갈 수 없으면 평소 경로를 보여 드려요.', 0, 12));
   k.push(settingsRowN([settingsBtnN('비우기', 'cpk.clear', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('취소', 'cpk.cancel', { size: 13, h: 44, tc: 'sub' }), settingsBtnN('저장', 'cpk.save', { size: 14, h: 44, gold: true })], 0));
   return [settingsPanelN(k, f.pop ? 20 : 8)];
 }
@@ -629,6 +655,13 @@ function settingsCmInline(f, info) {
     if (rows.length) { rows[rows.length - 1].last = true; rows.forEach(function (r) { k.push(r); }); k.push({ t: 'spacer', h: 8 }); }
     else if (q) k.push(settingsSmallN('맞는 역이나 정류장을 찾지 못했어요. 그대로 저장해도 돼요.', 0, 8));
   };
+  // s500 (YJ: "출퇴근 경로설정 시 중간에 +버튼을 만들어서 어느 역에서 환승할지 사용자가 설정하는 칸"): 출발 · 도착 칸 바로 아래 '+ 환승할 역 정하기' — 누르면 지도 팝업(cpk, 지하철역만).
+  //   정해 두면 '환승 · 아라역 ›'. [출근하기] · 브리핑의 경로 탐색이 그 역을 거친다(못 거치면 평소 경로).
+  var viaRow = function (x) {
+    if (!(f.cmm && f.cmv)) return;
+    var sv = (cf[x] || '').trim();
+    k.push({ t: 'button', s: sv ? ('환승 · ' + sv.replace(/역$/, '') + '역  ›') : (x === 'eVia' ? '+ 퇴근 환승역 정하기' : '+ 환승할 역 정하기'), size: 13, h: 36, r: 9, bold: !!sv, al: sv ? 'left' : 'center', fill: 'bg', line: 'border2', tc: sv ? 'text' : 'sub', pad: [0, 8, 0, 8], act: settingsCall('cpk.open.' + x) });
+  };
   var pair = function (a, b, mt) {
     if (f.cmh) {                                                    // 출발지 · 도착지를 가로로(새 앱 cmh)
       k.push({ t: 'row', gap: 10, pad: [0, mt, 0, 5], kids: [settingsLabelN(SETTINGS_PICK[a][0], 0), settingsLabelN(SETTINGS_PICK[b][0], 0)] });
@@ -639,8 +672,10 @@ function settingsCmInline(f, info) {
     }
   };
   pair('from', 'to', 0);
+  viaRow('via');
   k.push(settingsSmallN(f.cmm ? '누르면 지도가 열려요. 지하철역 · 버스정류장 · 장소를 찾거나 지도를 눌러 정할 수 있어요. 비워두면 현재 위치 기준이에요.' : '지하철역과 버스정류장 모두 입력할 수 있어요. 검색 목록의 지하철/버스 표시로 구분돼요. 비워두면 현재 위치 기준이에요.', 0, 10));
   pair('eFrom', 'eTo', 0);
+  viaRow('eVia');
   k.push(settingsSmallN(settingsEveHint(cf), 0, 12));
   settingsCmRest(k, cf);
   return k;

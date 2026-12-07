@@ -91,7 +91,10 @@ function cbPlan(inp) {
   var g = (inp.gps && typeof inp.gps === 'object') ? inp.gps : null;
   var gla = g ? cbNum(g.lat) : null, gln = g ? cbNum(g.lng) : null;
   var la = fromStn ? fromStn.lat : (gla != null ? gla : CB_DEF_LAT), ln = fromStn ? fromStn.lng : (gln != null ? gln : CB_DEF_LNG);
-  return { kind: kind, from: pr[0], to: pr[1], fromStn: fromStn, toStn: toStn, la: la, ln: ln };
+  // s500 (YJ: 출퇴근 경로에 환승할 역을 정한다 — '+' 칸): 출근 = via, 퇴근 = eVia(비었고 퇴근 장소를 따로 안 정했으면 출근 환승역을 그대로 — 같은 길을 거꾸로 간다). 지하철역 이름만.
+  var vp = kind === 'morn' ? cbPlace(inp.via) : (cbPlace(inp.eVia) || ((cbPlace(inp.eFrom) || cbPlace(inp.eTo)) ? null : cbPlace(inp.via)));
+  var viaStn = vp ? cbFindStn(vp.nm) : null;
+  return { kind: kind, from: pr[0], to: pr[1], fromStn: fromStn, toStn: toStn, la: la, ln: ln, viaStn: viaStn };
 }
 
 function cbKst(ms) { var d = new Date(Number(ms) + 9 * 3600000); return { y: d.getUTCFullYear(), dow: d.getUTCDay(), h: d.getUTCHours(), yday: Math.floor((Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - Date.UTC(d.getUTCFullYear(), 0, 1)) / 86400000) }; }
@@ -202,8 +205,10 @@ function cbCompose(plan, ctx, wF0, wT0) {
   if (peak) recs.push(isMorn ? '피크 시간이에요, 5분만 일찍 나서면 여유로워요' : '퇴근 피크예요, 한 정거장 늦은 열차가 한산할 수 있어요');
   recs.slice(0, 3).forEach(function (r) { lines.push('· ' + r); });
   lines.push(cbClosing(plan.kind, nowMs, wF, ctx.cheer));
-  var title = (isMorn ? '출근길 브리핑' : '퇴근길 브리핑') + (fromStn && toStn ? ' · ' + fromStn.name + '→' + toStn.name : '');
+  var vNm = (fromStn && toStn && plan.viaStn && plan.viaStn.name && plan.viaStn.name !== fromStn.name && plan.viaStn.name !== toStn.name) ? plan.viaStn.name : '';
+  var title = (isMorn ? '출근길 브리핑' : '퇴근길 브리핑') + (fromStn && toStn ? ' · ' + fromStn.name + '→' + (vNm ? vNm + '→' : '') + toStn.name : '');
   var route = (fromStn && toStn) ? { from: { name: fromStn.name, lat: fromStn.lat, lng: fromStn.lng, bus: !!fromStn.bus }, to: { name: toStn.name, lat: toStn.lat, lng: toStn.lng, bus: !!toStn.bus } } : null;
+  if (route && plan.viaStn && plan.viaStn.name && plan.viaStn.name !== fromStn.name && plan.viaStn.name !== toStn.name) route.via = plan.viaStn.name;      // s500: [출근하기] 경로 탐색이 이 역을 거친다
   return { v: CB_V, kind: plan.kind, title: title, body: lines.join('\n'), route: route };
 }
 function cbBrief(inp, wF, wT) {

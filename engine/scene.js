@@ -193,6 +193,10 @@ function sceneDecide(inp, wx) {
   if (!locked) { out.mode = "idle"; look.place = scenePlace(look, seedStr, nowMs); look.placeKo = SCENE_PLACE_KO[look.place]; look.pdir = scenePanDir(seedStr, nowMs); out.tag = ""; out.fill = inp.routeShown !== true; return out; }                     // (YJ 10-29) 평소엔 안내 글(지하철을 타면…)을 달지 않는다
   if (!nodes.length) return out;
   var here = Math.max(0, Math.min(isFinite(inp.here) ? inp.here | 0 : 0, nodes.length - 1)), leg = sceneLegNode(nodes, here), j;
+  // ★ s500 (YJ: "아라역 도착하면 대기는 역에서 해야지 계속 버스 라인에서 하고있어"): 환승 대기(탑승 엔진 state.xw — 앱이 xw 로 옮겨 준다) 중이면
+  //   내린 버스 구간(here)이 아니라 다음에 탈 구간을 기다리는 장면 — 지하철이면 역 안 승강장, 버스면 정류장.
+  var xw = (inp.xw != null && isFinite(inp.xw)) ? inp.xw | 0 : -1;
+  if (xw > here && xw < nodes.length && sceneIsTr(nodes[xw])) { leg = { i: xw, n: nodes[xw] }; here = xw - 1; }
   if (!leg) return out;
   var n = leg.n, bb = sceneBounds(nodes, leg.i), first = bb[0], last = bb[1], firstTr = -1, bus = !!n.isBus;
   for (j = 0; j < nodes.length; j++) if (!nodes[j].isOrigin && !nodes[j].isWalk && (nodes[j].isBus || nodes[j].isSub)) { firstTr = j; break; }

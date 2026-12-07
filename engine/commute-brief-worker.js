@@ -21,6 +21,7 @@ async function cbEta(plan, nowMs, env, ctx) {
     var a = plan.fromStn, b = plan.toStn;
     if (!a || !b || a.lat == null || b.lat == null || typeof handleRouteV2 !== "function" || typeof SUBWAY_BUNDLE === "undefined") return null;
     var qs = "SX=" + a.lng + "&SY=" + a.lat + "&EX=" + b.lng + "&EY=" + b.lat + "&baseMs=" + nowMs + "&SN=" + encodeURIComponent(a.name) + "&EN=" + encodeURIComponent(b.name);
+    if (plan.viaStn && plan.viaStn.name && plan.viaStn.name !== a.name && plan.viaStn.name !== b.name) qs += "&via=" + encodeURIComponent(plan.viaStn.name);      // s500: 정한 환승역
     var u = new URL("https://route.internal/route-v2-app?" + qs), rq = new Request(u.toString(), { method: "GET" });
     var res = await Promise.race([handleRouteV2(rq, env, u, SUBWAY_BUNDLE, ctx), new Promise(function (r) { setTimeout(function () { r(null); }, 2800); })]);
     if (!res || !res.ok) return null;
