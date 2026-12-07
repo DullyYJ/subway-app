@@ -157,7 +157,7 @@ ok(odd.ok && all(odd).find(n => n.t === 'field').value.length === 12, '이상한
   });
   ok(PG('cm', { sub: 'tp', tp: { t: 'morn', ap: 'am', h: 7, m: 30 } }).body[0].s === '\u2039 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \uc54c\ub9bc' && PG('cm', { sub: 'pick', pick: { k: 'to', q: '' } }).body[0].s === '\u2039 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \uc54c\ub9bc', '시각/장소 고르기의 뒤로 단추는 출퇴근 브리핑 알림으로 돌아간다');
   // 행동 이름은 허용 목록 모양만
-  const ALLOW = /^(pg\.(back|arr|gw|sam)|cpk\.(u|map|go|clear|cancel|save|b\.[0-4]|p\.[0-4]|open\.(from|to|eFrom|eTo))|wl\.(add|edit\.[0-5]|del|save|cancel|day\.[0-6]|preset\.(weekday|weekend|all)|ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.(0|5|10|15|20|25|30|35|40|45|50|55|dn|up))|pol\.(privacy|location|opensource)|erl\.(copy|clear)|locd\.(ok|no)|ask\.(ok|no)|sam\.open|bat\.req|ovl\.diag|pf\.(live|rec)|dev\.(start\.(all|plain|reco|alert2|alert1|quit)|stop)|arr\.(t\.(morning|lunch|night|shop)|demo|stat)|gw\.(add\.(hb|hw|vb|vw)|roam\.(dn|up)|left\.(on|off))|cm\.(day\.[0-6]|preset\.(weekday|weekend|all)|tp\.(morn|eve)|test|pick\.(from|to|eFrom|eTo))|cmb\.(ok|go)|tp\.(ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.([0-9]|[1-5][05])|ok|cancel)|pk\.(save|clear|cancel|u\.\d{1,2}|b\.\d{1,2}))$/;
+  const ALLOW = /^(pg\.(back|arr|gw|sam)|cpk\.(u|map|noop|go|clear|cancel|save|b\.[0-4]|p\.[0-4]|open\.(from|to|eFrom|eTo|via|eVia))|wl\.(add|edit\.[0-5]|del|save|cancel|day\.[0-6]|preset\.(weekday|weekend|all)|ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.(0|5|10|15|20|25|30|35|40|45|50|55|dn|up))|pol\.(privacy|location|opensource)|erl\.(copy|clear)|locd\.(ok|no)|ask\.(ok|no)|sam\.open|bat\.req|ovl\.diag|pf\.(live|rec)|dev\.(start\.(all|plain|reco|alert2|alert1|quit)|stop)|arr\.(t\.(morning|lunch|night|shop)|demo|stat)|gw\.(add\.(hb|hw|vb|vw)|roam\.(dn|up)|left\.(on|off))|cm\.(day\.[0-6]|preset\.(weekday|weekend|all)|tp\.(morn|eve)|test|pick\.(from|to|eFrom|eTo))|cmb\.(ok|go)|tp\.(ap\.(am|pm)|h\.([1-9]|1[0-2])|m\.([0-9]|[1-5][05])|ok|cancel)|pk\.(save|clear|cancel|u\.\d{1,2}|b\.\d{1,2}))$/;
   names.concat(['tp', 'pick']).forEach(p => {
     const sc = p === 'tp' ? PG('cm', { sub: 'tp', tp: { t: 'eve', ap: 'pm', h: 6, m: 30 } }) : p === 'pick' ? PG('cm', { sub: 'pick', pick: { k: 'to', q: '강' }, bus: ['강남역', '강남역', '강동'] }) : PG(p, {});
     const bad = acts(sc).filter(a => !(a.a === 'call' && ALLOW.test(a.v)));
@@ -473,6 +473,20 @@ ok(odd.ok && all(odd).find(n => n.t === 'field').value.length === 12, '이상한
     ok(/출근하기/.test(JSON.stringify(E.settingsScreen({ cap: 8, p: 'cmb' }, { pf: { cb: { kind: 'morn', title: 't', body: 'a\nb' } } }).body)), 's281: 출근 알림은 [출근하기]');
   }
   ok(E.settingsScreen({ cap: 8 }, Object.assign({}, base, { cmi: 1, cmf })).rev !== E.settingsScreen({ cap: 8 }, Object.assign({}, base, { cmi: 1, cmf: Object.assign({}, cmf, { days: [0] }) })).rev, '요일이 바뀌면 rev 가 바뀐다(앱이 다시 그린다)');
+}
+// s500 (YJ: 출퇴근 경로설정 시 중간에 + 버튼 — 어느 역에서 환승할지): 새 앱(cmv)만 출발 · 도착 아래 '+ 환승할 역 정하기' · 정하면 '환승 · 아라역' · 팝업은 지하철역만
+{
+  const base = { cmi: 1, cmh: 1, cmm: 1, cm: 1, cmf: { on: true, nat: true, nv: true, from: '계양', to: '원인재', days: [1, 2, 3, 4, 5] } };
+  const btns = (f) => flat(E.settingsScreen({ cap: 8 }, f).body).filter(n => n.t === 'button' && n.act && /^cpk\.open\.(via|eVia)$/.test(n.act.v));
+  ok(btns(base).length === 0, '옛 앱(cmv 없음)에는 환승역 칸이 없다');
+  const b1 = btns(Object.assign({}, base, { cmv: 1 }));
+  ok(b1.length === 2 && b1[0].s === '+ 환승할 역 정하기' && b1[0].act.v === 'cpk.open.via' && b1[1].act.v === 'cpk.open.eVia', '새 앱: + 환승할 역 정하기 ' + JSON.stringify(b1.map(b => b.s)));
+  const b2 = btns(Object.assign({}, base, { cmv: 1, cmf: Object.assign({}, base.cmf, { via: '아라' }) }));
+  ok(b2[0].s.indexOf('환승 · 아라역') === 0 && b2[0].tc === 'text', '정한 환승역 ' + b2[0].s);
+  const pv = E.settingsScreen({ cap: 8, p: 'cpk' }, { pf: { pop: true, cpk: { k: 'via', q: '아라', sel: null, bus: [{ n: '아라역7번출구', a: 'x', la: 37.59, lo: 126.71 }], pl: [] } } });
+  const fl = flat(pv.body), sg = fl.filter(n => n.t === 'sug');
+  ok(pv.ok && sg.length > 0 && sg.every(n => n.badge === '지하철') && JSON.stringify(pv).indexOf('출근 환승역') >= 0, '환승역 팝업: 지하철 후보만 ' + sg.map(n => n.badge + n.name).join());
+  ok(!JSON.stringify(pv).includes('cpk.map') && !JSON.stringify(pv).includes('cpk.b.'), '지도 누르기 · 버스 후보 없음');
 }
 (async () => {
   const tmp = path.join(os.tmpdir(), 'rv2_set_' + process.pid + '.mjs');

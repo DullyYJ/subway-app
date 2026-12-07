@@ -203,5 +203,14 @@ const S = (name, line) => N({ name, isSub: true, lineName: line || '2호선' }),
     assert.strictEqual(decide({ locked: true, nodes: [] }, null).mode, null); assert.strictEqual(decide({ locked: true, here: 99, nodes: BUS }, null).mode, 'alight'); assert.strictEqual(decide(null, null).mode, 'idle');
     assert.strictEqual(decide({ locked: true, here: -5, nodes: BUS }, null).mode, 'wait');
   });
+  await t('s500 환승 대기(xw)면 내린 버스 정류장이 아니라 다음에 탈 지하철 역 안에서 기다린다', () => {
+    const nodes = [O, B('해든초', '991'), B('아라역7번출구', '991'), S('아라', '인천1호선'), S('계양', '인천1호선')];
+    const a = decide({ locked: true, here: 2, boarded: true, nodes }, null);
+    assert.ok(a.mode === 'alight' && a.venue === 'bus', '예전: ' + a.mode + a.venue);
+    const b = decide({ locked: true, here: 2, boarded: true, nodes, xw: 3 }, null);
+    assert.ok(b.mode === 'wait' && b.venue === 'sub' && b.inside === true && b.sta === '아라' && /인천1호선 열차를 기다리는 중/.test(b.tag), JSON.stringify([b.mode, b.venue, b.sta, b.tag]));
+    const c = decide({ locked: true, here: 2, boarded: true, nodes, xw: 9 }, null);
+    assert.strictEqual(c.mode, 'alight', '이상한 xw 는 무시');
+  });
   console.log(pass + ' pass, ' + fail + ' fail'); process.exit(fail ? 1 : 0);
 })();

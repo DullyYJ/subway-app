@@ -9,6 +9,19 @@ const t = (name, fn) => { try { fn(); pass++; console.log('  ok  ', name); } cat
 const AT = (s) => Date.parse(s);
 const WX = { temp: 14, feel: 11, hum: 60, tmin: 9, tmax: 21, rain: 30, txt: '구름', uv: 3, wind: 10 };
 
+t('s500 환승역: 출근 via · 퇴근 eVia(없고 퇴근 장소도 안 정했으면 출근 환승역) — route.via · 제목 A→환승→B', () => {
+  const nowMs = AT('2026-12-07T07:00:00+09:00');
+  const m = M.cbBrief({ kind: 'morn', nowMs, from: { nm: '계양' }, to: { nm: '원인재' }, via: { nm: '아라' } }, WX, WX);
+  assert.strictEqual(m.route.via, '아라'); assert.ok(/계양→아라→원인재/.test(m.title), m.title);
+  const e = M.cbBrief({ kind: 'eve', nowMs, from: { nm: '계양' }, to: { nm: '원인재' }, via: { nm: '아라' } }, WX, WX);
+  assert.strictEqual(e.route.via, '아라', '퇴근은 거꾸로 같은 환승역');
+  const e2 = M.cbBrief({ kind: 'eve', nowMs, from: { nm: '계양' }, to: { nm: '원인재' }, via: { nm: '아라' }, eFrom: { nm: '부평' } }, WX, WX);
+  assert.ok(!e2.route.via, '퇴근 장소를 따로 정했으면 출근 환승역을 쓰지 않는다');
+  const e3 = M.cbBrief({ kind: 'eve', nowMs, from: { nm: '계양' }, to: { nm: '원인재' }, via: { nm: '아라' }, eVia: { nm: '계산' } }, WX, WX);
+  assert.strictEqual(e3.route.via, '계산');
+  const n = M.cbBrief({ kind: 'morn', nowMs, from: { nm: '계양' }, to: { nm: '원인재' } }, WX, WX);
+  assert.ok(!n.route.via && !/→.*→/.test(n.title), '정하지 않으면 예전 그대로');
+});
 t('출근은 출발→도착, 퇴근은 출근의 반대', () => {
   const m = M.cbPlan({ kind: 'morn', from: { nm: '인하대' }, to: { nm: '강남' } });
   assert.strictEqual(m.fromStn.name, '인하대'); assert.strictEqual(m.toStn.name, '강남');

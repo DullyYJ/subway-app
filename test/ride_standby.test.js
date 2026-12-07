@@ -8,7 +8,7 @@ const path = require('path');
 const { rsRecoFresh, rsMonoPos, rideStandby, rsAlerts, handleRideStandby, rsPressQuery, rsAttachPressTT, rsPickMs, rsPickLive, rsAttachPressLive, rsFetchSeoulArrivals } = require(path.join(__dirname, '..', 'engine', 'ride-standby.js'));
 
 let pass = 0, fail = 0;
-const t = (name, fn) => { try { fn(); pass++; console.log('  ok  ', name); } catch (e) { fail++; console.log('  FAIL', name, '\n      ', String(e && e.message).split('\n')[0]); } };
+const t = (name, fn) => { try { fn(); pass++; console.log('  ok  ', name); } catch (e) { fail++; console.log('  FAIL', name, '\n      ', String(e && e.message).slice(0,400)); } };
 t('s271: 받아 둔 추천 글의 하차 N분 전 · 도착 예정 시각을 엔진이 지금 값으로 고친다(앱 계산 제거)', () => {
   const ARR = 1760000000000;   // KST 17:53
   const fr = rsRecoFresh(['🚉 하차 7분 전 · 부평 ☕', '하차 7분 전이에요.\n부평 도착 예정 07:30\n\n카푸치노'], ARR, ARR - 120000);
@@ -564,6 +564,41 @@ t('s293 환승 자동 탑승: 시각표 다음 차(bl.x)를 못 구해도 계획
   const a = stepX(r.state, D + 230000); assert.ok(a.state.xw && a.state.xw.i === 4, '230초: 아직 대기');
   const b = stepX(r.state, D + 241000);
   assert.ok(!b.state.xw && b.state.eta.passes.some(p => p.idx === 4 && p.ms === D), '4분 뒤: 시각표 출발로 확정 ' + JSON.stringify(b.state.xw));
+});
+// ★ s500 (YJ: "버스가 빨리 도착해서 06시08분 열차를 탔는데 계속 아라역 대기로 되어있어"): 지하역은 열차 안에서 위치가 끊긴다 — 다시 잡힌 한 점이 앞쪽 역 부근이면 탄 것
+t('s500 환승 자동 탑승(지하): 역에 있다가 위치가 끊긴 뒤 다시 잡힌 한 점이 1km 넘게 떨어진 앞 역 부근이면 탄 것 · 보류한 이른 시각표 열차를 탄 시각으로 · 뒤 시각이 당겨진다', () => {
+  const M = 1 / (111320 * Math.cos(LAT * Math.PI / 180)), lng4 = LNG0 + DL * 3;
+  let r = stepX(xferState(), at(12, 54, 10)); const D = r.state.etaMs[4];
+  const still = [0, 1, 2, 3].map(k => [at(12, 54, 15) + k * 10000, LAT, lng4 + (k % 2) * 2 * M, 10]);
+  r = stepX(r.state, at(12, 54, 50), { fixes: still });
+  const early = D - 4 * 60000;
+  r = stepX(r.state, at(12, 55, 0), { bl: { kind: 'sub', i: 4, at: at(12, 54, 58), ms: early, src: 'table' } });
+  assert.ok(r.state.xw && r.state.bl.x.early === early && r.notes.some(n => /놓치는 차/.test(n)), '이른 시각표 열차는 보류(대기 그대로) ' + JSON.stringify(r.state.bl));
+  const walkFar = stepX(r.state, early + 120000, { fixes: [[early + 110000, LAT, lng4 + 300 * M, 30]] });
+  assert.ok(walkFar.state.xw, '역 가까이(300m)면 아직 대기');
+  const far = stepX(r.state, early + 150000, { fixes: [[early + 140000, LAT, LNG0 + DL * 4 + 40 * M, 40]] });
+  assert.ok(!far.state.xw && far.state.eta.passes.some(p => p.idx === 4 && p.ms === early) && far.state.eta.passes.some(p => p.idx === 5 && p.ms === early + 140000), '자동 탑승 ' + JSON.stringify(far.state.eta.passes) + far.notes);
+  assert.ok(far.notes.some(n => /다시 잡힌 위치가 5번 역 부근/.test(n)), far.notes.join('|'));
+  assert.ok(far.state.etaMs[6] < D + 120000 - 60000, '뒤 시각이 당겨진다 ' + (far.state.etaMs[6] - D));
+  const noEarly = JSON.parse(JSON.stringify(r.state)); delete noEarly.bl.x.early;
+  const f2 = stepX(noEarly, early + 150000, { fixes: [[early + 140000, LAT, LNG0 + DL * 4 + 40 * M, 40]] });
+  assert.ok(!f2.state.xw && f2.state.eta.passes.some(p => p.idx === 4 && p.ms === at(12, 54, 45)), '보류한 열차가 없으면 역에서 마지막으로 본 시각 ' + JSON.stringify(f2.state.eta.passes));
+  const off = stepX(r.state, early + 150000, { fixes: [[early + 140000, LAT + 0.01, LNG0 + DL * 4, 40]] });
+  assert.ok(off.state.xw, '앞 역 부근이 아니면(1.1km 옆) 아니다');
+});
+// ★ s500 (YJ: "06시08분 열차를 탔는데 … 지금 경인교대인데 박촌이라고 나와"): 지하철 구간에서 계획보다 앞 열차를 탔으면 위치(두 점)로 다시 맞춘다
+t('s500 지하철 앞 열차 재동기: 표시 시각이 4분 반 넘게 남은 앞 역 200m 안에 두 점이 잡히면 그 역 통과 · 승차 출발을 거꾸로 · 뒤 시각이 당겨진다 · 곧 닿을 역은 영점에 맡긴다', () => {
+  const st0 = mkState(); st0.eta.nodes = st0.eta.nodes.map(n => n.isOrigin ? n : Object.assign({}, n, { isSub: true, isBus: false, lineName: '인천1호선' }));      // 앞 시험이 공유 노드를 버스로 바꿔 둔다
+  const near = (ms, i) => [[ms - 20000, LAT, LNG0 + DL * (i - 1) + 0.0003, 20], [ms, LAT, LNG0 + DL * (i - 1) + 0.0002, 20]];
+  const r = rideStandby({ nowMs: at(12, 53, 30), fixes: near(at(12, 53, 30), 4), state: JSON.parse(JSON.stringify(st0)) });
+  assert.ok(r.notes.some(n => /지하철 앞 열차 재동기 4번/.test(n)), 'N' + JSON.stringify(r.notes) + JSON.stringify(r.state.eta.passes) + r.state.trail.length);
+  const p4 = r.state.eta.passes.find(p => p.idx === 4), p1 = r.state.eta.passes.find(p => p.idx === 1);
+  assert.ok(p4 && p4.ms === at(12, 53, 30) && p1 && p1.ms === at(12, 53, 30) - 6 * 60000, JSON.stringify(r.state.eta.passes));
+  assert.ok(r.state.etaMs[5] <= at(12, 56, 0), '목적지 시각이 당겨진다 ' + new Date(r.state.etaMs[5]).toISOString());
+  const soon = rideStandby({ nowMs: at(12, 55, 0), fixes: near(at(12, 55, 0), 4), state: JSON.parse(JSON.stringify(st0)) });
+  assert.ok(!soon.notes.some(n => /지하철 앞 열차 재동기/.test(n)), '표시 시각(12:58)까지 3분이면 영점에 맡긴다');
+  const one = rideStandby({ nowMs: at(12, 53, 30), fixes: [[at(12, 53, 30), LAT, LNG0 + DL * 3, 20]], state: JSON.parse(JSON.stringify(st0)) });
+  assert.ok(!one.notes.some(n => /지하철 앞 열차 재동기/.test(n)), '한 점만으로는 아니다');
 });
 t('탑승 시트(환승): 일찍 누르면 예약(알약) → 도착 1분 반 전에 확정, 앞 구간 하차 전엔 안 나오고, 3분 넘게 안 누르면 알약·"환승하셨다면"', () => {
   const st0 = xferState(); st0.eta.passes = st0.eta.passes.slice(0, 2);
@@ -1194,10 +1229,10 @@ const liveHttpTest = async () => {
     const d = await post({}, pressReq(x0.state, N)); assert.ok(d.state, 'BUSAPI 바인딩이 없어도 동작');
   } finally { if (prev) global.ntEnsure = prev; else delete global.ntEnsure; }
 };
-liveHttpTest().then(() => { pass++; console.log('  ok   HTTP 처리: 서울 실시간 도착을 받으면 먼저 쓰고, 못 받거나 늦으면(3초) 시각표로'); }, (e) => { fail++; console.log('  FAIL HTTP 서울 실시간', String(e && e.message).split('\n')[0]); })
+liveHttpTest().then(() => { pass++; console.log('  ok   HTTP 처리: 서울 실시간 도착을 받으면 먼저 쓰고, 못 받거나 늦으면(3초) 시각표로'); }, (e) => { fail++; console.log('  FAIL HTTP 서울 실시간', String(e && e.message).slice(0,400)); })
   .then(() => blHttp()).then(() => { pass++; console.log('  ok   HTTP 처리: /board-live — 실시간 ↔ 시각표 맞춤 · 20분 넘게 남으면 시각표 · 응답 없으면 3초 안에 시각표 · 버스'); }, (e) => { fail++; console.log('  FAIL HTTP board-live', String(e && e.stack || e).split('\n').slice(0, 4).join(' | ')); })
   .then(() => mtHttp()).then(() => { pass++; console.log('  ok   HTTP 처리: s334 /board-live — 내 열차 번호(tn)로 찾기 · 승차 대기 답에 고른 열차 번호'); }, (e) => { fail++; console.log('  FAIL HTTP s334 mt', String(e && e.stack || e).split('\n').slice(0, 4).join(' | ')); })
-  .then(() => httpTest()).then(() => { pass++; console.log('  ok   HTTP 처리: 평문 JSON 도 gzip 으로 눌러 보낸 JSON 도 같은 답을 준다(데이터 절약)'); }, (e) => { fail++; console.log('  FAIL HTTP 처리', String(e && e.message).split('\n')[0]); })
+  .then(() => httpTest()).then(() => { pass++; console.log('  ok   HTTP 처리: 평문 JSON 도 gzip 으로 눌러 보낸 JSON 도 같은 답을 준다(데이터 절약)'); }, (e) => { fail++; console.log('  FAIL HTTP 처리', String(e && e.message).slice(0,400)); })
   .then(() => { console.log('ride_standby: pass', pass, 'fail', fail); process.exit(fail ? 1 : 0); });
 
 t('s266: 환승 하차·탑승 전후 3분은 승차 대기 중이어도 2.5초 간격(환승 목적지 도착 · 환승 대중교통 탑승 확인용), 그 밖은 5초', () => {

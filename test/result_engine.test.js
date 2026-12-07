@@ -361,5 +361,24 @@ ok(E.resultScreen({ cap: 11 }, { data: DATA }).ok === false, 'cap 12 미만이�
   const w = fs.readFileSync(R('engine/route-v2-worker.ascii.js'), 'utf8');
   ok(/\/\/ ===== RESULT ENGINE BEGIN =====/.test(w) && w.indexOf('if (url.pathname === "/screen/result") return handleScreenResult(request);') > 0, '워커에 내장됨');
 }
+// s500 (YJ: "나는 991 탔는데 77로 인식해"): 탑승 안내 중이면 실제로 탄 버스 번호(r.ride.bus)로 결과 카드 · 세부경로가 바뀐다 — 그 구간이 알려 준 번호(lane · altBus)일 때만
+{
+  const bp = { trafficType: 2, lane: [{ busNo: '77' }], altBus: ['77', '991'], altEnd: { '991': { n: '아라역6번출구', d: 80, la: 37.59, lo: 126.71 } }, sectionTime: 11, distance: 3000, startName: '해든초', endName: '아라역7번출구',
+    passStopList: { stations: [{ stationName: '해든초', y: 37.58, x: 126.70 }, { stationName: '아라역7번출구', y: 37.591, x: 126.711 }] } };
+  const path0 = { info: { totalTime: 30, tab: 'fast' }, subPath: [walk(3), bp, walk(4), sub('아라', '원인재', '인천1호선', 20)] };
+  const keep = JSON.stringify(path0);
+  const rp = E.resRideBus(path0, { on: 1, bus: ['991'] });
+  ok(rp.subPath[1].lane[0].busNo === '991' && rp.subPath[1].endName === '아라역6번출구' && rp.subPath[1].passStopList.stations[1].stationName === '아라역6번출구', '고른 번호 · 그 번호의 하차 정류장');
+  ok(JSON.stringify(path0) === keep, '원래 응답은 그대로');
+  ok(E.resRideBus(path0, { on: 1, bus: ['5'] }) === path0 && E.resRideBus(path0, { on: 1 }) === path0 && E.resRideBus(path0, null) === path0, '모르는 번호 · 번호 없음이면 그대로');
+  const conv = E.resConvertPath(rp);
+  ok(conv.sections[1].transportation.name === '991', '결과 카드 이름 991');
+  const sc = E.resultScreen({ cap: 40 }, { data: { result: { path: [path0] } }, tab: 'fast', ride: { on: 1, text: '탑승 중', bus: ['991'] }, now: Date.parse('2026-12-07T06:10:00+09:00'), tz: 540 });
+  ok(sc.ok && JSON.stringify(sc.body).indexOf('991') >= 0 && JSON.stringify(sc.body).indexOf('"77') < 0, '화면에 991 · 77 없음');
+  const v1 = E.resultScreen({ cap: 40 }, { data: { result: { path: [path0] }, via: { nm: '아라', ok: true } }, tab: 'fast', now: Date.parse('2026-12-07T06:10:00+09:00'), tz: 540 });
+  ok(JSON.stringify(v1.body).indexOf('아라역에서 갈아타는 경로예요') >= 0, 's500 환승역 경유 안내');
+  const v2 = E.resultScreen({ cap: 40 }, { data: { result: { path: [path0] }, via: { nm: '아라역', ok: false } }, tab: 'fast', now: Date.parse('2026-12-07T06:10:00+09:00'), tz: 540 });
+  ok(JSON.stringify(v2.body).indexOf('아라역을 거쳐 가는 경로를 찾지 못해') >= 0, 's500 못 거치면 알린다');
+}
 console.log(pass + ' 통과 / ' + fail + ' 실패');
 if (fail) process.exit(1);
