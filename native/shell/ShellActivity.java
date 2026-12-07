@@ -334,6 +334,7 @@ public class ShellActivity extends Activity {
         } }, 1500L);
         captureLastLoc();
         ioExec.execute(new Runnable() { @Override public void run() { main.post(new Runnable() { @Override public void run() { prefetchTabs(); } }); } });     // 켜는 즉시(0초) 모든 탭 화면을 병렬로 미리 받는다 — 캐시 파일 목록 훑기가 끝난 뒤(주 스레드가 파일을 확인하지 않게)
+        if (b == null) SplashAd.refreshLater(this, 5000L);          // s501: 켜고 5초 뒤 뒤에서 광고 목록 · 그림을 새로 받아 둔다(다음에 켤 때 쓴다 · 20분에 한 번까지)
         if (b == null && !kidsStart) showOpening();          // s373(YJ: 가족 화면으로 켜면 하단 탭 자리가 계속 초록으로 나온다): 오프닝(초록 바닥)은 가족 화면 아래에 깔려 탭 막대 자리만 비쳤다 — 가족 화면으로 시작할 땐 오프닝을 건너뛴다                                                 // 처음 켤 때만(화면 회전 같은 다시 만들기는 건너뜀): 길동무 친구들의 인사 2초 — 위 준비물은 뒤에서 이미 돌고 있다
     }
 
@@ -351,7 +352,7 @@ public class ShellActivity extends Activity {
             return OpenCore.helloFor(helloScript, OpenCore.slotFor(helloScript, cal.get(java.util.Calendar.HOUR_OF_DAY) + cal.get(java.util.Calendar.MINUTE) / 60.0));
         } catch (Throwable ignored) { return null; }
     }
-    private void showOpening() { OpenHost.show(this); }                          // 길동무 패밀리와 똑같은 오프닝 한 갈래(OpenHost)
+    private void showOpening() { OpenHost.show(this, RideService.running ? null : SplashAd.pick(this)); }          // 길동무 패밀리와 똑같은 오프닝 한 갈래(OpenHost) — s501: 서버가 켠 광고가 있으면 아래 20% 칸에 그림 한 장(탑승 안내 중에는 넣지 않는다)
 
     /** 앱을 켜면 출발지를 내 위치로 자동으로 잡는다(이미 경로를 보고 있거나 출발지를 골랐으면 건드리지 않는다). 권한 안내는 처음 한 번만 묻는다. */
     private void autoGps() {

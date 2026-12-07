@@ -21,7 +21,9 @@ public final class OpenHost {
     private static OpenView cur;
 
     /** 화면 맨 위에 오프닝을 얹는다(실패해도 앱은 그대로 열린다). 주 스레드에서, setContentView 뒤에 부른다. */
-    public static void show(Activity a) {
+    public static void show(Activity a) { show(a, null); }
+    /** s501: 광고(SplashAd 가 고른 그림 한 장)를 오프닝 아래 칸에 함께 — null 이면 예전 오프닝 그대로(길동무 패밀리는 늘 null). */
+    public static void show(Activity a, OpenView.Ad ad) {
         try {
             OpenCore.Script sc; InputStream in = a.getAssets().open("open.json");
             try { ByteArrayOutputStream bo = new ByteArrayOutputStream(); byte[] buf = new byte[4096]; int n; while ((n = in.read(buf)) > 0) bo.write(buf, 0, n); sc = OpenCore.parse(bo.toString("UTF-8")); } finally { in.close(); }
@@ -33,7 +35,7 @@ public final class OpenHost {
             String prev = ""; try { prev = sp.getString(K_LAST, ""); } catch (Throwable ignored) { }
             String[] ids = OpenCore.pickIds(sc, System.nanoTime() ^ cal.getTimeInMillis(), prev);          // 켤 때마다 친구 셋이 무작위로(방금 나온 조합은 피한다)
             try { sp.edit().putString(K_LAST, ids[0] + "," + ids[1] + "," + ids[2]).apply(); } catch (Throwable ignored) { }
-            final OpenView v = new OpenView(a, sc, sl, OpenCore.cast(sc, sl, ids), new OpenView.Done() { @Override public void onDone() { close(); } });
+            final OpenView v = new OpenView(a, sc, sl, OpenCore.cast(sc, sl, ids), new OpenView.Done() { @Override public void onDone() { close(); } }, ad);
             cur = v;
             a.addContentView(v, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         } catch (Throwable ignored) { cur = null; }

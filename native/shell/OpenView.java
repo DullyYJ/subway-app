@@ -31,12 +31,19 @@ import java.util.Map;
  */
 final class OpenView extends View {
     interface Done { void onDone(); }
+    /** s501 시작 화면 직접 광고: 오프닝 아래 20% 칸에 그림 한 장(SplashAd 가 골라 넘긴다). 없으면 예전 오프닝 그대로. */
+    static final class Ad {
+        String path = ""; int bg = 0xFFFFFFFF; boolean link;
+        Runnable shown, tap;              // 그림을 실제로 그렸다(하루 횟수 세기) · 광고 칸을 눌렀다(링크 열기)
+    }
+    static final float AD_FRAC = 0.20f;          // 광고 칸 높이 = 화면의 20%(권장 그림 1080×480)
 
     private final OpenCore.Script sc;
     private final OpenCore.Slot slot;
     private final OpenCore.Actor[] cast;
     private final Done done;
     private final float dp;
+    private final Ad ad; private Bitmap adBmp; private boolean adSeen, adFail; private float adTop = -1f;
     private long t0 = -1L; private boolean finished;
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Map<String, Bitmap> sheets = new HashMap<String, Bitmap>();
@@ -44,11 +51,31 @@ final class OpenView extends View {
     private final RectF rf = new RectF(); private final Rect src = new Rect(); private final RectF dst = new RectF(); private final Path path = new Path();
     private Shader sky, fade; private int skyW, skyH, fadeW, fadeH;
 
-    OpenView(Context ctx, OpenCore.Script script, OpenCore.Slot s, OpenCore.Actor[] c, Done d) {
-        super(ctx); sc = script; slot = s; cast = c; done = d; dp = ctx.getResources().getDisplayMetrics().density;
+    OpenView(Context ctx, OpenCore.Script script, OpenCore.Slot s, OpenCore.Actor[] c, Done d) { this(ctx, script, s, c, d, null); }
+    OpenView(Context ctx, OpenCore.Script script, OpenCore.Slot s, OpenCore.Actor[] c, Done d, Ad a) {
+        super(ctx); sc = script; slot = s; cast = c; done = d; ad = a; dp = ctx.getResources().getDisplayMetrics().density;
         setClickable(true);                                                      // 뒤 화면이 눌리지 않게 막고, 누르면 바로 닫는다
         tp.setTypeface(Typeface.DEFAULT_BOLD);
         loadSheets(ctx.getApplicationContext());
+        if (ad != null) loadAd();
+    }
+
+    /** 광고 그림은 뒤 스레드에서 읽는다(가로 1080 안쪽으로 줄여서). 못 읽으면 광고 칸 없이 예전 오프닝 그대로. */
+    private void loadAd() {
+        final String fp = ad.path;
+        new Thread(new Runnable() { @Override public void run() {
+            Bitmap b = null;
+            try {
+                BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
+                BitmapFactory.decodeFile(fp, o);
+                int ss = 1; while (o.outWidth / (ss * 2) >= 1080) ss *= 2;
+                BitmapFactory.Options o2 = new BitmapFactory.Options(); o2.inSampleSize = ss; o2.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                if (o.outWidth > 0 && o.outHeight > 0) b = BitmapFactory.decodeFile(fp, o2);
+            } catch (Throwable ignored) { b = null; }
+            if (b == null) { main.post(new Runnable() { @Override public void run() { adFail = true; invalidate(); } }); return; }          // 못 읽었다 — 비워 둔 칸을 거둔다
+            final Bitmap fb = b;
+            main.post(new Runnable() { @Override public void run() { if (finished) fb.recycle(); else { adBmp = fb; invalidate(); } } });
+        } }, "shell-open-ad").start();
     }
 
     /** 대본에 나오는 시트만 뒤 스레드에서 읽는다(걷기 `<id>` · 자세 `<id>_pose` · 잠 `<id>_sleep`). */
@@ -73,12 +100,21 @@ final class OpenView extends View {
         } }, "shell-open-art").start();
     }
 
-    @Override public boolean onTouchEvent(MotionEvent e) { if (e.getActionMasked() == MotionEvent.ACTION_UP) finish(); return true; }
+    @Override public boolean onTouchEvent(MotionEvent e) {
+        if (e.getActionMasked() == MotionEvent.ACTION_UP) {
+            boolean onAd = ad != null && adBmp != null && adTop >= 0 && e.getY() >= adTop && ad.link && ad.tap != null;
+            finish();
+            if (onAd) try { ad.tap.run(); } catch (Throwable ignored) { }          // 광고 칸을 눌렀다 — 오프닝을 닫고 링크를 연다(그 밖은 예전처럼 닫기만)
+        }
+        return true;
+    }
 
     void finish() {
         if (finished) return; finished = true;
         for (Bitmap b : sheets.values()) try { b.recycle(); } catch (Throwable ignored) { }
         sheets.clear();
+        final Bitmap ab = adBmp; adBmp = null;
+        if (ab != null) main.post(new Runnable() { @Override public void run() { try { ab.recycle(); } catch (Throwable ignored) { } } });
         main.post(new Runnable() { @Override public void run() { if (done != null) done.onDone(); } });
     }
     boolean isFinished() { return finished; }
@@ -90,7 +126,11 @@ final class OpenView extends View {
         long now = SystemClock.uptimeMillis(); if (t0 < 0) t0 = now;          // 시계는 처음 그린 순간부터(켜는 준비가 길어도 2초를 다 보여 준다)
         long t = now - t0;
         if (OpenCore.done(sc, t)) { finish(); return; }
-        float W = getWidth(), H = getHeight(); if (W < 8 || H < 8) { postInvalidateOnAnimation(); return; }
+        float W = getWidth(), HF = getHeight(); if (W < 8 || HF < 8) { postInvalidateOnAnimation(); return; }
+        // s501 광고가 있으면 화면 아래 20%(내비게이션 막대 위)를 광고 칸으로 비우고, 오프닝(제목 · 친구 띠)은 그 위 칸 안에 예전 비율 그대로 그린다
+        boolean adOn = ad != null && !adFail;          // 그림을 읽는 동안(수십 ms)에도 칸은 미리 비워 둔다 — 친구 띠가 도중에 위로 뛰지 않게
+        float nb = adOn ? navBottom() : 0f, adH = adOn ? Math.min(HF * AD_FRAC, W * 0.6f) : 0f;
+        float H = HF - adH - nb; adTop = adOn ? H : -1f;
         // 화면 전체는 불투명 파스텔 화이트. 하늘·땅 배경은 친구들이 서 있는 가로 꽉 찬 띠 안에만 있고, 띠의 위쪽 가장자리는 바탕색으로 서서히 번져 경계가 안 보인다.
         // 띠는 화면 맨 아래에 닿고(아래쪽 번짐 없음), 제목은 바닥에서 65% 높이에 있다.
         float pw = W, fh = 40f * dp, ph = H * 0.40f, pl = 0f;          // 띠는 화면 아래 40%(YJ: 하늘을 위로 늘려 달라 — 친구 크기·자리는 그대로)
@@ -99,11 +139,11 @@ final class OpenView extends View {
         // 사라질 때: 띠·글·친구가 먼저 흐려지고 바탕(파스텔 화이트)이 뒤따라 앱 화면으로 녹아든다 → 켜져 있는 내내는 앱 화면이 전혀 비치지 않는다
         int bgA = (int) Math.round(255 * OpenCore.bgAlpha(sc, t)), fgA = (int) Math.round(255 * OpenCore.fgAlpha(sc, t));
         if (bgA <= 0) { finish(); return; }
-        int sb = cv.saveLayerAlpha(0, 0, W, H, bgA);
-        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(pageBg()); cv.drawRect(0, 0, W, H, p);          // 불투명 바탕(밤에는 하늘 맨 위색)
+        int sb = cv.saveLayerAlpha(0, 0, W, HF, bgA);
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(pageBg()); cv.drawRect(0, 0, W, HF, p);          // 불투명 바탕(밤에는 하늘 맨 위색)
         cv.restoreToCount(sb);
         if (fgA > 0) {
-            int sf = cv.saveLayerAlpha(0, 0, W, H, fgA);
+            int sf = cv.saveLayerAlpha(0, 0, W, HF, fgA);
             drawTitle(cv, W, H);
             cv.save(); cv.translate(pl, pt); cv.clipRect(0, 0, pw, ph);
             drawSky(cv, pw, ph, gy, t); drawGround(cv, pw, ph, gy);
@@ -113,9 +153,34 @@ final class OpenView extends View {
             int i = 0;
             for (OpenCore.Actor a : cast) { drawActor(cv, a, OpenCore.at(a, t), pw, gy, charH, i++); }
             cv.restore();
+            if (adOn) drawAd(cv, W, H, adH, nb);
             cv.restoreToCount(sf);
         }
         postInvalidateOnAnimation();
+    }
+
+    /** s501 광고 칸: 바탕색으로 채우고 그림을 가로 꽉(넘치면 칸 안에 맞춰) 가운데 · 왼쪽 위에 작은 '광고' 표시(표시광고 · 플레이 정책). */
+    private void drawAd(Canvas cv, float W, float top, float h, float nb) {
+        p.setShader(null); p.setStyle(Paint.Style.FILL); p.setColor(ad.bg); cv.drawRect(0, top, W, top + h + nb, p);
+        if (adBmp == null) return;
+        float bw = adBmp.getWidth(), bh = adBmp.getHeight(), k = Math.min(W / bw, h / bh), dw = bw * k, dh = bh * k;
+        src.set(0, 0, (int) bw, (int) bh); dst.set((W - dw) / 2f, top + (h - dh) / 2f, (W + dw) / 2f, top + (h + dh) / 2f);
+        cv.drawBitmap(adBmp, src, dst, bmp);
+        tp.setTypeface(Typeface.DEFAULT_BOLD); tp.setTextAlign(Paint.Align.CENTER); tp.setTextSize(10f * dp);
+        float lw = tp.measureText(AD_LABEL) + 10f * dp, lh = 16f * dp, lx = 8f * dp, ly = top + 8f * dp;
+        p.setColor(0x73000000); rf.set(lx, ly, lx + lw, ly + lh); cv.drawRoundRect(rf, 4f * dp, 4f * dp, p);
+        tp.setColor(0xFFFFFFFF); cv.drawText(AD_LABEL, lx + lw / 2f, ly + lh / 2f + tp.getTextSize() * 0.35f, tp);
+        if (!adSeen) { adSeen = true; if (ad.shown != null) try { ad.shown.run(); } catch (Throwable ignored) { } }
+    }
+    private static final String AD_LABEL = "\uAD11\uACE0";          // '광고'
+    /** 아래 내비게이션 막대 높이(오프닝은 화면 끝까지 덮는다 — 광고 그림이 막대에 가리지 않게). */
+    private float navBottom() {
+        try {
+            android.view.WindowInsets wi = getRootWindowInsets();
+            if (wi == null) return 0f;
+            if (android.os.Build.VERSION.SDK_INT >= 30) return wi.getInsets(android.view.WindowInsets.Type.systemBars()).bottom;
+            return wi.getSystemWindowInsetBottom();
+        } catch (Throwable ignored) { return 0f; }
     }
 
     /** 화면 바탕색 — 칸이 정했으면 그것(밤), 아니면 대본의 파스텔 화이트. */
