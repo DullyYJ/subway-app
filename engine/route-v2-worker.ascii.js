@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-07s500";
+var ENGINE_VERSION = "route-v2-2026-12-07s501";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -27572,6 +27572,60 @@ function handleLegal(request) {
   return new Response(legalHtml(u.searchParams.get("doc") || "privacy", SETTINGS_POL, SETTINGS_POL_UPDATED), { status: 200, headers: H });
 }
 // ===== LEGAL ENGINE END =====
+// ===== app-ad (\uc2dc\uc791 \ud654\uba74 \uc9c1\uc811 \uad11\uace0 \uc5d4\uc9c4) \uc2dc\uc791 =====
+// \uc2dc\uc791 \ud654\uba74 \uc9c1\uc811 \uad11\uace0(s501) \u2014 GET /app-ad?app=gdm. \uc571\uc744 \ucf24 \ub54c \uc624\ud504\ub2dd(\uce5c\uad6c\ub4e4 \uc778\uc0ac) \uc544\ub798\uce78\uc5d0 \uad11\uace0 \uadf8\ub9bc \ud55c \uc7a5\uc744 \ubcf4\uc5ec \uc900\ub2e4.
+//   \uad11\uace0 \uc124\uc815\uc740 Cloudflare KV(ROWS_KV)\uc758 'app-ad' \uc5f4\uc1e0 \ud558\ub098\uc5d0 JSON \uc73c\ub85c \ub454\ub2e4 \u2014 \uc571 \uc5c5\ub370\uc774\ud2b8 \u00b7 \uc5d4\uc9c4 \ubc30\ud3ec \uc5c6\uc774 \ubc14\uafb8\uace0 \ub048\ub2e4. \uc5f4\uc1e0\uac00 \uc5c6\uc73c\uba74 \uad11\uace0 \uc5c6\uc74c.
+//   \uc124\uc815 \ubaa8\uc591: { "off": false, "ads": [ { "id": "kakao-2612", "img": "https://\u2026/a.jpg", "link": "https://\u2026", "from": "2026-12-10", "to": "2026-12-31", "cap": 3, "bg": "#FFE100", "w": 1 } ] }
+//     id   : \uc601\ubb38 \u00b7 \uc22b\uc790 \u00b7 _ . - (40\uc790). \uadf8\ub9bc \ud30c\uc77c \uc774\ub984\uacfc \ud558\ub8e8 \ud69f\uc218 \uc138\uae30\uc5d0 \uc4f4\ub2e4.
+//     img  : https \uadf8\ub9bc \uc8fc\uc18c(jpg \u00b7 png \u00b7 webp, 1.5MB \uc544\ub798). \uad8c\uc7a5 \ud06c\uae30 1080\u00d7480 \u2014 \ud654\uba74 \uc544\ub798 20% \uce78\uc5d0 \uac00\ub85c\ub97c \uaf49 \ucc44\uc6b4\ub2e4.
+//     link : \ub204\ub974\uba74 \uc5f4 https \uc8fc\uc18c(\uc5c6\uc73c\uba74 \ub20c\ub7ec\ub3c4 \uc624\ud504\ub2dd\ub9cc \ub2eb\ud78c\ub2e4).
+//     from : \uc2dc\uc791(\uc5c6\uc73c\uba74 \ubc14\ub85c). to: \ub05d(\uaf2d \uc801\ub294\ub2e4 \u2014 \uc78a\uace0 \uacc4\uc18d \ub098\uac00\ub294 \uc77c\uc774 \uc5c6\uac8c). 'YYYY-MM-DD'(\ud55c\uad6d \ub0a0\uc9dc, to \ub294 \uadf8\ub0a0 \ub05d\uae4c\uc9c0) \u00b7 'YYYY-MM-DDTHH:MM'(\ud55c\uad6d \uc2dc\uac01) \u00b7 ms \uc22b\uc790.
+//     cap  : \ud55c \uc0ac\ub78c\uc5d0\uac8c \ud558\ub8e8 \ucd5c\ub300 \uba87 \ubc88(0 = \uc81c\ud55c \uc5c6\uc74c, \uae30\ubcf8 3, \ucd5c\ub300 20). bg: \uadf8\ub9bc \ub458\ub808 \ubc14\ud0d5\uc0c9(\uae30\ubcf8 \ud770\uc0c9). w: \uc5ec\ub7ec \uad11\uace0\ub97c \ub3cc\ub9b4 \ub54c \ube44\uc911(1~10).
+//     app  : \ubcf4\uc5ec \uc904 \uc571(\uae30\ubcf8 ["gdm"]). off: true \uba74 \uadf8 \uad11\uace0(\ub610\ub294 \ub9e8 \uc704\uba74 \uc804\uccb4)\ub97c \ub048\ub2e4.
+//   \uc571\uc740 \uc774 \ub2f5\uc744 \ubc1b\uc544 \uadf8\ub9bc\uc744 \ubbf8\ub9ac \ub0b4\ub824\ubc1b\uc544 \ub450\uace0 '\ub2e4\uc74c\uc5d0' \ucf24 \ub54c \ubcf4\uc5ec \uc900\ub2e4(\ucf1c\ub294 \uc18d\ub3c4\ub294 \uadf8\ub300\ub85c). \ub05d\ub09c \uad11\uace0 \u00b7 \uc798\ubabb\ub41c \uce78\uc740 \uc5ec\uae30\uc11c \uac78\ub7ec \ubcf4\ub0b4\uc9c0 \uc54a\ub294\ub2e4.
+var AD_MAX = 5, AD_CAP_DEF = 3, AD_CAP_MAX = 20, AD_KST = 9 * 3600000;
+function adTime(v, end) {
+  if (typeof v === 'number' && isFinite(v) && v > 0) return Math.floor(v);
+  if (typeof v !== 'string') return null;
+  var m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2}))?$/.exec(v.trim());
+  if (!m) return null;
+  var mo = +m[2], d = +m[3], h = m[4] == null ? 0 : +m[4], mi = m[5] == null ? 0 : +m[5];
+  if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59) return null;
+  var t = Date.UTC(+m[1], mo - 1, d, h, mi) - AD_KST;
+  if (end && m[4] == null) t += 86400000;          // \ub0a0\uc9dc\ub9cc \uc801\uc740 \ub05d = \uadf8\ub0a0 24:00(\ud55c\uad6d)
+  return t;
+}
+function adUrl(s) { return typeof s === 'string' && s.length <= 500 && /^https:\/\/[^\s"'<>\\]+$/.test(s) ? s : ''; }
+function adPlan(cfg, now, app) {
+  var out = [], want = app || 'gdm';
+  var list = cfg && typeof cfg === 'object' && cfg.off !== true && Array.isArray(cfg.ads) ? cfg.ads : [];
+  for (var i = 0; i < list.length && out.length < AD_MAX; i++) {
+    var a = list[i];
+    if (!a || typeof a !== 'object' || a.off === true) continue;
+    var apps = a.app == null ? ['gdm'] : [].concat(a.app);
+    if (apps.indexOf(want) < 0) continue;
+    var id = typeof a.id === 'string' ? a.id.replace(/[^A-Za-z0-9_.-]/g, '').slice(0, 40) : '';
+    var img = adUrl(a.img), link = a.link == null || a.link === '' ? '' : adUrl(a.link);
+    if (!id || !img || (a.link && !link)) continue;
+    var from = a.from == null || a.from === '' ? 0 : adTime(a.from, false), to = adTime(a.to, true);
+    if (from == null || to == null || to <= now || from >= to) continue;
+    var cap = a.cap == null ? AD_CAP_DEF : Math.max(0, Math.min(AD_CAP_MAX, Math.floor(+a.cap) || 0));
+    var bg = typeof a.bg === 'string' && /^#[0-9A-Fa-f]{6}$/.test(a.bg) ? a.bg.toUpperCase() : '#FFFFFF';
+    var w = Math.max(1, Math.min(10, Math.floor(+a.w) || 1));
+    out.push({ id: id, img: img, link: link, from: from, to: to, cap: cap, bg: bg, w: w });
+  }
+  return { v: 1, ads: out };
+}
+
+// ===== app-ad \ub05d =====
+// \uc2dc\uc791 \ud654\uba74 \uad11\uace0 Worker \uc5f0\uacb0\ubd80 \u2014 GET /app-ad?app=gdm (engine/app-ad.js \uc758 adPlan). \uc124\uc815\uc740 ROWS_KV \uc758 'app-ad' \uc5f4\uc1e0(\uc5c6\uc73c\uba74 \uad11\uace0 \uc5c6\uc74c). \uc544\ubb34\uac83\ub3c4 \uc800\uc7a5\ud558\uc9c0 \uc54a\ub294\ub2e4.
+async function handleAppAd(request, env) {
+  var H = { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "public, max-age=300", "X-Content-Type-Options": "nosniff" };
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: H });
+  var u = new URL(request.url), cfg = null;
+  try { if (env && env.ROWS_KV) cfg = await env.ROWS_KV.get("app-ad", { type: "json", cacheTtl: 300 }); } catch (e) { cfg = null; }
+  return new Response(JSON.stringify(adPlan(cfg, Date.now(), u.searchParams.get("app") || "gdm")), { status: 200, headers: H });
+}
 
 async function handleFetch(request, env, ctx) {
   if (typeof MAPSV_CTX !== "undefined") MAPSV_CTX = ctx || null;
@@ -27628,6 +27682,7 @@ async function handleFetch(request, env, ctx) {
   if (url.pathname === "/screen/hdr") return handleScreenHdr(request);
   if (url.pathname === "/screen/batch") return handleScreenBatch(request);
   if (url.pathname === "/legal/privacy") return handleLegal(request);
+  if (url.pathname === "/app-ad") return handleAppAd(request, env);
   if (url.pathname === "/stops-near") {
     const lat = parseFloat(url.searchParams.get("lat"));
     const lng = parseFloat(url.searchParams.get("lng"));
