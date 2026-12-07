@@ -45,6 +45,12 @@ public class AdJvmTest {
         ok(!AdCore.file(c).equals(f0), "그림 주소가 바뀌면 새 파일(옛 그림을 쓰지 않는다)");
         ok(AdCore.keep(ads, NOW + 2 * D).size() == 1, "끝난 광고의 그림은 남기지 않는다");
         ok(AdCore.https("https://a.b/c?d=1") && !AdCore.https("http://a.b") && !AdCore.https("market://details?id=x") && !AdCore.https("https://a b") && !AdCore.https(null), "https 만");
+        // s501 보안: 그림 크기 검사(압축 폭탄 · 엉뚱한 비율)
+        ok(AdCore.sampleFor(1080, 480) == 1 && AdCore.sampleFor(2160, 960) == 2 && AdCore.sampleFor(1440, 640) == 1, "권장 크기는 그대로 · 큰 그림은 줄여 읽기");
+        ok(AdCore.sampleFor(6000, 2700) >= 4 && (6000 / AdCore.sampleFor(6000, 2700)) <= 1440, "큰 그림도 가로 1440 안쪽으로");
+        ok(AdCore.sampleFor(20000, 9000) == -1 && AdCore.sampleFor(8000, 7000) == -1 && AdCore.sampleFor(0, 10) == -1 && AdCore.sampleFor(-5, 10) == -1, "한 변 8192 · 2400만 화소 넘음 · 0 · 음수는 버림");
+        ok(AdCore.sampleFor(1080, 5000) == -1 && AdCore.sampleFor(8000, 900) == -1 && AdCore.sampleFor(1080, 2000) == 1, "세로가 가로의 2배 넘음 · 가로가 세로의 8배 넘음은 버림");
+        for (int w = 1; w <= 8192; w += 97) for (int h = 1; h <= 8192; h += 89) { int q = AdCore.sampleFor(w, h); if (q > 0 && ((w / q) > 1440 || (long) (w / q) * (h / q) > 2200000L)) { ok(false, "화소 한도 " + w + "x" + h); w = 99999; break; } }
         System.out.println(fail == 0 ? "ALL OK" : ("FAILED " + fail));
         if (fail != 0) System.exit(1);
     }
