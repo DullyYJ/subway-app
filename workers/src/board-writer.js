@@ -6,10 +6,21 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 //   들어 있어 누구나 /gen·/gentalk·/news(Gemini 호출·글 생성)를 부를 수 있었다.
 //   → 관리 경로는 시크릿 ADMIN_TOKEN 으로만 열리고(없으면 닫힘), 앱이 쓰는 /react 는 토큰 대신
 //     IP·전체 시간당 호출 제한으로 막는다.
-function adminOk(url, env) {
-  const want = env && env.ADMIN_TOKEN;
-  return !!want && url.searchParams.get("token") === want;
+function adminOk(url, env, req) {
+  // s502 보안: 머리글(X-Admin-Token)을 먼저 본다(주소에 넣으면 로그에 남는다 — ?token= 은 옛 도구 호환으로만). 시간이 일정한 비교.
+  const want = String((env && env.ADMIN_TOKEN) || "");
+  const got = String((req && req.headers && req.headers.get("X-Admin-Token")) || url.searchParams.get("token") || "");
+  if (!want || got.length !== want.length) return false;
+  let d = 0;
+  for (let i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ got.charCodeAt(i);
+  return d === 0;
 }
+// s502 보안: 서버 내부 오류 글(DB 표 이름 · SQL 등)은 응답에 내보내지 않고 로그에만 남긴다.
+function bwErr(e) {
+  try { console.log("[board-writer][err]", String((e && e.message) || e).slice(0, 300)); } catch (x) {}
+  return "server-error";
+}
+var COMMENT_PER_IP_HR = 20;   // s502: 한 IP 가 한 시간에 달 수 있는 댓글 수(글은 POST_PER_IP_HR)
 var MSG_PER_IP_HR = 40;      // 한 IP 가 한 시간에 대화로 남길 수 있는 사용자 메시지 수
 async function msgAllowed(req, env) {
   try {
@@ -101,7 +112,7 @@ async function rideHandle(req, env, cors) {
     }
     return new Response(JSON.stringify({ ok: true }), { headers: cors });
   } catch (e) {
-    return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+    return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
   }
 }
 var _lrReady = false;
@@ -2071,7 +2082,7 @@ var worker_default = {
     };
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/gen") {
-      if (!adminOk(url, env))
+      if (!adminOk(url, env, req))
         return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
       const n = Math.min(10, parseInt(url.searchParams.get("n") || "3", 10));
       let total = 0, runs = [];
@@ -2172,7 +2183,7 @@ var worker_default = {
         try { await caches.default.put(cacheKey, res.clone()); } catch (e) {}
         return res;
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     // ★ 2026-09-25 신설: 실제 유저가 글에 달는 댓글을 D1에 저장하고, 같은 글을 보는 다른
@@ -2209,7 +2220,7 @@ var worker_default = {
         await purgePostsCache(url);
         return J({ ok: true, id, ts });
       } catch (e) {
-        return J({ ok: false, error: "서버 오류: " + e.message }, 500);
+        return J({ ok: false, error: "서버 오류가 났어요. 잠시 뒤 다시 써주세요", code: bwErr(e) }, 500);
       }
     }
     // ★ 2026-10-08: 작성자 본인 삭제 — 등록할 때 보낸 기기 비밀키(owner_key)가 맞아야 한다(개인정보처리방침의 '직접 삭제' 약속)
@@ -2229,7 +2240,7 @@ var worker_default = {
         await purgePostsCache(url);
         return J({ ok: true, deleted: true });
       } catch (e) {
-        return J({ ok: false, error: e.message }, 500);
+        return J({ ok: false, error: bwErr(e) }, 500);
       }
     }
     // ★ 2026-10-08: 사용자 글 신고 — 서로 다른 3곳이 신고하면 숨긴다
@@ -2253,12 +2264,12 @@ var worker_default = {
         if (n && n.n >= REPORT_HIDE_AT) { await env.DB.prepare("UPDATE posts SET hidden = 1 WHERE id = ?1").bind(pid).run(); hidden = true; await purgePostsCache(url); }
         return J({ ok: true, hidden });
       } catch (e) {
-        return J({ ok: false, error: e.message }, 500);
+        return J({ ok: false, error: bwErr(e) }, 500);
       }
     }
     // ★ 2026-10-08: 관리자 — 글 삭제 / 신고된 글 보기 (ADMIN_TOKEN)
     if (url.pathname === "/post/delete" || url.pathname === "/reports") {
-      if (!adminOk(url, env)) return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
+      if (!adminOk(url, env, req)) return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
       try {
         if (url.pathname === "/post/delete") {
           const id = parseInt(url.searchParams.get("id"), 10);
@@ -2272,7 +2283,7 @@ var worker_default = {
         const rs = await env.DB.prepare("SELECT r.post_id, COUNT(*) AS n, p.nick, p.title, p.hidden FROM post_reports r LEFT JOIN posts p ON p.id = r.post_id GROUP BY r.post_id ORDER BY n DESC LIMIT 50").all();
         return new Response(JSON.stringify({ ok: true, reports: rs.results || [] }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/comment" && req.method === "POST") {
@@ -2289,7 +2300,10 @@ var worker_default = {
       if (containsBadWord(nick) || containsBadWord(text)) {
         return new Response(JSON.stringify({ ok: false, error: "부적절한 내용이 포함되어 있습니다" }), { status: 400, headers: cors });
       }
+      if (hasLinkOrPhone(nick) || hasLinkOrPhone(text)) return new Response(JSON.stringify({ ok: false, error: "링크·전화번호는 올릴 수 없어요" }), { status: 400, headers: cors });   // s502: 글과 같은 규칙(댓글 광고 도배 막기)
       try {
+        const cip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);   // IP 원문은 저장하지 않는다
+        if (!(await bumpLimit(env, "cmt:" + cip, Math.floor(Date.now() / 36e5), COMMENT_PER_IP_HR))) return new Response(JSON.stringify({ ok: false, error: "댓글을 너무 자주 달고 있어요. 잠시 뒤 다시 써주세요" }), { status: 429, headers: cors });
         const ts = Date.now();
         const cols = await getCols(env, "comments");
         if (!cols.length) throw new Error("comments 테이블이 없습니다 (D1에 CREATE TABLE 필요)");
@@ -2300,7 +2314,7 @@ var worker_default = {
         const id = res && res.meta ? res.meta.last_row_id : null;
         return new Response(JSON.stringify({ ok: true, id, ts }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/comments") {
@@ -2321,7 +2335,7 @@ var worker_default = {
           headers: Object.assign({}, cors, { "Cache-Control": "no-store" })
         });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     // ★ 2026-10-03: 모든 사용자가 같은 대화를 본다. 앱이 6초마다 이 라우트를 불러 새 줄만 받아 간다.
@@ -2362,7 +2376,7 @@ var worker_default = {
           }
         } catch (e) {
           if (/no such table/i.test(String(e && e.message)) && !_lrRetry) { _lrRetry = true; _lrReady = false; try { await ensureLineRoom(env, true); return await worker_default.fetch(req, env, ctx); } finally { _lrRetry = false; } }
-          return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+          return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
         }
       }
       let rows = snap.talks || [];
@@ -2381,7 +2395,7 @@ var worker_default = {
       if (!lrLineOk(line)) return new Response(JSON.stringify({ ok: false, error: "line" }), { status: 400, headers: cors });
       if (!text) text = kind === "delay" ? (stn ? stn + " 쪽 지연돼요" : "지연돼요") : kind === "crowd" ? (stn ? stn + " 많이 붐벼요" : "많이 붐벼요") : "";
       if (!text) return new Response(JSON.stringify({ ok: false, error: "empty" }), { status: 400, headers: cors });
-      if (containsBadWord(nick) || containsBadWord(text) || containsBadWord(stn)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });
+      if (containsBadWord(nick) || containsBadWord(text) || containsBadWord(stn) || hasLinkOrPhone(nick) || hasLinkOrPhone(text)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });   // s502: 링크 · 전화번호도 거른다
       try {
         await ensureLineRoom(env);
         if (!await lrAllowed(req, env)) return new Response(JSON.stringify({ ok: false, error: "rate limited" }), { status: 429, headers: cors });
@@ -2396,7 +2410,7 @@ var worker_default = {
         const res = await env.DB.prepare("INSERT INTO line_msgs (line,kind,nick,text,stn,ipk,ts) VALUES (?1,?2,?3,?4,?5,?6,?7)").bind(line, kind, nick, text, stn || null, ipk, now).run();
         return new Response(JSON.stringify({ ok: true, id: res && res.meta ? res.meta.last_row_id : null, ts: now }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/ridelog" && req.method === "POST") return rideHandle(req, env, cors);
@@ -2447,7 +2461,7 @@ var worker_default = {
         const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM line_reports WHERE msg_id=?1").bind(id).first();
         return new Response(JSON.stringify({ ok: true, hidden: ((c && c.n) || 0) >= LR_HIDE_N }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/lroom") {
@@ -2473,7 +2487,7 @@ var worker_default = {
           try { await caches.default.put(snapKey, new Response(JSON.stringify(snap), { headers: { "Content-Type": "application/json", "Cache-Control": "public, s-maxage=5" } })); } catch (e) {}
         } catch (e) {
           if (/no such table/i.test(String(e && e.message)) && !_lrRetry) { _lrRetry = true; _lrReady = false; try { await ensureLineRoom(env, true); return await worker_default.fetch(req, env, ctx); } finally { _lrRetry = false; } }
-          return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+          return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
         }
       }
       const rows = since > 0 ? (snap.msgs || []).filter((m) => m.ts >= since) : (snap.msgs || []);
@@ -2492,7 +2506,7 @@ var worker_default = {
         return res;
       } catch (e) {
         if (/no such table/i.test(String(e && e.message)) && !_lrRetry) { _lrRetry = true; _lrReady = false; try { await ensureLineRoom(env, true); return await worker_default.fetch(req, env, ctx); } finally { _lrRetry = false; } }
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/react" && req.method === "POST") {
@@ -2506,7 +2520,7 @@ var worker_default = {
       const rline = body.line == null ? "" : String(body.line).trim();   // ★ 2026-10-04: 노선 방에서 보낸 말이면 그 방에 저장하고 그 방에서 반응한다
       if (rline && !lrLineOk(rline)) return new Response(JSON.stringify({ ok: false, error: "line" }), { status: 400, headers: cors });
       if (!text) return new Response(JSON.stringify({ ok: false, error: "empty" }), { status: 400, headers: cors });
-      if (containsBadWord(nick) || containsBadWord(text)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });
+      if (containsBadWord(nick) || containsBadWord(text) || hasLinkOrPhone(nick) || hasLinkOrPhone(text)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });   // s502: 링크 · 전화번호도 거른다
       // ★ 2026-10-03: 사용자가 친 말을 대화에 저장해야 다른 사용자에게도 보인다(전에는 AI 반응만 저장).
       //   욕설·비방은 저장하지 않는다. 사용자 말 저장은 AI 반응과 별도의 한도(IP당 시간당 40줄)를 쓴다.
       let stored = false;
@@ -2533,13 +2547,13 @@ var worker_default = {
       return new Response(JSON.stringify({ ok: true, stored, result: r }), { headers: cors });
     }
     if (url.pathname === "/gentalk") {
-      if (!adminOk(url, env))
+      if (!adminOk(url, env, req))
         return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
       const r = await generateTalks(env);
       return new Response(JSON.stringify({ ok: true, result: r }), { headers: cors });
     }
     if (url.pathname === "/news") {
-      if (!adminOk(url, env))
+      if (!adminOk(url, env, req))
         return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
       const report = [];
       for (const feed of NEWS_FEEDS) {
@@ -2558,7 +2572,7 @@ var worker_default = {
         }
         return new Response(JSON.stringify({ ok: true, posts: { count: c.n, oldest: c.oldest, newest: c.newest }, talks: tk }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     return new Response(JSON.stringify({ ok: true, name: "board-writer", endpoints: ["/gen?token=..&n=3", "/posts?limit=50&cat=all", "/comment (POST)", "/comments?post_id=&limit=50", "/newsfeed", "/talks?since=<ts>", "/lroom?line=<노선>&since=<ts>", "/lroom (POST)", "/lalerts?lines=a,b", "/react (POST)", "/status"] }), { headers: cors });
