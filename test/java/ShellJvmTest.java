@@ -401,7 +401,7 @@ public class ShellJvmTest {
         }
         ShellCore.MemStore s2 = new ShellCore.MemStore();
         String f = ShellCore.settingsFacts(s2);
-        ok(f.equals("{\"id\":\"\",\"np\":{\"arrive\":1,\"transfer\":1,\"arrive_reco\":1},\"ovl\":0,\"sam\":0,\"samw\":0,\"cm\":0,\"cmi\":1,\"cmh\":1,\"cmf\":{\"nat\":true,\"nv\":true,\"on\":false,\"morn\":\"07:30\",\"eve\":\"18:30\",\"days\":[1,2,3,4,5],\"from\":\"\",\"to\":\"\",\"eFrom\":\"\",\"eTo\":\"\"},\"cmm\":1,\"errn\":0,\"wlc\":1,\"wleft\":false,\"wl\":[],\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\",\"wl\"],\"rl\":1,\"th\":\"pastel\"}"), "기본 기기 사실: " + f);
+        ok(f.equals("{\"id\":\"\",\"np\":{\"arrive\":1,\"transfer\":1,\"arrive_reco\":1},\"ovl\":0,\"sam\":0,\"samw\":0,\"cm\":0,\"cmi\":1,\"cmh\":1,\"cmv\":1,\"cmf\":{\"nat\":true,\"nv\":true,\"on\":false,\"morn\":\"07:30\",\"eve\":\"18:30\",\"days\":[1,2,3,4,5],\"from\":\"\",\"to\":\"\",\"eFrom\":\"\",\"eTo\":\"\",\"via\":\"\",\"eVia\":\"\"},\"cmm\":1,\"errn\":0,\"wlc\":1,\"wleft\":false,\"wl\":[],\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\",\"wl\"],\"rl\":1,\"th\":\"pastel\"}"), "기본 기기 사실: " + f);
         s2.put("comm_id", "길동무7"); s2.put("np_transfer", "0"); s2.put("ride_log_off", "1"); s2.put("theme", "dark");
         f = ShellCore.settingsFacts(s2);
         ok(f.contains("\"id\":\"길동무7\"") && f.contains("\"transfer\":0") && f.contains("\"rl\":0") && f.contains("\"th\":\"dark\""), "바뀐 기기 사실");
@@ -998,6 +998,18 @@ public class ShellJvmTest {
                 ok(sj.contains("\"eta\":1763241720000") && sj.contains("\"nodes\":[") && sj.contains("\"key\":\"k\""), "s456: 장면 재료에 도착 예정(eta)이 실린다 " + sj);
                 rc456.onStart("{\"ok\":true,\"text\":\"t\",\"state\":{\"v\":1,\"eta\":{\"nodes\":[{\"name\":\"집\",\"isOrigin\":true},{\"name\":\"아라\",\"isSub\":true}]}}}");
                 ok(!rc456.sceneJson().contains("\"eta\""), "s456: 엔진 값이 없으면 싣지 않는다(엔진이 예전처럼 정한다)");
+            }
+            {   // s500 (YJ: "나는 991 탔는데 77로 인식해" · "아라역 도착하면 대기는 역에서"): 결과 카드에 실제로 탄 버스 번호(버스 구간 차례대로) · 장면 재료에 환승 대기 노드
+                RideCore rc500 = new RideCore();
+                rc500.onStart("{\"ok\":true,\"text\":\"t\",\"state\":{\"v\":1,\"tripSig\":\"k\",\"xw\":{\"i\":4,\"mode\":\"sub\"},\"eta\":{\"nodes\":[{\"name\":\"집\",\"isOrigin\":true},{\"name\":\"해든초\",\"isBus\":true,\"lineName\":\"991\"},{\"name\":\"아라역7번출구\",\"isBus\":true,\"lineName\":\"991\"},{\"name\":\"A\",\"isBus\":true,\"lineName\":\"6\"},{\"name\":\"아라\",\"isSub\":true,\"lineName\":\"인천1호선\"},{\"name\":\"계양\",\"isSub\":true,\"lineName\":\"인천1호선\"}]}}}");
+                String rj = rc500.rideJson();
+                ok(rj.contains("\"bus\":[\"991\",\"6\"]"), "s500: 탄 버스 번호 차례대로 " + rj);
+                ok(rc500.sceneJson().contains("\"xw\":4"), "s500: 환승 대기 노드 " + rc500.sceneJson());
+                ok(RideCore.busNos("") .equals("") && RideCore.busNos("{\"eta\":{\"nodes\":[{\"name\":\"아라\",\"isSub\":true}]}}").equals(""), "s500: 버스 구간이 없으면 빈 글");
+                ok(!new RideCore().rideJson().contains("\"bus\""), "s500: 상태가 없으면 싣지 않는다");
+                ok(HomeCore.withVia("SX=1", "아라").equals("SX=1&via=" + HomeSearchCore.enc("아라")) && HomeCore.withVia("SX=1", "").equals("SX=1") && HomeCore.withVia(null, "아라") == null, "s500: 경로 질의에 환승역");
+                GwCore.Route gr = GwCore.parseRoute("{\"route\":{\"from\":{\"name\":\"계양\",\"lat\":37.5,\"lng\":126.7},\"to\":{\"name\":\"원인재\",\"lat\":37.4,\"lng\":126.6},\"via\":\"아라\"}}");
+                ok(gr != null && "아라".equals(gr.via), "s500: 출퇴근 경로의 환승역");
             }
             {   // s454: 가장 빨리 오던 차가 30초 안이면(지나갔을 수 있다) 빈 응답에 보던 값을 붙들지 않는다 — 멀리 있던 차는 그대로 둔다
                 String soon = "{\"response\":{\"body\":{\"items\":{\"item\":[{\"routeno\":\"991\",\"arrtime\":20,\"arrprevstationcnt\":1}]}}}}";
