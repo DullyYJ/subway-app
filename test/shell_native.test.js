@@ -1344,6 +1344,18 @@ function findAndroidJar() {
     assert.ok(busNoDef.length < bus.length && !/home\.riding\(\)/.test(busNoDef), '버스 탭의 위치 따라가기 · 위치 재확인 · 도착정보 박자는 home.riding() 으로 막지 않는다(대기 중에 숫자가 굳던 원인)');
     assert.ok((busNoDef.match(/rideAboard\(\)/g) || []).length === 5, '다섯 곳(busLocFollow · busLocCheck 둘 · busArrCheck · busStaleKick) 모두 rideAboard 로 본다');
   });
+  await t('s505: 다른 탭(아래 탭 · 버스/지하철)을 다녀오면 받아 둔 도착정보로 시간만 줄이고 받은 지 5분까지는 다시 받지 않는다', () => {
+    const a = fs.readFileSync(N('ShellActivity.java'), 'utf8'), mc = fs.readFileSync(N('MapCore.java'), 'utf8');
+    assert.ok(/static final long BUS_HOLD_MS = 300000L;/.test(a) && /private boolean busHeld\(\) \{ return busHoldAt > 0L && busAt == busHoldAt && System\.currentTimeMillis\(\) - busAt < BUS_HOLD_MS; \}/.test(a), '5분 · 새로 받으면(busAt 이 바뀌면) 저절로 풀린다');
+    const rq = a.slice(a.indexOf('private boolean busReturnQuiet()'), a.indexOf('private void startBusTick()'));
+    assert.ok(/busHold\(\);/.test(rq) && rq.indexOf('busHold();') < rq.indexOf('busStaleKick();'), '아래 탭을 다녀오면 붙든 뒤 15초 재받기를 본다(붙든 동안은 안 받는다)');
+    const ac = a.slice(a.indexOf('private void busArrCheck()'), a.indexOf('private void busStaleKick()'));
+    assert.ok(/if \(busHeld\(\)\) return;/.test(ac), '붙든 동안은 박자 · 만료 재받기도 쉰다');
+    assert.ok(/if \(shown && busShowing\(\) && busRestoreHeld\(\)\)/.test(a) && /else if \(shown && busShowing\(\) && System\.currentTimeMillis\(\) - busAt > ShellCore\.BUS_FRESH_MS\) busRefresh\(\);/.test(a), '버스/지하철을 다녀오면 받아 둔 버스 글을 되살린다(못 쓰면 예전처럼)');
+    const rh = a.slice(a.indexOf('private boolean busRestoreHeld()'), a.indexOf('private void reloadMap('));
+    assert.ok(/BUS_HOLD_MS \|\| !map\.restoreBusKeep\(\)\) return false;/.test(rh) && /map\.forgetBus\(\); return false;/.test(rh) && /busLocCheck\(\);/.test(rh), '5분 안 · 정류장이 있어야 · 위치가 바뀌었으면 새로');
+    assert.ok(/toSub && "bus"\.equals\(mode\(\)\) && !busRes\.isEmpty\(\)\) \{ busKeep\.clear\(\); busKeep\.putAll\(busRes\);/.test(mc) && /busKeepVw\.equals\(busView\(\)\) && busRes\.isEmpty\(\)/.test(mc), '버스 → 지하철에서 버스 글을 들고 · 같은 보기(주변/즐겨찾기)일 때만 되살린다');
+  });
   await t('s454: 버스 도착정보 — 가까운 차가 있으면 20초(2분 안)·60초(5분 안)·3분마다 다시 받고 · 지나갔을 빈 응답엔 보던 값을 붙들지 않고 · 정류장·노선 목록은 재시도를 늘렸다', () => {
     const a = fs.readFileSync(N('ShellActivity.java'), 'utf8'), mc = fs.readFileSync(N('MapCore.java'), 'utf8'), sv = fs.readFileSync(N('ScreenView.java'), 'utf8');
     assert.ok(/BUS_ARR_NEAR_MS = 15000L, BUS_ARR_MID_MS = 30000L, BUS_ARR_FAR_MS = 90000L, BUS_ARR_BEAT_MS = 5000L, BUS_ARR_RETRY_MS = 8000L, BUS_RESUME_MS = 15000L/.test(a) && /remSec <= 120f \? BUS_ARR_NEAR_MS : remSec <= 300f \? BUS_ARR_MID_MS : BUS_ARR_FAR_MS/.test(a), 's461: 2분 안 15초 · 5분 안 30초 · 그 밖 90초 · 박자 5초 · 실패·만료는 8초 뒤 · 복귀는 15초 넘으면 곧바로');
@@ -1351,7 +1363,7 @@ function findAndroidJar() {
     assert.ok(/!busShowing\(\) \|\| rideAboard\(\) \|\| busRefreshing\) return;/.test(ac) && /body\.minArrRemainSec\(\)/.test(ac) && /now - busAt >= busArrGap\(r\)\) busRefresh\(\)/.test(ac), '보일 때만 · 탑승 중 · 받는 중엔 안 함 · 간격이 지나면 busRefresh');
     assert.ok(/busFailAt > 0L && now - busFailAt >= BUS_ARR_RETRY_MS\) \{ busRefresh\(\); return; \}/.test(ac) && /body\.arrStale\(\) && now - busAt >= BUS_ARR_RETRY_MS\) \{ busRefresh\(\); return; \}/.test(ac), 's461: 실패했거나 엔진이 정한 유통기한이 지난 숫자가 있으면 박자를 기다리지 않고 8초 뒤 다시');
     assert.ok(/private void busFail\(\) \{ map\.restoreArrivals\(\); busFailAt = System\.currentTimeMillis\(\); busEnd\(\); \}/.test(a) && /private void busOk\(\) \{ busFailAt = 0L; map\.commitArrivals\(\); busEnd\(\); \}/.test(a), 's461: 실패 시각을 적고 성공하면 지운다');
-    assert.ok(/private void busStaleKick\(\) \{ if \(busShowing\(\) && !rideAboard\(\) && !busRefreshing && System\.currentTimeMillis\(\) - busAt >= BUS_RESUME_MS\) busRefresh\(\); \}/.test(a) && (a.match(/busStaleKick\(\);/g) || []).length === 2, 's461: 다른 탭을 다녀오거나(busReturnQuiet) 앱을 다시 켤 때(busResume) 15초가 넘었으면 곧바로 다시 받는다');
+    assert.ok(/private void busStaleKick\(\) \{ if \(busShowing\(\) && !rideAboard\(\) && !busRefreshing && !busHeld\(\) && System\.currentTimeMillis\(\) - busAt >= BUS_RESUME_MS\) busRefresh\(\); \}/.test(a) && (a.match(/busStaleKick\(\);/g) || []).length === 2, 's461: 다른 탭을 다녀오거나(busReturnQuiet) 앱을 다시 켤 때(busResume) 15초가 넘었으면 곧바로 다시 받는다');
     assert.ok(/startBusArrTick\(\); \}\n/.test(a) && /public float minArrRemainSec\(\)/.test(sv) && /public boolean arrStale\(\)/.test(sv), '5초 박자는 busTick 과 함께 시작 · 화면의 가장 빠른 남은 초와 유통기한 만료는 ScreenView 가 안다');
     assert.ok(/st0\.length >= 3 && st0\[0\] == sec && st0\[2\] == ph\) continue;/.test(sv) && /cdAge\(it\.ck\[bk\], now\) > it\.bex\[bk\]/.test(sv) && /staleNow \? pal\[R_SUB\]/.test(sv), 's461: 원본 값이 그대로면 카운트다운을 이어 가고 · 엔진이 정한 유통기한이 지나면 옅은 xs 를 그린다');
     assert.ok(/static boolean keepOldOk\(String old, long ageMs\)/.test(mc) && /hasArr\(old\) && keepOldOk\(old, now - at\)/.test(mc), '보던 값은 가장 빠른 차가 30초 안이면 두지 않는다');
