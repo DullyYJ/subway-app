@@ -208,6 +208,7 @@ public class ShellActivity extends Activity {
     @Override protected void onCreate(Bundle b) {
         super.onCreate(b);
         live = this;
+        LaunchKey.guard(this, getIntent());          // s502 보안: 다른 앱이 넣은 extras(가짜 가족 SOS · 가짜 브리핑 · 출퇴근 준비 켜기)는 버린다 — 우리 알림 · 위젯 · 서비스가 연 것만 그대로
         ScreenView.trainFeed = new ScreenView.TrainFeed() { @Override public String pos() { return RideService.running ? RideService.livePos : ""; } };      // 객실 장면(혼잡도 카드 둘째 쪽)이 쓰는 탑승 시각표
         store = new PrefStore(getSharedPreferences(PREFS, Context.MODE_PRIVATE));      // 설정 파일 읽기는 시스템이 따로 시작한다 — 아래 일을 하는 동안 저절로 끝난다
         dpr = getResources().getDisplayMetrics().density;
@@ -365,6 +366,7 @@ public class ShellActivity extends Activity {
     /** 위젯을 눌러 앱이 (다시) 열렸다. */
     @Override protected void onNewIntent(Intent it) {
         super.onNewIntent(it);
+        LaunchKey.guard(this, it);                    // s502 보안: 위와 같음
         setIntent(it);
         WidgetCore.captureLaunch(it); CommuteAlarm.captureBrief(it);
         widgetLaunch(); briefLaunch(); prepLaunch(it);
@@ -375,7 +377,17 @@ public class ShellActivity extends Activity {
     private void kidsDeepLink(Intent it) {
         try {
             android.net.Uri u = it == null ? null : it.getData();
-            if (u != null && "gildongmu-kids".equals(u.getScheme()) && kids != null) { it.setData(null); kids.joinFromUri(u); }
+            if (u != null && "gildongmu-kids".equals(u.getScheme()) && kids != null) { it.setData(null); confirmKidsJoin(u); }
+        } catch (Throwable ignored) { }
+    }
+    /** s502 보안: 링크(딥링크)로 들어온 연결은 바로 잇지 않고 한 번 묻는다 — 다른 사람이 보낸 링크를 누르기만 해도 모르는 기기와 연결되지 않게. 앱 안 QR 찍기는 예전 그대로. */
+    private void confirmKidsJoin(final android.net.Uri u) {
+        try {
+            if (isFinishing() || isDestroyed()) return;
+            new AlertDialog.Builder(this, android.R.style.Theme_Material_Light_Dialog_Alert).setTitle("길동무 패밀리와 연결할까요?")
+                .setMessage("가족구성원 폰의 길동무 패밀리 QR을 직접 찍어서 열었다면 [연결]을 눌러 주세요.\n다른 사람이 보낸 링크라면 [취소]를 눌러 주세요.")
+                .setPositiveButton("연결", new android.content.DialogInterface.OnClickListener() { @Override public void onClick(android.content.DialogInterface d, int w) { if (kids != null) kids.joinFromUri(u); } })
+                .setNegativeButton("취소", null).setCancelable(true).show();
         } catch (Throwable ignored) { }
     }
     /** 가족 푸시 알림을 눌러 열었나(연결된 부모만 뜻이 있다). 한 번 쓰면 지운다. */
