@@ -68,10 +68,23 @@ jobs:
             if [ "$HN" = "$LN" ]; then FOUND="$C (줄끝 공백만 다름)"; break; fi
           done
           if [ -z "$FOUND" ]; then
+            PREV=$(git log --format=%H -n 2 -- "$F" | tail -1)
+            echo "── 운영 코드 vs 저장소 직전 버전(${PREV:0:7}) 차이(앞 200줄) ──"
+            git show "$PREV:$F" > /tmp/prev.js
+            diff /tmp/prev.js /tmp/live.js | head -200 || true
+            echo "── 차이 줄 수: $(diff /tmp/prev.js /tmp/live.js | grep -c '^[<>]' || true) · 저장소 $(wc -c < /tmp/prev.js) bytes · 운영 $(wc -c < /tmp/live.js) bytes"
             echo "::error::지금 운영 코드(sha1 ${LIVE:0:12})가 저장소의 어느 board-writer 버전과도 같지 않다 — 대시보드에서 따로 바뀐 듯하다. 덮어쓰지 않고 멈춘다(먼저 운영 코드를 저장소에 받아 둘 것)."
             exit 1
           fi
           echo "지금 운영 코드 = 저장소 커밋 $FOUND 의 버전 → 새 버전으로 바꿔도 된다"
+
+      - name: 운영 코드 보관(멈췄을 때 비교용)
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: board-writer-live
+          path: /tmp/live.js
+          retention-days: 14
 
       - name: Deploy (코드만 교체)
         if: env.SKIP != '1'
