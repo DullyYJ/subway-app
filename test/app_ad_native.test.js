@@ -44,5 +44,13 @@ t('SplashAd: 켤 때는 파일 목록만(통신 없음) · 그림 https/그림 �
   assert.ok(/if \(!AdCore\.https\(link\)\) return;/.test(s) && /if \(!AdCore\.https\(url\)\) return;/.test(s));
   assert.ok(/GAP_MS = 20L \* 60000L/.test(s) && /\/app-ad\?app=gdm/.test(s));
 });
+t('보안 점검(s501): 압축 폭탄 막기(받을 때 · 그릴 때) · 받기는 한 번에 하나', () => {
+  const s = rd('SplashAd.java'), v = rd('OpenView.java');
+  assert.ok(/sizeOk\(tmp\)\) \{ if \(!tmp\.renameTo\(to\)\)/.test(s) && /AdCore\.sampleFor\(o\.outWidth, o\.outHeight\) > 0/.test(s), '받은 그림의 크기 · 비율을 보고 나서야 쓴다');
+  assert.ok(/BUSY\.compareAndSet\(false, true\)/.test(s) && /finally \{ BUSY\.set\(false\); \}/.test(s));
+  const la = v.slice(v.indexOf('private void loadAd()'), v.indexOf('@Override public boolean onTouchEvent'));
+  assert.ok(/w <= 8192 && h <= 8192 && \(long\) w \* h <= 24000000L/.test(la) && /\(long\) \(w \/ ss\) \* \(h \/ ss\) > 2200000L/.test(la), '그릴 때도 화소 한도');
+  assert.ok(!/AdCore/.test(v), 'OpenView 는 AdCore 없이도 컴파일된다(길동무 패밀리와 같은 파일)');
+});
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
