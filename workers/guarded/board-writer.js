@@ -6,10 +6,21 @@ var __name = (target, value) => __defProp(target, "name", { value, configurable:
 //   \ub4e4\uc5b4 \uc788\uc5b4 \ub204\uad6c\ub098 /gen\u00b7/gentalk\u00b7/news(Gemini \ud638\ucd9c\u00b7\uae00 \uc0dd\uc131)\ub97c \ubd80\ub97c \uc218 \uc788\uc5c8\ub2e4.
 //   \u2192 \uad00\ub9ac \uacbd\ub85c\ub294 \uc2dc\ud06c\ub9bf ADMIN_TOKEN \uc73c\ub85c\ub9cc \uc5f4\ub9ac\uace0(\uc5c6\uc73c\uba74 \ub2eb\ud798), \uc571\uc774 \uc4f0\ub294 /react \ub294 \ud1a0\ud070 \ub300\uc2e0
 //     IP\u00b7\uc804\uccb4 \uc2dc\uac04\ub2f9 \ud638\ucd9c \uc81c\ud55c\uc73c\ub85c \ub9c9\ub294\ub2e4.
-function adminOk(url, env) {
-  const want = env && env.ADMIN_TOKEN;
-  return !!want && url.searchParams.get("token") === want;
+function adminOk(url, env, req) {
+  // s502 \ubcf4\uc548: \uba38\ub9ac\uae00(X-Admin-Token)\uc744 \uba3c\uc800 \ubcf8\ub2e4(\uc8fc\uc18c\uc5d0 \ub123\uc73c\uba74 \ub85c\uadf8\uc5d0 \ub0a8\ub294\ub2e4 \u2014 ?token= \uc740 \uc61b \ub3c4\uad6c \ud638\ud658\uc73c\ub85c\ub9cc). \uc2dc\uac04\uc774 \uc77c\uc815\ud55c \ube44\uad50.
+  const want = String((env && env.ADMIN_TOKEN) || "");
+  const got = String((req && req.headers && req.headers.get("X-Admin-Token")) || url.searchParams.get("token") || "");
+  if (!want || got.length !== want.length) return false;
+  let d = 0;
+  for (let i = 0; i < want.length; i++) d |= want.charCodeAt(i) ^ got.charCodeAt(i);
+  return d === 0;
 }
+// s502 \ubcf4\uc548: \uc11c\ubc84 \ub0b4\ubd80 \uc624\ub958 \uae00(DB \ud45c \uc774\ub984 \u00b7 SQL \ub4f1)\uc740 \uc751\ub2f5\uc5d0 \ub0b4\ubcf4\ub0b4\uc9c0 \uc54a\uace0 \ub85c\uadf8\uc5d0\ub9cc \ub0a8\uae34\ub2e4.
+function bwErr(e) {
+  try { console.log("[board-writer][err]", String((e && e.message) || e).slice(0, 300)); } catch (x) {}
+  return "server-error";
+}
+var COMMENT_PER_IP_HR = 20;   // s502: \ud55c IP \uac00 \ud55c \uc2dc\uac04\uc5d0 \ub2ec \uc218 \uc788\ub294 \ub313\uae00 \uc218(\uae00\uc740 POST_PER_IP_HR)
 var MSG_PER_IP_HR = 40;      // \ud55c IP \uac00 \ud55c \uc2dc\uac04\uc5d0 \ub300\ud654\ub85c \ub0a8\uae38 \uc218 \uc788\ub294 \uc0ac\uc6a9\uc790 \uba54\uc2dc\uc9c0 \uc218
 async function msgAllowed(req, env) {
   try {
@@ -101,7 +112,7 @@ async function rideHandle(req, env, cors) {
     }
     return new Response(JSON.stringify({ ok: true }), { headers: cors });
   } catch (e) {
-    return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+    return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
   }
 }
 var _lrReady = false;
@@ -2071,7 +2082,7 @@ var worker_default = {
     };
     if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors });
     if (url.pathname === "/gen") {
-      if (!adminOk(url, env))
+      if (!adminOk(url, env, req))
         return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
       const n = Math.min(10, parseInt(url.searchParams.get("n") || "3", 10));
       let total = 0, runs = [];
@@ -2172,7 +2183,7 @@ var worker_default = {
         try { await caches.default.put(cacheKey, res.clone()); } catch (e) {}
         return res;
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     // \u2605 2026-09-25 \uc2e0\uc124: \uc2e4\uc81c \uc720\uc800\uac00 \uae00\uc5d0 \ub2ec\ub294 \ub313\uae00\uc744 D1\uc5d0 \uc800\uc7a5\ud558\uace0, \uac19\uc740 \uae00\uc744 \ubcf4\ub294 \ub2e4\ub978
@@ -2209,7 +2220,7 @@ var worker_default = {
         await purgePostsCache(url);
         return J({ ok: true, id, ts });
       } catch (e) {
-        return J({ ok: false, error: "\uc11c\ubc84 \uc624\ub958: " + e.message }, 500);
+        return J({ ok: false, error: "\uc11c\ubc84 \uc624\ub958\uac00 \ub0ac\uc5b4\uc694. \uc7a0\uc2dc \ub4a4 \ub2e4\uc2dc \uc368\uc8fc\uc138\uc694", code: bwErr(e) }, 500);
       }
     }
     // \u2605 2026-10-08: \uc791\uc131\uc790 \ubcf8\uc778 \uc0ad\uc81c \u2014 \ub4f1\ub85d\ud560 \ub54c \ubcf4\ub0b8 \uae30\uae30 \ube44\ubc00\ud0a4(owner_key)\uac00 \ub9de\uc544\uc57c \ud55c\ub2e4(\uac1c\uc778\uc815\ubcf4\ucc98\ub9ac\ubc29\uce68\uc758 '\uc9c1\uc811 \uc0ad\uc81c' \uc57d\uc18d)
@@ -2229,7 +2240,7 @@ var worker_default = {
         await purgePostsCache(url);
         return J({ ok: true, deleted: true });
       } catch (e) {
-        return J({ ok: false, error: e.message }, 500);
+        return J({ ok: false, error: bwErr(e) }, 500);
       }
     }
     // \u2605 2026-10-08: \uc0ac\uc6a9\uc790 \uae00 \uc2e0\uace0 \u2014 \uc11c\ub85c \ub2e4\ub978 3\uacf3\uc774 \uc2e0\uace0\ud558\uba74 \uc228\uae34\ub2e4
@@ -2253,12 +2264,12 @@ var worker_default = {
         if (n && n.n >= REPORT_HIDE_AT) { await env.DB.prepare("UPDATE posts SET hidden = 1 WHERE id = ?1").bind(pid).run(); hidden = true; await purgePostsCache(url); }
         return J({ ok: true, hidden });
       } catch (e) {
-        return J({ ok: false, error: e.message }, 500);
+        return J({ ok: false, error: bwErr(e) }, 500);
       }
     }
     // \u2605 2026-10-08: \uad00\ub9ac\uc790 \u2014 \uae00 \uc0ad\uc81c / \uc2e0\uace0\ub41c \uae00 \ubcf4\uae30 (ADMIN_TOKEN)
     if (url.pathname === "/post/delete" || url.pathname === "/reports") {
-      if (!adminOk(url, env)) return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
+      if (!adminOk(url, env, req)) return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
       try {
         if (url.pathname === "/post/delete") {
           const id = parseInt(url.searchParams.get("id"), 10);
@@ -2272,7 +2283,7 @@ var worker_default = {
         const rs = await env.DB.prepare("SELECT r.post_id, COUNT(*) AS n, p.nick, p.title, p.hidden FROM post_reports r LEFT JOIN posts p ON p.id = r.post_id GROUP BY r.post_id ORDER BY n DESC LIMIT 50").all();
         return new Response(JSON.stringify({ ok: true, reports: rs.results || [] }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/comment" && req.method === "POST") {
@@ -2289,7 +2300,10 @@ var worker_default = {
       if (containsBadWord(nick) || containsBadWord(text)) {
         return new Response(JSON.stringify({ ok: false, error: "\ubd80\uc801\uc808\ud55c \ub0b4\uc6a9\uc774 \ud3ec\ud568\ub418\uc5b4 \uc788\uc2b5\ub2c8\ub2e4" }), { status: 400, headers: cors });
       }
+      if (hasLinkOrPhone(nick) || hasLinkOrPhone(text)) return new Response(JSON.stringify({ ok: false, error: "\ub9c1\ud06c\u00b7\uc804\ud654\ubc88\ud638\ub294 \uc62c\ub9b4 \uc218 \uc5c6\uc5b4\uc694" }), { status: 400, headers: cors });   // s502: \uae00\uacfc \uac19\uc740 \uaddc\uce59(\ub313\uae00 \uad11\uace0 \ub3c4\ubc30 \ub9c9\uae30)
       try {
+        const cip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);   // IP \uc6d0\ubb38\uc740 \uc800\uc7a5\ud558\uc9c0 \uc54a\ub294\ub2e4
+        if (!(await bumpLimit(env, "cmt:" + cip, Math.floor(Date.now() / 36e5), COMMENT_PER_IP_HR))) return new Response(JSON.stringify({ ok: false, error: "\ub313\uae00\uc744 \ub108\ubb34 \uc790\uc8fc \ub2ec\uace0 \uc788\uc5b4\uc694. \uc7a0\uc2dc \ub4a4 \ub2e4\uc2dc \uc368\uc8fc\uc138\uc694" }), { status: 429, headers: cors });
         const ts = Date.now();
         const cols = await getCols(env, "comments");
         if (!cols.length) throw new Error("comments \ud14c\uc774\ube14\uc774 \uc5c6\uc2b5\ub2c8\ub2e4 (D1\uc5d0 CREATE TABLE \ud544\uc694)");
@@ -2300,7 +2314,7 @@ var worker_default = {
         const id = res && res.meta ? res.meta.last_row_id : null;
         return new Response(JSON.stringify({ ok: true, id, ts }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/comments") {
@@ -2321,7 +2335,7 @@ var worker_default = {
           headers: Object.assign({}, cors, { "Cache-Control": "no-store" })
         });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     // \u2605 2026-10-03: \ubaa8\ub4e0 \uc0ac\uc6a9\uc790\uac00 \uac19\uc740 \ub300\ud654\ub97c \ubcf8\ub2e4. \uc571\uc774 6\ucd08\ub9c8\ub2e4 \uc774 \ub77c\uc6b0\ud2b8\ub97c \ubd88\ub7ec \uc0c8 \uc904\ub9cc \ubc1b\uc544 \uac04\ub2e4.
@@ -2362,7 +2376,7 @@ var worker_default = {
           }
         } catch (e) {
           if (/no such table/i.test(String(e && e.message)) && !_lrRetry) { _lrRetry = true; _lrReady = false; try { await ensureLineRoom(env, true); return await worker_default.fetch(req, env, ctx); } finally { _lrRetry = false; } }
-          return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+          return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
         }
       }
       let rows = snap.talks || [];
@@ -2381,7 +2395,7 @@ var worker_default = {
       if (!lrLineOk(line)) return new Response(JSON.stringify({ ok: false, error: "line" }), { status: 400, headers: cors });
       if (!text) text = kind === "delay" ? (stn ? stn + " \ucabd \uc9c0\uc5f0\ub3fc\uc694" : "\uc9c0\uc5f0\ub3fc\uc694") : kind === "crowd" ? (stn ? stn + " \ub9ce\uc774 \ubd90\ubcbc\uc694" : "\ub9ce\uc774 \ubd90\ubcbc\uc694") : "";
       if (!text) return new Response(JSON.stringify({ ok: false, error: "empty" }), { status: 400, headers: cors });
-      if (containsBadWord(nick) || containsBadWord(text) || containsBadWord(stn)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });
+      if (containsBadWord(nick) || containsBadWord(text) || containsBadWord(stn) || hasLinkOrPhone(nick) || hasLinkOrPhone(text)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });   // s502: \ub9c1\ud06c \u00b7 \uc804\ud654\ubc88\ud638\ub3c4 \uac70\ub978\ub2e4
       try {
         await ensureLineRoom(env);
         if (!await lrAllowed(req, env)) return new Response(JSON.stringify({ ok: false, error: "rate limited" }), { status: 429, headers: cors });
@@ -2396,7 +2410,7 @@ var worker_default = {
         const res = await env.DB.prepare("INSERT INTO line_msgs (line,kind,nick,text,stn,ipk,ts) VALUES (?1,?2,?3,?4,?5,?6,?7)").bind(line, kind, nick, text, stn || null, ipk, now).run();
         return new Response(JSON.stringify({ ok: true, id: res && res.meta ? res.meta.last_row_id : null, ts: now }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/ridelog" && req.method === "POST") return rideHandle(req, env, cors);
@@ -2447,7 +2461,7 @@ var worker_default = {
         const c = await env.DB.prepare("SELECT COUNT(*) AS n FROM line_reports WHERE msg_id=?1").bind(id).first();
         return new Response(JSON.stringify({ ok: true, hidden: ((c && c.n) || 0) >= LR_HIDE_N }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/lroom") {
@@ -2473,7 +2487,7 @@ var worker_default = {
           try { await caches.default.put(snapKey, new Response(JSON.stringify(snap), { headers: { "Content-Type": "application/json", "Cache-Control": "public, s-maxage=5" } })); } catch (e) {}
         } catch (e) {
           if (/no such table/i.test(String(e && e.message)) && !_lrRetry) { _lrRetry = true; _lrReady = false; try { await ensureLineRoom(env, true); return await worker_default.fetch(req, env, ctx); } finally { _lrRetry = false; } }
-          return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+          return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
         }
       }
       const rows = since > 0 ? (snap.msgs || []).filter((m) => m.ts >= since) : (snap.msgs || []);
@@ -2492,7 +2506,7 @@ var worker_default = {
         return res;
       } catch (e) {
         if (/no such table/i.test(String(e && e.message)) && !_lrRetry) { _lrRetry = true; _lrReady = false; try { await ensureLineRoom(env, true); return await worker_default.fetch(req, env, ctx); } finally { _lrRetry = false; } }
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     if (url.pathname === "/react" && req.method === "POST") {
@@ -2506,7 +2520,7 @@ var worker_default = {
       const rline = body.line == null ? "" : String(body.line).trim();   // \u2605 2026-10-04: \ub178\uc120 \ubc29\uc5d0\uc11c \ubcf4\ub0b8 \ub9d0\uc774\uba74 \uadf8 \ubc29\uc5d0 \uc800\uc7a5\ud558\uace0 \uadf8 \ubc29\uc5d0\uc11c \ubc18\uc751\ud55c\ub2e4
       if (rline && !lrLineOk(rline)) return new Response(JSON.stringify({ ok: false, error: "line" }), { status: 400, headers: cors });
       if (!text) return new Response(JSON.stringify({ ok: false, error: "empty" }), { status: 400, headers: cors });
-      if (containsBadWord(nick) || containsBadWord(text)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });
+      if (containsBadWord(nick) || containsBadWord(text) || hasLinkOrPhone(nick) || hasLinkOrPhone(text)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });   // s502: \ub9c1\ud06c \u00b7 \uc804\ud654\ubc88\ud638\ub3c4 \uac70\ub978\ub2e4
       // \u2605 2026-10-03: \uc0ac\uc6a9\uc790\uac00 \uce5c \ub9d0\uc744 \ub300\ud654\uc5d0 \uc800\uc7a5\ud574\uc57c \ub2e4\ub978 \uc0ac\uc6a9\uc790\uc5d0\uac8c\ub3c4 \ubcf4\uc778\ub2e4(\uc804\uc5d0\ub294 AI \ubc18\uc751\ub9cc \uc800\uc7a5).
       //   \uc695\uc124\u00b7\ube44\ubc29\uc740 \uc800\uc7a5\ud558\uc9c0 \uc54a\ub294\ub2e4. \uc0ac\uc6a9\uc790 \ub9d0 \uc800\uc7a5\uc740 AI \ubc18\uc751\uacfc \ubcc4\ub3c4\uc758 \ud55c\ub3c4(IP\ub2f9 \uc2dc\uac04\ub2f9 40\uc904)\ub97c \uc4f4\ub2e4.
       let stored = false;
@@ -2533,13 +2547,13 @@ var worker_default = {
       return new Response(JSON.stringify({ ok: true, stored, result: r }), { headers: cors });
     }
     if (url.pathname === "/gentalk") {
-      if (!adminOk(url, env))
+      if (!adminOk(url, env, req))
         return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
       const r = await generateTalks(env);
       return new Response(JSON.stringify({ ok: true, result: r }), { headers: cors });
     }
     if (url.pathname === "/news") {
-      if (!adminOk(url, env))
+      if (!adminOk(url, env, req))
         return new Response(JSON.stringify({ ok: false, error: "unauthorized" }), { status: 401, headers: cors });
       const report = [];
       for (const feed of NEWS_FEEDS) {
@@ -2558,7 +2572,7 @@ var worker_default = {
         }
         return new Response(JSON.stringify({ ok: true, posts: { count: c.n, oldest: c.oldest, newest: c.newest }, talks: tk }), { headers: cors });
       } catch (e) {
-        return new Response(JSON.stringify({ ok: false, error: e.message }), { status: 500, headers: cors });
+        return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
     return new Response(JSON.stringify({ ok: true, name: "board-writer", endpoints: ["/gen?token=..&n=3", "/posts?limit=50&cat=all", "/comment (POST)", "/comments?post_id=&limit=50", "/newsfeed", "/talks?since=<ts>", "/lroom?line=<\ub178\uc120>&since=<ts>", "/lroom (POST)", "/lalerts?lines=a,b", "/react (POST)", "/status"] }), { headers: cors });
