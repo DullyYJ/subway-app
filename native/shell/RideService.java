@@ -345,7 +345,7 @@ public class RideService extends Service {
         nm.createNotificationChannel(b);
     }
     private PendingIntent openIntent() {
-        Intent i = new Intent(this, ShellActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent i = LaunchKey.tag(this, new Intent(this, ShellActivity.class)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(this, 0, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
     }
     private Notification.Builder builder(String channel) {

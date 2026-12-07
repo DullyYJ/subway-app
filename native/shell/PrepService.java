@@ -84,7 +84,7 @@ public final class PrepService extends Service {
         return PendingIntent.getActivity(c, eve ? REQ_APP_E : REQ_APP_M, appIntent(c, eve ? "eve" : "morn"), fl);
     }
     static Intent appIntent(Context c, String kind) {
-        return new Intent(c, ShellActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_APP, kind);
+        return LaunchKey.tag(c, new Intent(c, ShellActivity.class)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra(EXTRA_APP, kind);
     }
     /** 알림 단추(수신기)에서: 다시 확인하고 켠다. 안 되면 알림 한 줄(앱을 열면 이어서 할 수 있게). */
     static void fromButton(Context c, String kind) {
@@ -249,7 +249,7 @@ public final class PrepService extends Service {
         if (nm != null) channel(nm);
         int fl = PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE;
         PendingIntent stop = PendingIntent.getService(this, REQ_STOP, new Intent(this, PrepService.class).setAction(ACT_STOP), fl);
-        Intent open = new Intent(this, ShellActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent open = LaunchKey.tag(this, new Intent(this, ShellActivity.class)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CH) : new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle(title).setContentText(text).setOngoing(true).setOnlyAlertOnce(true)
             .setContentIntent(PendingIntent.getActivity(this, REQ_OPEN, open, fl));

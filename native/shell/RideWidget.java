@@ -34,7 +34,7 @@ public class RideWidget extends AppWidgetProvider {
     private static int rid(Context c, String type, String name) { return c.getResources().getIdentifier(name, type, c.getPackageName()); }
 
     private static void paint(Context c, AppWidgetManager m, int[] ids, String title, String text) {
-        Intent i = new Intent(c, ShellActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent i = LaunchKey.tag(c, new Intent(c, ShellActivity.class)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, 2, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         for (int id : ids) {
             int lay = rid(c, "layout", "ride_widget"), t = rid(c, "id", "ride_w_title"), x = rid(c, "id", "ride_w_text"), root = rid(c, "id", "ride_w_root");

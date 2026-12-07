@@ -117,7 +117,7 @@ public final class KidsPush extends FirebaseMessagingService {
             }
             nm.createNotificationChannel(ch);
         }
-        Intent it = new Intent(c, ShellActivity.class).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("kids_open", kind == null ? "1" : kind);
+        Intent it = LaunchKey.tag(c, new Intent(c, ShellActivity.class)).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("kids_open", kind == null ? "1" : kind);
         if (d != null && d.get("pk") != null && ("sos".equals(kind) || "pick".equals(kind) || "arr".equals(kind))) it.putExtra("kids_pop", KidsHub.popFromMap(d).toString());          // s415: 알림을 누르면 호출 팝업이 바로 뜬다
         PendingIntent pi = PendingIntent.getActivity(c, 7701, it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, chId) : new Notification.Builder(c);

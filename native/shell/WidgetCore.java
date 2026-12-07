@@ -570,12 +570,14 @@ public final class WidgetCore {
     static PendingIntent communityIntent(Context c) {
         Intent it = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         if (it == null) it = new Intent();
+        LaunchKey.tag(c, it);          // s502: 우리 위젯이 연 것 표시(다른 앱이 같은 값을 넣어 열지 못하게)
         it.putExtra(EXTRA_TAB, "community").setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(c.getApplicationContext(), 7703, it, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
     }
     static PendingIntent goIntent(Context c, String kind) {
         Intent it = c.getPackageManager().getLaunchIntentForPackage(c.getPackageName());
         if (it == null) it = new Intent();
+        LaunchKey.tag(c, it);
         it.putExtra(EXTRA_GO, kind).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         return PendingIntent.getActivity(c.getApplicationContext(), "morn".equals(kind) ? 7701 : 7702, it, PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 23 ? PendingIntent.FLAG_IMMUTABLE : 0));
     }

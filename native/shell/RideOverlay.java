@@ -283,7 +283,7 @@ final class RideOverlay {
     }
 
     private void openApp() {
-        try { ctx.startActivity(new Intent(ctx, ShellActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Throwable ignored) { }
+        try { ctx.startActivity(LaunchKey.tag(ctx, new Intent(ctx, ShellActivity.class)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Throwable ignored) { }
     }
 
     private void addNow() {
