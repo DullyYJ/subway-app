@@ -8,6 +8,11 @@ name: Deploy board-writer (게시판)
 #   되돌리기: 대시보드 → board-writer → 배포 → 이전 버전으로 롤백.
 on:
   workflow_dispatch:
+    inputs:
+      allow_live:
+        description: '멈췄을 때 차이를 보고 덮어써도 된다고 확인한 운영 코드 sha1(앞 12자 이상) — 평소엔 비워 둔다'
+        required: false
+        default: ''
 
 jobs:
   deploy:
@@ -47,6 +52,7 @@ jobs:
         env:
           CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
           CF_ACC: ${{ secrets.CF_ACCOUNT_ID }}
+          ALLOW_IN: ${{ github.event.inputs.allow_live }}
         run: |
           set -e
           curl -s -m 30 -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACC/workers/scripts/$W/settings" \
@@ -67,6 +73,8 @@ jobs:
             LN=$(tr -d '\r' < /tmp/live.js | sed -e 's/[[:space:]]*$//' | sha1sum | cut -c1-40)
             if [ "$HN" = "$LN" ]; then FOUND="$C (줄끝 공백만 다름)"; break; fi
           done
+          ALLOW="$(printf %s "$ALLOW_IN" | tr -cd 0-9a-f)"
+          if [ -z "$FOUND" ] && [ ${#ALLOW} -ge 12 ] && [ "${LIVE:0:${#ALLOW}}" = "$ALLOW" ]; then FOUND="(차이를 확인하고 허락한 운영본 ${ALLOW:0:12})"; fi
           if [ -z "$FOUND" ]; then
             PREV=$(git log --format=%H -n 2 -- "$F" | tail -1)
             echo "── 운영 코드 vs 저장소 직전 버전(${PREV:0:7}) 차이(앞 200줄) ──"
