@@ -44,6 +44,8 @@ jobs:
           - s498_short_route.test.js
           - s498_express.test.js
           - s499_sim_fix.test.js
+          - app_ad.test.mjs
+          - app_ad_native.test.js
           - rules_engine.test.js
           - legal_engine.test.js
           - scene_native.test.js
