@@ -1589,6 +1589,7 @@ public class ScreenView extends View {
                 double ph = cdPHash(it, k);
                 double[] st0 = cdState.get(it.ck[k]);
                 if (st0 != null && st0.length >= 3 && st0[0] == sec && st0[2] == ph) continue;                        // s461: 원본 값(초 · 몇 번째전)이 그대로면 흐르던 시작점을 이어 간다 — 공공 API 값은 1분마다 한 번 바뀌는 스냅샷이라, 같은 값을 다시 받을 때마다 처음부터 세면 숫자가 도로 늘어난다
+                if (fresh && st0 != null && st0.length >= 3 && ScreenCore.cdHold(st0[0] - (now - (long) st0[1]) / 1000.0, sec - age / 1000.0, st0[2] == ph)) continue;      // s504: 이미 다 센 차(지나간 차)의 낡은 값이 다시 와도(탭을 갔다 옴 · 다른 출처) 처음부터 다시 세지 않는다
                 if (fresh || st0 == null) cdState.put(it.ck[k], new double[] { sec, now - age, ph });                   // 값이 바뀌어 온 새 실시간 값은 줄어들던 옛 값을 버리고 바로 그 값에서 다시 센다
             }
         }

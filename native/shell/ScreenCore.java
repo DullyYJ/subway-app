@@ -2885,6 +2885,15 @@ public final class ScreenCore {
         }
     }
     public static float clamp(float v, float max) { return v < 0f ? 0f : (v > max ? max : v); }
+    /**
+     * s504 (YJ: 버스가 이미 갔는데 다른 탭을 갔다 오면 시간이 다시 처음으로 돌아가 안 온 것처럼 보인다): 같은 도착 칸에 새 값이 와도 되돌려 세지 않을 때인가.
+     * 흐르던 카운트다운이 이미 다 됐거나 거의 다 됐고(run ≤ 60초), 몇 번째전은 그대로인데 새 값이 더 길다 → 공공 API 의 낡은 스냅샷(지나간 차)이다 — 흐르던 값을 지킨다
+     * (그 뒤는 유통기한이 지나 '확인 중' → 곧 다시 받기). 정거장 수가 바뀌었거나(차가 움직였다 · 다음 차) 5분 넘게 차이 나면 새 값을 그대로 쓴다. run · nw 는 지금 기준 남은 초.
+     */
+    public static final double CD_HOLD_DUE = 60.0, CD_HOLD_MAX = 300.0;
+    public static boolean cdHold(double run, double nw, boolean samePh) {
+        return samePh && run <= CD_HOLD_DUE && nw > run && nw - run < CD_HOLD_MAX;
+    }
     /** 가장자리를 넘어 끌 때의 저항(넘은 만큼의 절반이 보인다). */
     public static float rubber(float v, float max) {
         if (v < 0f) return v * 0.5f;
