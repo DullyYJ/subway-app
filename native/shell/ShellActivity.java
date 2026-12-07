@@ -3436,6 +3436,7 @@ public class ShellActivity extends Activity {
     private boolean busReturnQuiet() {
         if (!busShowing() || map.stopCount() == 0 || map.speculativeNeed().isEmpty()) return false;
         busLocCheck();                                                                    // 위치가 바뀌었을 때만 새로 받는다 — 그대로면 보던 화면에서 시간만 줄어든다
+        busHold();                                                                        // s505: 받은 지 5분까지는 다시 받지 않는다(시간만 줄어든다)
         startBusTick();
         syncMapView();
         busStaleKick();                                                                   // s461: 도착정보는 15초가 넘었으면 곧바로 조용히 새로 받는다(그 사이 낡은 숫자는 '확인 중')
@@ -3461,6 +3462,7 @@ public class ShellActivity extends Activity {
     private boolean rideAboard() { return home.riding() && !ShellCore.rideWaiting(RideService.running ? RideService.liveLv : home.lvJson); }
     private void busArrCheck() {
         if (!busShowing() || rideAboard() || busRefreshing) return;
+        if (busHeld()) return;                                                             // s505: 다른 탭을 다녀왔다 — 받은 지 5분까지는 시간만 줄인다
         long now = System.currentTimeMillis();
         if (busFailAt > 0L && now - busFailAt >= BUS_ARR_RETRY_MS) { busRefresh(); return; }       // s461: 받기가 실패했으면 박자(15~90초)를 기다리지 않고 8초 뒤 다시 — 실패한 채 낡은 숫자로 남지 않게
         if (body.arrStale() && now - busAt >= BUS_ARR_RETRY_MS) { busRefresh(); return; }          // s461: 엔진이 정한 유통기한이 지나 '확인 중'이 된 숫자가 있다 — 곧 다시
@@ -3469,7 +3471,21 @@ public class ShellActivity extends Activity {
         if (now - busAt >= busArrGap(r)) busRefresh();
     }
     /** s461: 다른 탭을 다녀왔거나 앱을 다시 켰다 — 마지막으로 받은 지 15초가 넘었으면 박자를 기다리지 않고 곧바로 조용히 다시 받는다(그 사이 유통기한이 지난 칸은 '확인 중'으로 보이다가 새 숫자로 바뀐다). */
-    private void busStaleKick() { if (busShowing() && !rideAboard() && !busRefreshing && System.currentTimeMillis() - busAt >= BUS_RESUME_MS) busRefresh(); }
+    private void busStaleKick() { if (busShowing() && !rideAboard() && !busRefreshing && !busHeld() && System.currentTimeMillis() - busAt >= BUS_RESUME_MS) busRefresh(); }
+    // s505 (YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭을 다녀와도 시간만 줄어들어도 돼 · 약 5분 유지 후 다시 불러와도 되고"):
+    //   다른 탭(아래 탭 · 버스/지하철)을 다녀오면 받아 둔 도착정보로 시간만 줄인다 — 받은 지 5분(BUS_HOLD_MS)이 될 때까지는 다시 받지 않는다(그 뒤 평소 박자).
+    //   위치가 55m 넘게 바뀌면(다른 정류장) · 당겨서 새로고침하면 그대로 새로 받는다. 버스 탭에 머물러 보는 동안의 박자(15 · 30 · 90초)는 예전과 같다.
+    static final long BUS_HOLD_MS = 300000L;
+    private long busHoldAt = -1L;                 // 이 시각(busAt)에 받은 도착정보를 들고 있는 중 — 그 뒤 새로 받으면(busAt 이 바뀌면) 저절로 풀린다
+    private void busHold() { busHoldAt = busAt > 0L ? busAt : -1L; }
+    private boolean busHeld() { return busHoldAt > 0L && busAt == busHoldAt && System.currentTimeMillis() - busAt < BUS_HOLD_MS; }
+    /** 버스/지하철에서 버스로 돌아왔다: 받은 지 5분 안이면 들고 있던 버스 글을 되살려 캐시 화면 그대로 시간만 줄인다. 못 쓰면 false(예전처럼 받는다). */
+    private boolean busRestoreHeld() {
+        if (busAt <= 0L || System.currentTimeMillis() - busAt >= BUS_HOLD_MS || !map.restoreBusKeep()) return false;
+        if (map.stopCount() == 0 || map.speculativeNeed().isEmpty()) { map.forgetBus(); return false; }
+        busHold(); busLocCheck(); startBusTick();
+        return true;
+    }
     private void reloadMap(boolean headToo) {
         seedMapLoc();
         if (headToo) { keyedShow(head, ShellCore.S_MAPH); loadMapHead(head, true, null, null); }
@@ -3477,7 +3493,8 @@ public class ShellActivity extends Activity {
         if (!shown) showSkeleton(body, ShellCore.S_MAPB);                                   // 새 화면이 올 때까지 옛 모드의 화면(노선도 · 다른 정류장)을 두지 않는다 — 눌렀는데 아무 일도 없는 것처럼 보이지 않게
         syncMapView();
         busRetryN = 0; busEmptyN = 0; main.removeCallbacks(busEmptyRun);
-        if (shown && busShowing() && System.currentTimeMillis() - busAt > ShellCore.BUS_FRESH_MS) busRefresh();        // 캐시 화면을 먼저 보이고, 받은 지 10분이 넘었을 때만 도착정보를 새로 받는다(그 안에서는 시간만 줄어든다)
+        if (shown && busShowing() && busRestoreHeld()) { /* s505: 버스/지하철을 다녀왔다 — 받아 둔 도착정보로 시간만 줄인다 */ }
+        else if (shown && busShowing() && System.currentTimeMillis() - busAt > ShellCore.BUS_FRESH_MS) busRefresh();        // 캐시 화면을 먼저 보이고, 받은 지 10분이 넘었을 때만 도착정보를 새로 받는다(그 안에서는 시간만 줄어든다)
         else loadMapBodyFast(body, shown);
         if (shown) syncMapView();
     }

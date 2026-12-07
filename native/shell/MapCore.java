@@ -243,6 +243,19 @@ public final class MapCore {
     public int fillFromStash() { int c = 0; for (Map.Entry<String, String> e : arrStash.entrySet()) if (!busRes.containsKey(e.getKey())) { busRes.put(e.getKey(), e.getValue()); c++; } return c; }
     public void restoreArrivals() { if (!arrStash.isEmpty()) { busRes.putAll(arrStash); arrAt = arrStashAt; arrStash.clear(); } busNeed.clear(); }
     public void commitArrivals() { arrStash.clear(); }
+    // s505 (YJ: 한 번 받은 도착정보는 그대로 쓰고 다른 탭을 다녀와도 시간만 줄어들면 된다 · 약 5분 뒤 다시 받아도 된다): 버스 → 지하철로 바꿀 때 버스 글(정류장 · 도착정보)을 따로 들고 있다가
+    //   곧 버스로 돌아오면 그대로 되살린다(앱이 받은 지 5분 안인지 본다). 그 사이 주변 ↔ 즐겨찾기를 바꿨으면 쓰지 않는다.
+    private final java.util.HashMap<String, String> busKeep = new java.util.HashMap<String, String>();
+    private long busKeepArrAt;
+    private String busKeepVw = "";
+    public boolean restoreBusKeep() {
+        boolean ok = !busKeep.isEmpty() && "bus".equals(mode()) && busKeepVw.equals(busView()) && busRes.isEmpty();
+        if (ok) { busRes.putAll(busKeep); arrAt = busKeepArrAt; busNeed.clear(); }
+        busKeep.clear();
+        return ok;
+    }
+    /** 되살린 버스 글을 쓰지 않기로 했다 — 예전처럼 빈 채로(새로 받는다). */
+    public void forgetBus() { busRes.clear(); busNeed.clear(); arrAt = 0L; }
     /** s362: 받았지만 비어 있는(공공 API 가 '버스 없음'을 준) 본문 도착정보(a · f) 주소 수. 통신 실패(빈 본문)와 달리 지금까지는 아무도 다시 받지 않아 "도착정보 없음"이 탭을 떠났다 돌아올 때까지 남았다. */
     public int emptyArrCount() {
         int n = 0;
@@ -581,7 +594,7 @@ public final class MapCore {
     /** 칩: m:bus · m:subway · r:<지역> · f:<호선>. */
     public int cat(String v) {
         if (v == null) return R_NONE;
-        if (v.startsWith("m:")) { st.put(K_MODE, "subway".equals(v.substring(2)) ? "subway" : "bus"); busRes.clear(); view = "bus".equals(mode()) ? "bus" : ""; return R_RENDER; }          // 새 화면이 올 때까지 노선도 뷰는 내려 둔다
+        if (v.startsWith("m:")) { boolean toSub = "subway".equals(v.substring(2)); if (toSub && "bus".equals(mode()) && !busRes.isEmpty()) { busKeep.clear(); busKeep.putAll(busRes); busKeepArrAt = arrAt; busKeepVw = busView(); } else if (!toSub && !"bus".equals(mode())) { /* 지하철 → 버스: 들고 있던 버스 글은 restoreBusKeep 이 되살린다 */ } else busKeep.clear(); st.put(K_MODE, toSub ? "subway" : "bus"); busRes.clear(); view = "bus".equals(mode()) ? "bus" : ""; return R_RENDER; }          // 새 화면이 올 때까지 노선도 뷰는 내려 둔다
         if (v.startsWith("r:")) { st.put(K_REG, v.substring(2)); st.put(K_FLT, "ALL"); return R_RENDER; }
         if (v.startsWith("f:")) { st.put(K_FLT, v.substring(2)); return R_RENDER; }
         return R_NONE;
