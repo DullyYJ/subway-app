@@ -27,6 +27,7 @@ final class SplashAd {
     private static final String PREFS = "gdm_ad", K_CFG = "cfg", K_CNT = "cnt", K_ROT = "rot", K_AT = "at", DIR = "ad";
     private static final long GAP_MS = 20L * 60000L;          // 목록은 20분에 한 번까지만 새로 받는다
     private static final int MAX_BYTES = 1536 * 1024;         // 그림 1.5MB 까지
+    private static final java.util.concurrent.atomic.AtomicBoolean BUSY = new java.util.concurrent.atomic.AtomicBoolean();          // s501 보안 점검: 받기는 한 번에 하나만(앱을 연달아 켜도 같은 .part 파일에 둘이 쓰지 않게)
 
     private static SharedPreferences sp(Context c) { return c.getApplicationContext().getSharedPreferences(PREFS, Context.MODE_PRIVATE); }
     private static File dir(Context c) { return new File(c.getFilesDir(), DIR); }
@@ -66,7 +67,8 @@ final class SplashAd {
         final Context app = ctx.getApplicationContext();
         new Thread(new Runnable() { @Override public void run() {
             try { Thread.sleep(delayMs); } catch (InterruptedException e) { return; }
-            try { refresh(app); } catch (Throwable ignored) { }
+            if (!BUSY.compareAndSet(false, true)) return;
+            try { refresh(app); } catch (Throwable ignored) { } finally { BUSY.set(false); }
         } }, "shell-ad").start();
     }
 
@@ -91,6 +93,15 @@ final class SplashAd {
         }
     }
 
+    /** 받은 파일이 그림으로 읽히고 크기 · 비율이 광고 칸에 맞나(머리만 읽는다). */
+    private static boolean sizeOk(File f) {
+        try {
+            android.graphics.BitmapFactory.Options o = new android.graphics.BitmapFactory.Options(); o.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeFile(f.getAbsolutePath(), o);
+            return AdCore.sampleFor(o.outWidth, o.outHeight) > 0;
+        } catch (Throwable t) { return false; }
+    }
+
     /** 그림 한 장 내려받기 — https · 그림 종류 · 1.5MB 안쪽만. 다 받은 뒤에만 제 이름으로 바꾼다(반쯤 받은 파일을 쓰지 않게). */
     private static void download(String url, File to) {
         if (!AdCore.https(url)) return;
@@ -106,7 +117,7 @@ final class SplashAd {
             boolean ok = true;
             try { byte[] buf = new byte[16384]; int n, tot = 0; while ((n = in.read(buf)) > 0) { tot += n; if (tot > MAX_BYTES) { ok = false; break; } out.write(buf, 0, n); } }
             finally { try { out.close(); } catch (Throwable ignored) { } try { in.close(); } catch (Throwable ignored) { } }
-            if (ok && tmp.length() > 0) { if (!tmp.renameTo(to)) tmp.delete(); } else tmp.delete();
+            if (ok && tmp.length() > 0 && sizeOk(tmp)) { if (!tmp.renameTo(to)) tmp.delete(); } else tmp.delete();          // 그림으로 읽히고 크기가 맞을 때만 쓴다(압축 폭탄 · 그림 아닌 파일은 버린다)
         } catch (Throwable t) { try { tmp.delete(); } catch (Throwable ignored) { } }
         finally { if (c != null) try { c.disconnect(); } catch (Throwable ignored) { } }
     }

@@ -111,6 +111,16 @@ public final class AdCore {
         return s;
     }
 
+    /** s501 보안: 그림 크기 검사 + 줄여 읽기 배수. 너무 크거나(한 변 8192 · 2400만 화소 넘음) 비율이 광고 칸과 동떨어지면(세로가 가로의 2배 넘음 · 가로가 세로의 8배 넘음) -1 = 쓰지 않는다.
+     *  작은 파일이라도 화소가 엄청난 그림(압축 폭탄)을 그대로 풀면 메모리가 터진다 — 풀었을 때 가로 1440 · 220만 화소 안쪽이 되게 2의 거듭제곱으로 줄인다. */
+    public static int sampleFor(int w, int h) {
+        if (w <= 0 || h <= 0 || w > 8192 || h > 8192 || (long) w * h > 24000000L) return -1;
+        if (h > 2L * w || w > 8L * h) return -1;
+        int s = 1;
+        while (w / s > 1440 || (long) (w / s) * (h / s) > 2200000L) s *= 2;
+        return s;
+    }
+
     private static double num(Object o, double d) { return o instanceof Number ? ((Number) o).doubleValue() : d; }
     static int color(String s, int d) {
         if (s == null || !s.matches("#[0-9A-Fa-f]{6}")) return d;

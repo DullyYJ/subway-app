@@ -68,9 +68,12 @@ final class OpenView extends View {
             try {
                 BitmapFactory.Options o = new BitmapFactory.Options(); o.inJustDecodeBounds = true;
                 BitmapFactory.decodeFile(fp, o);
-                int ss = 1; while (o.outWidth / (ss * 2) >= 1080) ss *= 2;
-                BitmapFactory.Options o2 = new BitmapFactory.Options(); o2.inSampleSize = ss; o2.inPreferredConfig = Bitmap.Config.ARGB_8888;
-                if (o.outWidth > 0 && o.outHeight > 0) b = BitmapFactory.decodeFile(fp, o2);
+                int w = o.outWidth, h = o.outHeight;          // s501 보안: 화소가 엄청난 그림은 풀지 않고 · 풀 때도 가로 1440 · 220만 화소 안쪽으로 줄여서(메모리 폭탄 막기)
+                if (w > 0 && h > 0 && w <= 8192 && h <= 8192 && (long) w * h <= 24000000L) {
+                    int ss = 1; while (w / ss > 1440 || (long) (w / ss) * (h / ss) > 2200000L) ss *= 2;
+                    BitmapFactory.Options o2 = new BitmapFactory.Options(); o2.inSampleSize = ss; o2.inPreferredConfig = Bitmap.Config.ARGB_8888;
+                    b = BitmapFactory.decodeFile(fp, o2);
+                }
             } catch (Throwable ignored) { b = null; }
             if (b == null) { main.post(new Runnable() { @Override public void run() { adFail = true; invalidate(); } }); return; }          // 못 읽었다 — 비워 둔 칸을 거둔다
             final Bitmap fb = b;
