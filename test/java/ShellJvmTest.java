@@ -1532,6 +1532,15 @@ public class ShellJvmTest {
             RideCore back = RideCore.restore(sv, 10000L + 60000L);
             ok(back != null && back.hasState() && back.text.equals(rc.text) && RideCore.restore(sv, 10000L + RideCore.MAX_AGE_MS + 1) == null && RideCore.restore("", 1L) == null && RideCore.restore("{\"at\":1}", 5L) == null, "저장 · 복원(30분 지나면 버린다)");
             ok(back != null && back.t0 == 10000L && (back.deadlineMs() > 0L ? back.limitMs() == Math.min(back.deadlineMs(), 10000L + RideCore.MAX_RIDE_MS) : back.limitMs() == 10000L + RideCore.NO_DL_MS) && new RideCore().limitMs() == 0L, "s497: 안내 최대 시간(시작 + 6시간 · 도착 예정 모르면 3시간) — 시작 시각이 저장 · 복원된다");
+            {   // s506 배터리: 도착(엔진 state.arrivedAt)을 안다 — 서비스가 남은 5분 동안 GPS 를 끈다
+                RideCore ar = new RideCore();
+                ar.onStep("{\"state\":{\"v\":1,\"eta\":{\"nodes\":[{\"name\":\"A\"}]}}}");
+                boolean a0 = ar.arrived();
+                ar.onStep("{\"state\":{\"v\":1,\"arrivedAt\":1700000000000,\"eta\":{\"nodes\":[{\"name\":\"A\"}]}}}");
+                boolean a1 = ar.arrived();
+                ar.onStep("{\"state\":{\"v\":1,\"arrivedAt\":0,\"eta\":{\"nodes\":[{\"name\":\"A\"}]}}}");
+                ok(!a0 && a1 && !ar.arrived() && !new RideCore().arrived(), "s506: 도착 전 false · arrivedAt 이 있으면 true · 0 이거나 상태가 없으면 false");
+            }
             {   // s222: 긴 경로의 탑승 상태(1만 자 넘음)도 저장 · 복원된다 — 예전엔 8천 자 한도에 걸려 '저장본 없음'으로 읽혀 탑승 안내 서비스가 바로 끝났다
                 StringBuilder big = new StringBuilder("{\"ok\":true,\"state\":{\"v\":1,\"tripSig\":\"x\",\"eta\":{\"nodes\":[");
                 for (int bi = 0; bi < 120; bi++) { if (bi > 0) big.append(','); big.append("{\"name\":\"역").append(bi).append("\",\"isSub\":true,\"lineName\":\"수인분당선\",\"planMin\":").append(700 + bi).append('}'); }
