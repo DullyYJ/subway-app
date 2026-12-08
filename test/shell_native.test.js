@@ -606,6 +606,7 @@ function findAndroidJar() {
     assert.ok(/if \(!pillBlink && !dot\) \{ animOn = false; return; \}/.test(o) && /ui\.removeCallbacks\(animTick\); animOn = false;/.test(o), '그릴 것이 없거나 창을 치우면 박자도 멈춘다');
     assert.ok((o.match(/if \(!screenOn\(\)\) \{/g) || []).length >= 3 && /pm\.isInteractive\(\)/.test(o), '맥박 · 깜박임 · 추천 줄: 화면이 꺼져 있으면 그리지 않는다');
     assert.ok(/IN_MS \+ TURN_MS \? 55L : 183L/.test(o), '추천 줄: 들어오는 동안만 18장/초');
+    assert.ok(/updateOverlay\(\);\s*locForArrival\(\);/.test(rs) && /if \(arr && listening\) \{ unlisten\(\);/.test(rs) && /fail\(\) \{ if \(!stopped && listening\) listenLm\(lp\); \}/.test(rs), '도착하면 끝나기까지 남은 5분 동안 GPS 를 끈다(대체 GPS 도 다시 켜지 않는다)');
     assert.ok(/if \(k\.equals\(lastNote\)\) return;/.test(rs) && /if \(!wk\.equals\(lastWidget\)\)/.test(rs), '상주 알림 · 위젯 글이 그대로면 다시 보내지 않는다');
     // 맥박 곡선: 예전 ValueAnimator(0→1 650ms, REVERSE, 가속-감속)와 같은 값
     const pulseAt = now => { const ph = (now % 1300) / 650, tri = ph <= 1 ? ph : 2 - ph; return Math.cos((tri + 1) * Math.PI) / 2 + 0.5; };
