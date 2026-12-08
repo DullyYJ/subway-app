@@ -599,6 +599,18 @@ function findAndroidJar() {
     assert.ok(/if \(curPill\) lp\.x = startX \+ Math\.round\(mx\)/.test(o) && /OvershootInterpolator\(2\.4f\)/.test(o) && /startFling\(-vt\.getXVelocity\(\)/.test(o) && /setDuration\(380L\)/.test(o), '알약 가로 이동 · 스프링(520ms) · 관성 스크롤 · 380ms 되돌아오기');
     assert.ok(/pillTxt/.test(oc) && /v\.pillTxt\.length\(\) > 0\) return v\.pillTxt/.test(oc) && /alertVibe = Boolean\.TRUE\.equals/.test(oc), '알약 글 · 진동 신호는 엔진 값');
   });
+  await t('s506 배터리: 오버레이는 화면 주사율로 계속 그리지 않고(약 15장/초) · 화면이 꺼지면 멈추고 · 상주 알림 · 위젯은 글이 바뀔 때만', () => {
+    const o = fs.readFileSync(N('RideOverlay.java'), 'utf8'), rs = fs.readFileSync(N('RideService.java'), 'utf8');
+    assert.ok(!/pulseAnim|pillAnim/.test(o), '무한 반복 애니메이터(맥박 · 알약)를 쓰지 않는다');
+    assert.ok(/ANIM_MS = 66L, ANIM_IDLE_MS = 1000L, PULSE_MS = 650L/.test(o) && /ui\.postDelayed\(this, ANIM_MS\)/.test(o), '약 15장/초 박자');
+    assert.ok(/if \(!pillBlink && !dot\) \{ animOn = false; return; \}/.test(o) && /ui\.removeCallbacks\(animTick\); animOn = false;/.test(o), '그릴 것이 없거나 창을 치우면 박자도 멈춘다');
+    assert.ok((o.match(/if \(!screenOn\(\)\) \{/g) || []).length >= 3 && /pm\.isInteractive\(\)/.test(o), '맥박 · 깜박임 · 추천 줄: 화면이 꺼져 있으면 그리지 않는다');
+    assert.ok(/IN_MS \+ TURN_MS \? 55L : 183L/.test(o), '추천 줄: 들어오는 동안만 18장/초');
+    assert.ok(/if \(k\.equals\(lastNote\)\) return;/.test(rs) && /if \(!wk\.equals\(lastWidget\)\)/.test(rs), '상주 알림 · 위젯 글이 그대로면 다시 보내지 않는다');
+    // 맥박 곡선: 예전 ValueAnimator(0→1 650ms, REVERSE, 가속-감속)와 같은 값
+    const pulseAt = now => { const ph = (now % 1300) / 650, tri = ph <= 1 ? ph : 2 - ph; return Math.cos((tri + 1) * Math.PI) / 2 + 0.5; };
+    assert.ok(Math.abs(pulseAt(0)) < 1e-9 && Math.abs(pulseAt(650) - 1) < 1e-9 && Math.abs(pulseAt(1300)) < 1e-9 && Math.abs(pulseAt(325) - 0.5) < 1e-9, '0 → 1 → 0');
+  });
   await t('s184: 오버레이 카드가 화면 높이만큼 늘어나던 문제 — 테두리 뷰는 처음엔 숨기고 재는 동안 크기를 갖지 않는다', () => {
     const o = fs.readFileSync(N('RideOverlay.java'), 'utf8');
     assert.ok(/Border\(Context c\) \{\s*super\(c\);[^\n]*setVisibility\(View\.GONE\)/.test(o) && /MeasureSpec\.getMode\(ws\) == MeasureSpec\.EXACTLY \? MeasureSpec\.getSize\(ws\) : 0/.test(o), '테두리 뷰: 처음 숨김 + 재는 동안 0');
