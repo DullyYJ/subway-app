@@ -1,0 +1,42 @@
+# 플레이 콘솔 올리기용: 빌드 산출물(업로드 키로 서명한 AAB)을 'play-drop' 브랜치에 한 장만 올려 둔다(브라우저가 같은 출처로 받아 플레이 업로드 칸에 넣는다).
+# 이 파일을 바꿔 커밋하면(또는 Run workflow) 돈다. RUN_ID = 올릴 AAB 를 만든 'Build native shell APK' 실행 번호(주소의 숫자).
+name: Play drop (AAB to branch)
+on:
+  push:
+    branches: [native-shell]
+    paths: ['.github/workflows/play-drop.yml']
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: 'Build native shell APK run id'
+        required: false
+permissions:
+  contents: write
+  actions: read
+env:
+  RUN_ID: ${{ inputs.run_id || '47990016588' }}
+jobs:
+  drop:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: gildongmu-release-aab-upload
+          run-id: ${{ env.RUN_ID }}
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          path: aab
+      - name: Push AAB to play-drop branch (single commit, overwritten each time)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          ls -la aab
+          mkdir drop && cp aab/app-release.aab drop/app-release.aab
+          cd drop
+          sha256sum app-release.aab | cut -d' ' -f1 > app-release.aab.sha256
+          echo "$RUN_ID" > run_id.txt
+          git init -q -b play-drop
+          git add .
+          git -c user.name=github-actions -c user.email=41898282+github-actions[bot]@users.noreply.github.com commit -qm "play drop: AAB from run $RUN_ID"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" play-drop
+          cat app-release.aab.sha256
