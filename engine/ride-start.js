@@ -127,6 +127,13 @@ function rideStart(opt, r) {
   if (firstBl && Object.keys(firstEnds).length) firstBl.ends = firstEnds;                      // s293b: 대체 번호별 내리는 곳(선택창이 '○○ 하차'를 보인다)
   if (firstBl && renamed) firstBl.no = pickNo;
   if (firstBl && endSwap) firstBl.endSwap = endSwap;
+  var wkMin = 0, egMin = 0;                                                                     // s507: 출발지 → 첫 정류장 걷기(분) · 마지막 정류장 → 목적지 걷기(분) — 버스 고르기 창이 '놓칠 수 있어요' · 목적지 도착 시각을 셈한다
+  try {
+    var rsp = (pick[tab] && Array.isArray(pick[tab].subPath)) ? pick[tab].subPath : [], fT = -1, lT = -1, qw;
+    for (qw = 0; qw < rsp.length; qw++) { var sw = rsp[qw]; if (sw && (sw.trafficType === 1 || sw.trafficType === 2 || sw.trafficType === 4)) { if (fT < 0) fT = qw; lT = qw; } }
+    for (qw = 0; qw < rsp.length; qw++) { var sx = rsp[qw]; if (!sx || sx.trafficType !== 3) continue; var tm = Number(sx.sectionTime); if (!isFinite(tm) || tm < 0) continue; if (qw < fT) wkMin += tm; else if (qw > lT) egMin += tm; }
+    wkMin = Math.min(60, Math.round(wkMin)); egMin = Math.min(60, Math.round(egMin));
+  } catch (eW) { wkMin = 0; egMin = 0; }
   var firstSub = pts[0].sty === 1, passes = [];
   if (etaMs[1] != null && now >= etaMs[1]) passes.push({ idx: 1, ms: etaMs[1], src: 'gps' });      // 첫 정류장 시각이 이미 지났다면 지난 것으로
   var eta = { nodes: nodes, passes: passes, boarded: true, notDeparted: false, tzOffsetMin: tz };
@@ -137,13 +144,13 @@ function rideStart(opt, r) {
     ovl: rstOvl(pts, r.th) };   // 떠 있는 안내(오버레이)가 그릴 칸 틀: 정류장 이름 · 도착 시각
   var legs = 0; for (i = 1; i < tnodes.length; i++) if (i === 1 || tnodes[i].l !== tnodes[i - 1].l) legs++;
   return { ok: true, v: RST_V, state: state, text: '다음 ' + pts[0].nm + (pts[0].arrT ? ' ' + pts[0].arrT : '') + ' · ' + dest + '까지 ' + (tg.seq.length ? tg.seq.length - 1 : 0) + '정거장',
-    info: { n: nodes.length, first: { name: pts[0].nm, hm: pts[0].arrT || '' }, dest: dest, tab: tab, legs: legs, sig: sig } };
+    info: { n: nodes.length, first: { name: pts[0].nm, hm: pts[0].arrT || '' }, dest: dest, tab: tab, legs: legs, sig: sig, wk: wkMin, eg: egMin } };
 }
 
 // ── ★ s200 첫 구간이 버스일 때 '10분 안에 오는 버스' 고르기 ──
 //   rideBusAsk(opt, r)   : 이 경로의 첫 대중교통 구간이 버스면 { cc, sid, no, stop } (도시코드 · 정류장 ID · 노선 번호 · 정류장 이름), 아니면 null. 시작 엔진과 같은 계산을 쓴다.
 //   rideBusItems(list, nowMs) : 정류장 도착정보(초 목록)에서 10분 안에 오는 차를 빠른 순 최대 4대로 — [{ sec, ms }]
-var RST_PICK_MAX_SEC = 600, RST_PICK_MAX_N = 4;
+var RST_PICK_MAX_SEC = 600, RST_PICK_MAX_N = 4, RST_RES_MAX_SEC = 1200;
 function rideBusAsk(opt, r) {
   var s = rideStart(opt, r);
   if (!s || !s.ok || !s.state || !s.state.cfg) return null;
@@ -155,7 +162,31 @@ function rideBusAsk(opt, r) {
   var nds = s.state.eta.nodes, ek = b.i, end = nd.name ? String(nd.name) : '';      // s293c: 내 번호가 내리는 곳(첫 버스 구간의 마지막 칸 이름)
   while (nds[ek + 1] && nds[ek + 1].isBus && String(nds[ek + 1].lineName || '') === no) ek++;
   if (nds[ek] && nds[ek].name) end = String(nds[ek].name);
-  return { cc: String(b.cc), sid: String(b.sid), no: no, stop: nd.name ? String(nd.name) : '', end: end, alts: Array.isArray(b.alts) ? b.alts.slice(0, 6) : [], ends: (b.ends && typeof b.ends === 'object') ? b.ends : {} };
+  var em = s.state.etaMs || [], last = nds.length - 1, num = function (v) { return v != null && isFinite(+v) ? +v : null; };      // s507: 계획 시각 — 정류장 도착 · 내리는 곳 도착 · 마지막 정류장 도착(ms)
+  return { cc: String(b.cc), sid: String(b.sid), no: no, stop: nd.name ? String(nd.name) : '', end: end, alts: Array.isArray(b.alts) ? b.alts.slice(0, 6) : [], ends: (b.ends && typeof b.ends === 'object') ? b.ends : {},
+    planMs: num(em[b.i]), endMs: num(em[ek]), lastMs: num(em[last]), toDest: ek === last, wk: (s.info && s.info.wk) || 0, eg: (s.info && s.info.eg) || 0, tz: isFinite(Number(r && r.tz)) ? Number(r.tz) : 540 };
+}
+// ★ s507 (YJ: 결과 화면에서 버스를 고를 때 버스 도착 · 환승지/목적지 도착 시각도 함께): 고르기 창 줄마다 붙일 시각.
+//   it.ms(그 버스가 정류장에 닿는 시각)에 계획한 승차 시간(내리는 곳 계획 - 정류장 계획)을 더해 내리는 곳 도착, 버스로 목적지까지 가면 걷기(eg)를 더해 목적지 도착,
+//   갈아타는 경로면 계획보다 늦게 내리는 만큼만 목적지 도착을 미룬다(그 뒤 열차·버스는 계획 시각이 기준 — 그래서 '약'). 걸어서 정류장에 닿기 전에 오는 차는 late(놓칠 수 있어요).
+//   답: 줄마다 { bh(정류장 도착 HH:MM), eh(내리는 곳 도착), dh(목적지 도착), dx(목적지가 어림이면 1), late(1|0), ek('dest'|'xfer') } 를 붙인 새 배열.
+function rideBusTimes(items, ask, nowMs) {
+  if (!Array.isArray(items) || !ask) return [];
+  var tz = isFinite(+ask.tz) ? +ask.tz : 540, now = Number(nowMs);
+  var hm = function (ms) { if (ms == null || !isFinite(ms)) return ''; var d = new Date(ms + tz * 60000), h = d.getUTCHours(), m = d.getUTCMinutes(); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; };
+  var ride = (ask.planMs != null && ask.endMs != null && ask.endMs >= ask.planMs) ? ask.endMs - ask.planMs : null;
+  var egMs = Math.max(0, Number(ask.eg) || 0) * 60000, wkMs = Math.max(0, Number(ask.wk) || 0) * 60000;
+  return items.map(function (it) {
+    var o = {}, k; for (k in it) if (Object.prototype.hasOwnProperty.call(it, k)) o[k] = it[k];
+    var ms = Number(it.ms); if (!isFinite(ms)) return o;
+    o.bh = hm(ms); o.ek = ask.toDest ? 'dest' : 'xfer'; o.late = (isFinite(now) && wkMs > 0 && ms < now + wkMs - 60000) ? 1 : 0;
+    if (ride != null) {
+      var em = ms + ride; o.eh = hm(em);
+      if (ask.toDest) { o.dh = hm(em + egMs); o.dx = 0; }
+      else if (ask.lastMs != null) { o.dh = hm(Math.max(ask.lastMs + Math.max(0, em - ask.endMs), em) + egMs); o.dx = 1; }      // 내리는 곳보다 이른 목적지는 없다
+    }
+    return o;
+  });
 }
 // ★ s319 (YJ: 중간에 버스로 환승할 때도, 내려서 타는 추천 버스 말고 비슷한 시각에 오는 다른 번호가 있으면 고르게): 경로의 j 번째 버스 구간(0부터, 연달아 같은 번호는 한 구간)의 탈 정류장 · 대체 번호 · 내리는 곳.
 //   r = /ride/start 본문의 r 과 같다 + leg(j) + arr(탑승 서비스의 노드별 도착 시각 HH:MM — 있으면 계획 시각의 기준으로 쓴다). 첫 구간이 버스인 경우(시작 때 묻는다)는 rideBusAsk 가 맡고, 이것은 지하철 등을 타고 가다 갈아타는 버스를 위한 것이다.
@@ -240,25 +271,25 @@ function rideBusLegItems(items, ask, nowMs) {
   if (Object.keys(nos).length < 2) return [];
   return keep.slice(0, 6);
 }
-function rideBusItems(list, nowMs) {
-  var out = [], k, n = Number(nowMs);
+function rideBusItems(list, nowMs, maxSec) {
+  var out = [], k, n = Number(nowMs), cap = isFinite(+maxSec) && +maxSec > 0 ? Math.min(+maxSec, 3600) : RST_PICK_MAX_SEC;      // s507: 결과 화면 고르기는 20분 안까지
   if (!Array.isArray(list) || !isFinite(n)) return out;
-  var s = list.map(Number).filter(function (v) { return isFinite(v) && v > 0 && v <= RST_PICK_MAX_SEC; }).sort(function (a, b) { return a - b; });
+  var s = list.map(Number).filter(function (v) { return isFinite(v) && v > 0 && v <= cap; }).sort(function (a, b) { return a - b; });
   for (k = 0; k < s.length && out.length < RST_PICK_MAX_N; k++) out.push({ sec: Math.round(s[k]), ms: Math.round(n + s[k] * 1000) });
   return out;
 }
 // s265 (YJ: 같은 곳으로 가는 버스가 여러 번호면 팝업에서 고르게): 정류장 도착정보 맵(번호 → 초 목록)에서 내 번호 + 대체 번호들의 10분 안 도착을 번호마다 가장 빠른 2대씩 모아
 //   빠른 순 최대 6줄 — [{ no, sec, ms }]. noOf(번호) = 도착정보 맵의 열쇠 규칙(숫자만 남기기 등)을 워커가 넘긴다(없으면 번호 그대로).
-function rideBusItemsMulti(map, nos, nowMs, noOf) {
+function rideBusItemsMulti(map, nos, nowMs, noOf, maxSec) {
   var out = [], seen = {}, k;
   if (!map || typeof map !== 'object' || !Array.isArray(nos)) return out;
   for (k = 0; k < nos.length; k++) {
     var no = String(nos[k] || ''); if (!no || seen[no]) continue; seen[no] = 1;
     var list = map[no] || (typeof noOf === 'function' ? map[noOf(no)] : null);
-    rideBusItems(list, nowMs).slice(0, 2).forEach(function (it) { out.push({ no: no, sec: it.sec, ms: it.ms }); });
+    rideBusItems(list, nowMs, maxSec).slice(0, 2).forEach(function (it) { out.push({ no: no, sec: it.sec, ms: it.ms }); });
   }
   out.sort(function (a, b) { return a.sec - b.sec; });
   return out.slice(0, 6);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { rideStart: rideStart, RST_V: RST_V, rideBusAsk: rideBusAsk, rideBusLegAsk: rideBusLegAsk, rideBusLegItems: rideBusLegItems, rideBusItems: rideBusItems, rideBusItemsMulti: rideBusItemsMulti };
+if (typeof module !== 'undefined' && module.exports) module.exports = { rideStart: rideStart, RST_V: RST_V, rideBusAsk: rideBusAsk, rideBusLegAsk: rideBusLegAsk, rideBusLegItems: rideBusLegItems, rideBusItems: rideBusItems, rideBusItemsMulti: rideBusItemsMulti, rideBusTimes: rideBusTimes, RST_RES_MAX_SEC: RST_RES_MAX_SEC };

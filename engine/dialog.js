@@ -70,21 +70,36 @@ function dlgBpick(f) {
   var src = Array.isArray(f.items) ? f.items : [], items = [], k;
   for (k = 0; k < src.length && items.length < 6; k++) {
     var it = src[k], sec = it && typeof it === 'object' ? Number(it.sec) : NaN, ms = it && typeof it === 'object' ? Number(it.ms) : NaN;
-    if (isFinite(sec) && sec > 0 && isFinite(ms)) items.push({ sec: Math.round(sec), ms: Math.round(ms), no: it && typeof it === 'object' ? dlgClean(it.no, 14) : '', en: it && typeof it === 'object' ? dlgClean(it.en, 24) : '' });      // s265: 줄마다 버스 번호(같은 구간을 가는 여러 번호 중 고르기) — 없으면 카드 전체 번호
+    var hmOk = function (v) { v = dlgClean(v, 5); return /^\d{1,2}:\d{2}$/.test(v) ? v : ''; };      // s507: 시각 글(HH:MM)만
+    if (isFinite(sec) && sec > 0 && isFinite(ms)) items.push({ sec: Math.round(sec), ms: Math.round(ms), no: it && typeof it === 'object' ? dlgClean(it.no, 14) : '', en: it && typeof it === 'object' ? dlgClean(it.en, 24) : '',
+      bh: hmOk(it.bh), eh: hmOk(it.eh), dh: hmOk(it.dh), dx: it.dx ? 1 : 0, late: it.late ? 1 : 0, ek: it.ek === 'dest' ? 'dest' : (it.ek === 'xfer' ? 'xfer' : '') });      // s265: 줄마다 버스 번호(같은 구간을 가는 여러 번호 중 고르기) — 없으면 카드 전체 번호
   }
   var no = dlgClean(f.no, 14), stop = dlgClean(f.stop, 40), nope = { a: 'call', v: 'dl.no' }, nos = {};
   items.forEach(function (x) { if (x.no) nos[x.no] = 1; });
   var multiNo = Object.keys(nos).length > 1;
   var head = [
     { t: 'text', pad: [22, 24, 22, 6], s: f.mid ? '갈아탈 버스를 골라 주세요' : '탈 버스를 골라 주세요', size: 17, bold: true, lh: 1.4, color: 'text' },
-    { t: 'text', pad: [22, 0, 22, 16], s: (stop ? stop + ' · ' : '') + (f.mid ? '추천 버스와 비슷한 때 오는 버스' : (multiNo ? '같은 곳으로 가는 10분 안에 오는 버스' : '10분 안에 오는 버스')), size: 13, lh: 1.55, color: 'sub' }
+    { t: 'text', pad: [22, 0, 22, f.res ? 4 : 16], s: (stop ? stop + ' · ' : '') + (f.mid ? '추천 버스와 비슷한 때 오는 버스' : (multiNo ? '같은 곳으로 가는 ' + (f.res ? '20' : '10') + '분 안에 오는 버스' : (f.res ? '20' : '10') + '분 안에 오는 버스')), size: 13, lh: 1.55, color: 'sub' }
   ];
+  if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 12, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
+  var endNm = dlgClean(f.end, 24);
   items.forEach(function (it2, i) {
-    head.push({ t: 'btnrow', pad: [22, 0, 22, 8], gap: 10, h: 50, eq: true, bsize: it2.en ? 13 : 15, r: 12, items: [
+    // s507: 버스 아래 한 줄 — 정류장 도착 · 내리는 곳(환승지/목적지) 도착 · 목적지 도착. 걸어가면 놓칠 수 있는 차는 앞에 표시.
+    var cap = '';
+    if (it2.bh) {
+      var en2 = it2.en || endNm, tail = '';
+      if (it2.eh) tail = ' → ' + (en2 ? en2 + ' ' : '') + it2.eh + (it2.ek === 'dest' ? ' 하차' : (it2.ek === 'xfer' ? ' 환승' : ' 도착'));
+      if (it2.dh) tail += ' · 목적지 ' + (it2.dx ? '약 ' : '') + it2.dh + ' 도착';
+      cap = (it2.late ? '걸어가면 놓칠 수 있어요 · ' : '') + '정류장 ' + it2.bh + tail;
+    }
+    head.push({ t: 'btnrow', pad: [22, 0, 22, cap ? 3 : 8], gap: 10, h: 50, eq: true, bsize: it2.en ? 13 : 15, r: 12, items: [
       { label: ((it2.no || no) ? (it2.no || no) + '번 ' : (i + 1) + '번째 ') + '(' + dlgBpickLabel(it2.sec).replace(' 도착', '') + ')' + (it2.en ? ' · ' + it2.en + '에서 내려요' : ''), fill: 'card2', line: 'border', tc: 'text', act: { a: 'call', v: 'dl.bp.' + i } }       // s250: '순환43번 (9분 36초 후)' — 버스 번호(예상 시간)
     ] });
+    if (cap) { var cn = { t: 'text', pad: [26, 0, 22, 10], s: cap, size: 11.5, lh: 1.45, color: 'sub' }; if (it2.late) cn.hl = [[0, '걸어가면 놓칠 수 있어요'.length, '#ff9f0a']]; head.push(cn); }
   });
-  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.mid ? [
+  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.res ? [
+    { label: '나중에 고를게요', fill: 'card2', line: 'border', tc: 'sub', act: nope }
+  ] : f.mid ? [
     { label: '추천대로 탈게요', fill: 'card2', line: 'border', tc: 'sub', act: nope }
   ] : [
     { label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope },
