@@ -65,8 +65,20 @@ final class RideOverlay {
     private static final String PREF = "overlay_pos";       // 웹 때와 같은 이름 — 저장된 위치 · 접힘(pill) · 알약 가로 위치(px)를 이어 쓴다
     private OvCore.Ov cur = new OvCore.Ov();
     private float scrollPos;
-    private ValueAnimator pulseAnim, pillAnim;
+    private boolean animOn;
     private static final long BLINK_MS = 550L;
+    /** s506 배터리: 현위치 점 맥박 · 접힌 알약 깜박임을 화면 주사율(60~120Hz) 애니메이터 대신 약 15장/초 박자로 그린다.
+     *  예전엔 무한 반복 ValueAnimator 둘이 안내 내내(다른 앱을 쓰는 동안에도) 매 프레임 창을 다시 그려 화면이 낮은 주사율로 내려가지 못했다. 모양 · 속도(650ms 왕복)는 같다. */
+    static final long ANIM_MS = 66L, ANIM_IDLE_MS = 1000L, PULSE_MS = 650L;
+    /** 0 → 1 → 0 (650ms 씩, 가속-감속) — 예전 ValueAnimator(REVERSE · 기본 보간)와 같은 곡선. */
+    static float pulseAt(long now) {
+        double ph = (now % (2 * PULSE_MS)) / (double) PULSE_MS, tri = ph <= 1.0 ? ph : 2.0 - ph;
+        return (float) (Math.cos((tri + 1.0) * Math.PI) / 2.0 + 0.5);
+    }
+    /** 화면이 켜져 있나(꺼져 있으면 그리지 않고 1초에 한 번만 살핀다). */
+    private boolean screenOn() {
+        try { android.os.PowerManager pm = (android.os.PowerManager) ctx.getSystemService(Context.POWER_SERVICE); return pm == null || pm.isInteractive(); } catch (Throwable t) { return true; }
+    }
 
     /** 오버레이의 손짓을 받는 쪽(탑승 서비스). 없으면 안내 종료만 스스로 한다. */
     interface Host {
@@ -187,22 +199,28 @@ final class RideOverlay {
     }
 
     private void startAnims() {
-        if (pulseAnim == null) {
-            pulseAnim = ValueAnimator.ofFloat(0f, 1f); pulseAnim.setDuration(650L); pulseAnim.setRepeatMode(ValueAnimator.REVERSE); pulseAnim.setRepeatCount(ValueAnimator.INFINITE);
-            pulseAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() { @Override public void onAnimationUpdate(ValueAnimator a) { strip.pulse = (Float) a.getAnimatedValue(); if (strip.getVisibility() == View.VISIBLE) strip.invalidate(); if (rowView != null && rowView.getVisibility() == View.VISIBLE) rowView.invalidate(); } });
-            pulseAnim.start();
-        }
-        // 접힌 알약: 목적지 3정거장 전(pre)부터 깜박인다(웹: 카드 전체가 1 → 0.28 로 650ms 마다)
-        if (pillAnim == null) {
-            pillAnim = ValueAnimator.ofFloat(1f, 0.28f); pillAnim.setDuration(650L); pillAnim.setRepeatMode(ValueAnimator.REVERSE); pillAnim.setRepeatCount(ValueAnimator.INFINITE);
-            pillAnim.addUpdateListener(new ValueAnimator.AnimatorUpdateListener() { @Override public void onAnimationUpdate(ValueAnimator a) { if (box != null) box.setAlpha(curPill && cur.pre ? (Float) a.getAnimatedValue() : 1f); } });
-            pillAnim.start();
-        }
+        if (!animOn) { animOn = true; ui.post(animTick); }
         if (cur.moving && !blinking) { blinking = true; ui.postDelayed(blinker, BLINK_MS); }
     }
+    /** 맥박 · 알약 깜박임 박자. 그릴 것이 없으면(현위치 칸 줄이 숨었고 · 깜박일 알약도 아님) 스스로 멈춘다 — apply() 가 다시 건다. */
+    private final Runnable animTick = new Runnable() {
+        @Override public void run() {
+            if (!shown || box == null) { animOn = false; return; }
+            boolean pillBlink = curPill && cur.pre;                                  // 접힌 알약: 목적지 3정거장 전(pre)부터 깜박인다(웹: 카드 전체가 1 → 0.28 로 650ms 마다)
+            boolean dot = strip != null && strip.getVisibility() == View.VISIBLE && !curPill;
+            if (!pillBlink && box.getAlpha() != 1f) box.setAlpha(1f);
+            if (!pillBlink && !dot) { animOn = false; return; }
+            if (!screenOn()) { ui.postDelayed(this, ANIM_IDLE_MS); return; }        // 화면이 꺼져 있으면 그리지 않는다
+            float pu = pulseAt(android.os.SystemClock.uptimeMillis());
+            if (dot) { strip.pulse = pu; strip.invalidate(); }
+            if (pillBlink) box.setAlpha(1f - 0.72f * pu);
+            ui.postDelayed(this, ANIM_MS);
+        }
+    };
     private final Runnable blinker = new Runnable() {
         @Override public void run() {
             if (!shown || !cur.moving) { blinking = false; blinkOn = true; if (strip != null) strip.invalidate(); return; }
+            if (!screenOn()) { ui.postDelayed(this, ANIM_IDLE_MS); return; }          // s506 배터리: 화면이 꺼져 있으면 그리지 않는다
             blinkOn = !blinkOn;
             if (strip != null) strip.invalidate();
             ui.postDelayed(this, BLINK_MS);
@@ -272,8 +290,7 @@ final class RideOverlay {
 
     private void removeNow() {
         ui.removeCallbacks(blinker); ui.removeCallbacks(recenter); stopFling();
-        if (pulseAnim != null) { pulseAnim.cancel(); pulseAnim = null; }
-        if (pillAnim != null) { pillAnim.cancel(); pillAnim = null; }
+        ui.removeCallbacks(animTick); animOn = false;
         if (box != null) box.setAlpha(1f);
         if (border != null) border.setMode(0);
         blinking = false; blinkOn = true; userScrolling = false;
@@ -579,7 +596,12 @@ final class RideOverlay {
         private final android.graphics.Rect src = new android.graphics.Rect();
         private long inAt = 0L, seenAt = -1L;                              // 입장 시작 시각 · 마지막으로 본 추천(row.at)
         private static final long IN_MS = 1150L, TURN_MS = 300L;            // 오른쪽에서 줄을 끌고 들어오는 시간(웹 RecoView) · 다 들어온 뒤 돌아서기까지
-        private final Runnable tick = new Runnable() { @Override public void run() { invalidate(); if (isShown() && row.kind > 0) postDelayed(this, 55L); } };
+        private final Runnable tick = new Runnable() { @Override public void run() {
+            if (!isShown() || row.kind == 0) return;
+            if (!screenOn()) { postDelayed(this, ANIM_IDLE_MS); return; }                                  // s506 배터리: 화면이 꺼져 있으면 그리지 않는다
+            invalidate();
+            postDelayed(this, System.currentTimeMillis() - inAt < IN_MS + TURN_MS ? 55L : 183L);      // 들어오는 동안만 18장/초 — 다 들어온 뒤 캐릭터 동작은 0.183초마다 한 칸이라 그 박자로
+        } };
         RowView(Context c) { super(c); setVisibility(View.GONE); }
         void set(OvCore.Row r, int fgc, int subc) {
             if (r.kind > 0 && (r.at != seenAt || row.kind == 0)) { seenAt = r.at; inAt = System.currentTimeMillis(); }          // 새 추천/내릴 준비: 입장 연출을 다시

@@ -318,8 +318,10 @@ public class RideService extends Service {
 
     private void publish() {
         liveOff = core.offAt; liveOffStn = core.offStn; liveRide = core.rideJson(); liveRowSlot = core.rowSlot; liveRowCan = core.rowCan; liveLv = core.lvJson(); liveBoardI = core.boardI; liveBoardJ = core.boardJ; liveArr = core.arrJson; liveScene = core.sceneJson(); livePos = core.posJson; liveReco = core.recoStatJson(); liveShare = core.ovShare; liveOv = core.ov; liveRev++; rsNotify();
-        try { RideWidget.update(this, core.title, core.text); } catch (Throwable ignored) { }
+        String wk = core.title + "\n" + core.text;                                  // s506 배터리: 위젯 글이 그대로면 5초마다 다시 보내지 않는다(저장 · 런처 갱신)
+        if (!wk.equals(lastWidget)) { lastWidget = wk; try { RideWidget.update(this, core.title, core.text); } catch (Throwable ignored) { } }
     }
+    private String lastWidget = "", lastNote = "";
 
     private void finishRide(String reason) {
         final boolean legit = "arrive".equals(reason) || "user".equals(reason) || "timeout".equals(reason), arrived = "arrive".equals(reason);
@@ -371,6 +373,9 @@ public class RideService extends Service {
         } catch (Throwable t) { /* 시작이 막히면 알림 없이도 이어간다 */ }
     }
     private void updateOngoing() {
+        String k = core.title + "\n" + core.text;                                    // s506 배터리: 상주 알림 글이 그대로면 5초마다 다시 올리지 않는다(시스템 알림 창이 매번 다시 그렸다)
+        if (k.equals(lastNote)) return;
+        lastNote = k;
         try { ((NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE)).notify(NOTI_ID, ongoing()); } catch (Throwable ignored) { }
     }
     // ── 승차 대기 중 실시간 다음 차(웹 _htlResyncBoard): 엔진이 묻자고 할 때만(15초 간격) — 승차가 확정되면 엔진이 더는 묻지 않는다(탑승 뒤 서버 요청 0) ──
