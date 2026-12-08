@@ -251,6 +251,25 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
   ok(L([it('932', 100)], a, T0).length === 0, 's319: 계획 번호가 안 오고 다른 번호도 하나뿐이면 묻지 않는다');
 }
 
+{   // s507 (YJ: 결과 화면 버스 고르기 — 버스 도착 · 환승지/목적지 도착 시각): rideBusAsk 가 계획 시각 · 걷기를 알려 주고 rideBusTimes 가 줄마다 시각을 붙인다
+  const bl = JSON.parse(JSON.stringify(busLeg)); bl.boardStopId = 'ICB123'; bl.boardCc = '23';
+  const fx = sp => facts({ data: { result: { path: [{ info: P.info, subPath: sp }] } } });
+  const a = RS.rideBusAsk({ cap: 18 }, fx([walk(2, 0, 120), JSON.parse(JSON.stringify(bl)), walk(3, 900, 1080)]));
+  ok(a && a.toDest === true && a.wk === 2 && a.eg === 3 && a.tz === 540 && a.endMs - a.planMs === 480000 && a.lastMs === a.endMs, 's507: 버스로 목적지까지 — 계획 승차 8분 · 걷기 2분/3분 ' + JSON.stringify(a));
+  const tm = RS.rideBusTimes([{ no: '931', sec: 30, ms: T0 + 30000 }, { no: '931', sec: 300, ms: T0 + 300000 }], a, T0);
+  ok(tm[0].bh === '12:00' && tm[0].eh === '12:08' && tm[0].dh === '12:11' && tm[0].dx === 0 && tm[0].ek === 'dest' && tm[0].late === 1, 's507: 30초 뒤 차 — 정류장 12:00 · 하차 12:08 · 목적지 12:11 · 걸어가면 놓칠 수 있다 ' + JSON.stringify(tm[0]));
+  ok(tm[1].bh === '12:05' && tm[1].eh === '12:13' && tm[1].dh === '12:16' && tm[1].late === 0 && tm[1].no === '931' && tm[1].ms === T0 + 300000, 's507: 5분 뒤 차 — 걸어서 닿는다 · 원래 값은 그대로 ' + JSON.stringify(tm[1]));
+  const sl = JSON.parse(JSON.stringify(subLeg)); sl.startSec = 1500; sl.endSec = 2100; sl.stopSec = [1500, 1620, 1740, 1860, 1980, 2100];
+  const ax = RS.rideBusAsk({ cap: 18 }, fx([walk(2, 0, 120), JSON.parse(JSON.stringify(bl)), walk(3, 1380, 1500), sl, walk(2, 2100, 2220)]));
+  ok(ax && ax.toDest === false && ax.eg === 2 && ax.lastMs > ax.endMs, 's507: 갈아타는 경로 — 내리는 곳은 환승지 ' + JSON.stringify(ax));
+  const tx = RS.rideBusTimes([{ no: '931', sec: 600, ms: T0 + 600000 }, { no: '931', sec: 1100, ms: T0 + 1100000 }], ax, T0);
+  ok(tx[0].ek === 'xfer' && tx[0].dx === 1 && tx[0].eh === '12:18' && tx[0].dh === '12:37' && tx[1].eh === '12:26' && tx[1].dh === '12:40', 's507: 계획(12:23)보다 일찍 내리면 목적지는 계획 그대로 · 늦게 내리면 그만큼(3분) 미룬다 ' + JSON.stringify(tx));
+  const tl = RS.rideBusTimes([{ no: '931', sec: 1300, ms: T0 + 1500000 }], ax, T0);
+  ok(tl[0].eh === '12:33' && tl[0].dh === '12:47' && tl[0].dx === 1, 's507: 10분 늦게 내리면 목적지도 10분 미룬다(어림) ' + JSON.stringify(tl));
+  ok(RS.rideBusTimes(null, a, T0).length === 0 && RS.rideBusTimes([{ no: '1' }], null, T0).length === 0 && RS.rideBusTimes([{ no: '1', ms: 'x' }], a, T0)[0].bh === undefined, 's507: 이상한 입력');
+  ok(RS.rideBusItems([700, 1100, 1500], T0, RS.RST_RES_MAX_SEC).map(x => x.sec).join() === '700,1100' && RS.rideBusItems([700, 1100], T0).map(x => x.sec).join() === '' + '', 's507: 결과 화면 고르기는 20분 안 · 확정 때는 예전처럼 10분 안');
+}
+
 (async () => {
   const W = fs.readFileSync(R('engine/route-v2-worker.ascii.js'), 'utf8'), vm = require('vm');
   ok(W.indexOf('if (url.pathname === "/ride/buspick") return handleRideBusPick(request, env);') > 0 && /function rideBusAsk/.test(W) && /function dlgBpick/.test(W), 's200: 워커에 /ride/buspick · rideBusAsk · dlgBpick 가 들어 있다');
@@ -290,6 +309,21 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
       arr = { '931': [300], '932': [100] };
       const e4 = JSON.parse((await ctx.__h(rq({ cap: 23, r: fb4() }))).b), tx = JSON.stringify(e4.head);
       ok(e4.ask === true && e4.info.items.length === 2 && tx.indexOf('932번 (1분 40초 후) · 새출구 정류장에서 내려요') > 0 && tx.indexOf('931번 (5분 00초 후) · B3에서 내려요') > 0, 's293c: 버스마다 한 줄(번호 · 시각 · ○○에서 내려요) ' + tx.slice(0, 1500));
+    }
+    {   // s507 (YJ: 경로가 나오면 바로 버스 고르기 창 — 버스 도착 · 환승지/목적지 도착 시각): view 'res' 는 번호가 둘 이상일 때만 · 20분 안 · 줄마다 시각
+      const bl5 = JSON.parse(JSON.stringify(bl)); bl5.altBus = ['931', '932'];
+      const fb5 = () => facts({ data: { result: { path: [{ info: P.info, subPath: [walk(2, 0, 120), JSON.parse(JSON.stringify(bl5)), walk(3, 900, 1080)] }] } } });
+      arr = { '931': [300, 1100], '932': [30] };
+      const e5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b), t5 = JSON.stringify(e5.head);
+      ok(e5.ask === true && e5.info.items.length === 3 && e5.info.items.map(x => x.no).join() === '932,931,931' && e5.info.items[2].sec === 1100, 's507: 결과 화면 — 20분 안의 차까지(번호마다 2대) ' + JSON.stringify(e5.info && e5.info.items));
+      ok(t5.indexOf('정류장 12:05 → B3 12:13 하차 · 목적지 12:16 도착') > 0 && t5.indexOf('걸어가면 놓칠 수 있어요 · 정류장 12:00') > 0 && t5.indexOf('같은 곳으로 가는 20분 안에 오는 버스') > 0 && t5.indexOf('고르면 그 버스로 안내를 시작해요') > 0, 's507: 줄 아래 시각 글 · 머리글 ' + t5.slice(0, 1800));
+      const bt5 = []; (e5.head || []).forEach(n => { if (n.t === 'btnrow') n.items.forEach(b => bt5.push(b)); });
+      ok(bt5.length === 4 && bt5[0].act.v === 'dl.bp.0' && bt5[3].label === '나중에 고를게요' && bt5[3].act.v === 'dl.no' && !bt5.some(b => b.act.v === 'dl.ok'), 's507: 결과 화면 창은 [나중에 고를게요] 하나(고르지 않고 시작 없음) ' + bt5.map(b => b.label).join('|'));
+      arr = { '931': [300, 500] };
+      const one5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b);
+      ok(one5.ok && one5.ask === false && !one5.auto, 's507: 결과 화면에서는 번호가 하나뿐이면 묻지 않는다(확정 때 예전처럼)');
+      const conf = JSON.parse((await ctx.__h(rq({ cap: 23, r: fb5() }))).b), tc = JSON.stringify(conf.head);
+      ok(conf.ask === true && conf.info.items.length === 2 && tc.indexOf('고르지 않고 시작') > 0 && tc.indexOf('정류장 12:05') > 0, 's507: 확정 때 창(예전 그대로)에도 줄마다 시각이 붙는다');
     }
     arr = null;
     ok(JSON.parse((await ctx.__h(rq({ cap: 23, r: fb() }))).b).ask === false, 's200: 도착정보를 못 받아도 묻지 않고 그냥 시작하게 둔다');

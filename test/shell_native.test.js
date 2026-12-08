@@ -612,6 +612,13 @@ function findAndroidJar() {
     const pulseAt = now => { const ph = (now % 1300) / 650, tri = ph <= 1 ? ph : 2 - ph; return Math.cos((tri + 1) * Math.PI) / 2 + 0.5; };
     assert.ok(Math.abs(pulseAt(0)) < 1e-9 && Math.abs(pulseAt(650) - 1) < 1e-9 && Math.abs(pulseAt(1300)) < 1e-9 && Math.abs(pulseAt(325) - 0.5) < 1e-9, '0 → 1 → 0');
   });
+  await t('s507: 경로 결과가 나오면 첫 버스 구간에 같은 곳으로 가는 번호가 여럿일 때 바로 고르기 창(엔진 view:res) — 고르면 그 버스로 경로 확정', () => {
+    const a = fs.readFileSync(N('ShellActivity.java'), 'utf8');
+    assert.ok(/resPickWarm\(body, key, rid\);/.test(a) && /if \(!resAsked\.add\(key\)\) return;/.test(a), '미리 받기(rideWarm)에서 경로 · 탭마다 한 번만 묻는다');
+    assert.ok(/\+ ",\\"view\\":\\"res\\"\}"/.test(a) && /r\.body\.indexOf\("\\"ask\\":true"\) < 0\) return;/.test(a), '엔진에 view:res 를 실어 묻고 ask:true 일 때만 창');
+    assert.ok(/!homeVisible\(\)\) return false;/.test(a) && /if \(!key\.equals\(rwWant\)\) return true;/.test(a) && /resAsked\.remove\(key\)/.test(a), '결과 화면이 그대로일 때만 · 못 띄우면 다음에 다시');
+    assert.ok(/resPickKey = key; resPickMs = ms\.get\(ix\);[\s\S]{0,160}startRide\(\);/.test(a) && /if \(fresh && pk\.equals\(rwKeyOf\(rid, home\.resTab, off, pfl, ShellCore\.theme\(store\)\)\)\) \{ gxRide\(gxO, gxD\); rideStartPicked\(RideCore\.startBody\(ShellCore\.CAP, facts, off, pfl, pm, pn\), rid\); return; \}/.test(a), '고르면 권한 확인을 거쳐 그 버스(시각 · 번호)로 시작 — 다시 묻지 않는다');
+  });
   await t('s184: 오버레이 카드가 화면 높이만큼 늘어나던 문제 — 테두리 뷰는 처음엔 숨기고 재는 동안 크기를 갖지 않는다', () => {
     const o = fs.readFileSync(N('RideOverlay.java'), 'utf8');
     assert.ok(/Border\(Context c\) \{\s*super\(c\);[^\n]*setVisibility\(View\.GONE\)/.test(o) && /MeasureSpec\.getMode\(ws\) == MeasureSpec\.EXACTLY \? MeasureSpec\.getSize\(ws\) : 0/.test(o), '테두리 뷰: 처음 숨김 + 재는 동안 0');
