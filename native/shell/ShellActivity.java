@@ -5267,12 +5267,50 @@ public class ShellActivity extends Activity {
                         NetPost.Res b = NetPost.post(ShellCore.BASE + "/ride/buspick", body, 6000);
                         if (b.status == 200 && b.body != null && b.body.length() > 2) pick = b.body;
                         t2 = System.currentTimeMillis();
+                        resPickWarm(body, key, rid);                                          // s507: 결과 화면에서 바로 탈 버스 고르기(번호가 둘 이상일 때만 · 경로 · 탭마다 한 번)
                     }
                     synchronized (rwLock) { if (key.equals(rwWant)) { rwKey = key; rwStart = txt; rwPick = pick; rwStartAt = t1; rwPickAt = t2; } }
                 } catch (Throwable ignored) {
                 } finally { synchronized (rwLock) { if (key.equals(rwFly)) rwFly = ""; } }
             }
         }, "shell-ride-warm").start();
+    }
+    // ── s507 (YJ: 경로가 나오면 버스 구간에 같은 곳으로 가는 버스가 여럿일 때 바로 고르게 · 버스 도착 · 환승지/목적지 도착 시각도 함께) ──
+    //   엔진 /ride/buspick 에 view:'res' 를 실어 묻는다(번호가 둘 이상일 때만 창 · 20분 안 · 줄마다 시각 — 계산 · 글은 모두 엔진). 고르면 그 버스로 경로 확정(startRide)까지 이어진다.
+    private final java.util.HashSet<String> resAsked = new java.util.HashSet<String>();
+    private String resPickKey = "", resPickNo = ""; private long resPickMs, resPickAt;
+    static final long RES_PICK_FRESH_MS = 120000L;
+    static String resPickBody(String body) { return body != null && body.endsWith("}") ? body.substring(0, body.length() - 1) + ",\"view\":\"res\"}" : ""; }
+    /** 뒤 스레드에서 부른다. 이 경로 · 탭에서 처음이면 결과 화면용 고르기 창을 받아 와 띄운다. */
+    private void resPickWarm(String body, final String key, final int rid) {
+        synchronized (rwLock) { if (!resAsked.add(key)) return; }
+        String rb = resPickBody(body);
+        if (rb.length() == 0) return;
+        NetPost.Res r = NetPost.post(ShellCore.BASE + "/ride/buspick", rb, 6000);
+        if (r.status != 200 || r.body == null || r.body.indexOf("\"ask\":true") < 0) return;
+        final String js = r.body;
+        main.post(new Runnable() { @Override public void run() { if (!resPickShow(js, key, rid)) { synchronized (rwLock) { resAsked.remove(key); } } } });
+    }
+    /** 결과 화면이 그대로일 때만 창을 띄운다. 못 띄웠으면 false(다음에 결과를 그릴 때 다시 묻는다). */
+    @SuppressWarnings("unchecked")
+    private boolean resPickShow(String js, final String key, final int rid) {
+        if (!resumed || isFinishing() || rid != home.routeId || !home.hasRoute() || home.riding() || RideService.running || !homeVisible()) return false;
+        synchronized (rwLock) { if (!key.equals(rwWant)) return true; }                     // 그 사이 다른 경로 · 탭 — 이 창은 버린다
+        final List<Long> ms = new ArrayList<Long>(); final List<String> nos = new ArrayList<String>();
+        try {
+            Object o = ScreenCore.parse(js);
+            Object inf = o instanceof Map ? ((Map<String, Object>) o).get("info") : null;
+            if (inf instanceof Map && ((Map<String, Object>) inf).get("items") instanceof List)
+                for (Object x : (List<Object>) ((Map<String, Object>) inf).get("items")) if (x instanceof Map && ((Map<String, Object>) x).get("ms") instanceof Number) { ms.add(((Number) ((Map<String, Object>) x).get("ms")).longValue()); Object nv = ((Map<String, Object>) x).get("no"); nos.add(nv == null ? "" : String.valueOf(nv)); }
+        } catch (Throwable t) { return true; }
+        if (ms.isEmpty()) return true;
+        dlgPick = -1;
+        return dlgOpen(js, new Runnable() { @Override public void run() {
+            int ix = dlgPick; dlgPick = -1;
+            if (ix < 0 || ix >= ms.size() || rid != home.routeId) return;
+            resPickKey = key; resPickMs = ms.get(ix); resPickNo = ix < nos.size() ? nos.get(ix) : ""; resPickAt = System.currentTimeMillis();
+            startRide();                                                                  // 고른 버스로 경로 확정(권한 확인부터 — 확정 쪽이 고른 버스를 꺼내 쓴다)
+        } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
     }
     /** 미리 받아 둔 탑승 시작 답을 꺼낸다(한 번만). 같은 경로 · 같은 탭이고 싱싱할 때만 { 시작 답, 버스 고르기 답 또는 "" } — 아니면 null(예전처럼 서버에 묻는다). */
     private String[] rwTake(String key) {
@@ -5303,6 +5341,11 @@ public class ShellActivity extends Activity {
         final String body = RideCore.startBody(ShellCore.CAP, facts, off, pfl);
         final int rid = home.routeId;
         final String gxO = home.sendName(HomeCore.START), gxD = home.sendName(HomeCore.DEST);          // 이용 지표용(역 이름만 서버가 받는다)
+        if (resPickKey.length() > 0) {                                           // s507: 결과 화면 고르기 창에서 버스를 골랐다 — 다시 묻지 않고 그 버스로 시작
+            String pk = resPickKey; long pm = resPickMs; String pn = resPickNo; boolean fresh = System.currentTimeMillis() - resPickAt < RES_PICK_FRESH_MS;
+            resPickKey = ""; resPickNo = "";
+            if (fresh && pk.equals(rwKeyOf(rid, home.resTab, off, pfl, ShellCore.theme(store)))) { gxRide(gxO, gxD); rideStartPicked(RideCore.startBody(ShellCore.CAP, facts, off, pfl, pm, pn), rid); return; }
+        }
         {   // 미리 받아 둔 응답이 있으면(같은 경로 · 같은 탭 · 45초 안) 서버를 기다리지 않고 바로 — 첫 구간이 버스가 아니거나, 버스 고르기 답도 15초 안에 받아 둔 것일 때만(버스 도착 시각은 낡은 값을 쓰지 않는다)
             final String[] hit = rwTake(rwKeyOf(rid, home.resTab, off, pfl, ShellCore.theme(store)));
             if (hit != null) {
