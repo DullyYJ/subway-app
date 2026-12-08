@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-07s503";
+var ENGINE_VERSION = "route-v2-2026-12-09s507";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -22390,21 +22390,36 @@ function dlgBpick(f) {
   var src = Array.isArray(f.items) ? f.items : [], items = [], k;
   for (k = 0; k < src.length && items.length < 6; k++) {
     var it = src[k], sec = it && typeof it === 'object' ? Number(it.sec) : NaN, ms = it && typeof it === 'object' ? Number(it.ms) : NaN;
-    if (isFinite(sec) && sec > 0 && isFinite(ms)) items.push({ sec: Math.round(sec), ms: Math.round(ms), no: it && typeof it === 'object' ? dlgClean(it.no, 14) : '', en: it && typeof it === 'object' ? dlgClean(it.en, 24) : '' });      // s265: \uc904\ub9c8\ub2e4 \ubc84\uc2a4 \ubc88\ud638(\uac19\uc740 \uad6c\uac04\uc744 \uac00\ub294 \uc5ec\ub7ec \ubc88\ud638 \uc911 \uace0\ub974\uae30) \u2014 \uc5c6\uc73c\uba74 \uce74\ub4dc \uc804\uccb4 \ubc88\ud638
+    var hmOk = function (v) { v = dlgClean(v, 5); return /^\d{1,2}:\d{2}$/.test(v) ? v : ''; };      // s507: \uc2dc\uac01 \uae00(HH:MM)\ub9cc
+    if (isFinite(sec) && sec > 0 && isFinite(ms)) items.push({ sec: Math.round(sec), ms: Math.round(ms), no: it && typeof it === 'object' ? dlgClean(it.no, 14) : '', en: it && typeof it === 'object' ? dlgClean(it.en, 24) : '',
+      bh: hmOk(it.bh), eh: hmOk(it.eh), dh: hmOk(it.dh), dx: it.dx ? 1 : 0, late: it.late ? 1 : 0, ek: it.ek === 'dest' ? 'dest' : (it.ek === 'xfer' ? 'xfer' : '') });      // s265: \uc904\ub9c8\ub2e4 \ubc84\uc2a4 \ubc88\ud638(\uac19\uc740 \uad6c\uac04\uc744 \uac00\ub294 \uc5ec\ub7ec \ubc88\ud638 \uc911 \uace0\ub974\uae30) \u2014 \uc5c6\uc73c\uba74 \uce74\ub4dc \uc804\uccb4 \ubc88\ud638
   }
   var no = dlgClean(f.no, 14), stop = dlgClean(f.stop, 40), nope = { a: 'call', v: 'dl.no' }, nos = {};
   items.forEach(function (x) { if (x.no) nos[x.no] = 1; });
   var multiNo = Object.keys(nos).length > 1;
   var head = [
     { t: 'text', pad: [22, 24, 22, 6], s: f.mid ? '\uac08\uc544\ud0c8 \ubc84\uc2a4\ub97c \uace8\ub77c \uc8fc\uc138\uc694' : '\ud0c8 \ubc84\uc2a4\ub97c \uace8\ub77c \uc8fc\uc138\uc694', size: 17, bold: true, lh: 1.4, color: 'text' },
-    { t: 'text', pad: [22, 0, 22, 16], s: (stop ? stop + ' \u00b7 ' : '') + (f.mid ? '\ucd94\ucc9c \ubc84\uc2a4\uc640 \ube44\uc2b7\ud55c \ub54c \uc624\ub294 \ubc84\uc2a4' : (multiNo ? '\uac19\uc740 \uacf3\uc73c\ub85c \uac00\ub294 10\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4' : '10\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4')), size: 13, lh: 1.55, color: 'sub' }
+    { t: 'text', pad: [22, 0, 22, f.res ? 4 : 16], s: (stop ? stop + ' \u00b7 ' : '') + (f.mid ? '\ucd94\ucc9c \ubc84\uc2a4\uc640 \ube44\uc2b7\ud55c \ub54c \uc624\ub294 \ubc84\uc2a4' : (multiNo ? '\uac19\uc740 \uacf3\uc73c\ub85c \uac00\ub294 ' + (f.res ? '20' : '10') + '\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4' : (f.res ? '20' : '10') + '\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4')), size: 13, lh: 1.55, color: 'sub' }
   ];
+  if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '\uace0\ub974\uba74 \uadf8 \ubc84\uc2a4\ub85c \uc548\ub0b4\ub97c \uc2dc\uc791\ud574\uc694', size: 12, lh: 1.5, color: 'sub' });      // s507: \uacb0\uacfc \ud654\uba74\uc5d0\uc11c \ubc14\ub85c \ubb3b\ub294 \ucc3d
+  var endNm = dlgClean(f.end, 24);
   items.forEach(function (it2, i) {
-    head.push({ t: 'btnrow', pad: [22, 0, 22, 8], gap: 10, h: 50, eq: true, bsize: it2.en ? 13 : 15, r: 12, items: [
+    // s507: \ubc84\uc2a4 \uc544\ub798 \ud55c \uc904 \u2014 \uc815\ub958\uc7a5 \ub3c4\ucc29 \u00b7 \ub0b4\ub9ac\ub294 \uacf3(\ud658\uc2b9\uc9c0/\ubaa9\uc801\uc9c0) \ub3c4\ucc29 \u00b7 \ubaa9\uc801\uc9c0 \ub3c4\ucc29. \uac78\uc5b4\uac00\uba74 \ub193\uce60 \uc218 \uc788\ub294 \ucc28\ub294 \uc55e\uc5d0 \ud45c\uc2dc.
+    var cap = '';
+    if (it2.bh) {
+      var en2 = it2.en || endNm, tail = '';
+      if (it2.eh) tail = ' \u2192 ' + (en2 ? en2 + ' ' : '') + it2.eh + (it2.ek === 'dest' ? ' \ud558\ucc28' : (it2.ek === 'xfer' ? ' \ud658\uc2b9' : ' \ub3c4\ucc29'));
+      if (it2.dh) tail += ' \u00b7 \ubaa9\uc801\uc9c0 ' + (it2.dx ? '\uc57d ' : '') + it2.dh + ' \ub3c4\ucc29';
+      cap = (it2.late ? '\uac78\uc5b4\uac00\uba74 \ub193\uce60 \uc218 \uc788\uc5b4\uc694 \u00b7 ' : '') + '\uc815\ub958\uc7a5 ' + it2.bh + tail;
+    }
+    head.push({ t: 'btnrow', pad: [22, 0, 22, cap ? 3 : 8], gap: 10, h: 50, eq: true, bsize: it2.en ? 13 : 15, r: 12, items: [
       { label: ((it2.no || no) ? (it2.no || no) + '\ubc88 ' : (i + 1) + '\ubc88\uc9f8 ') + '(' + dlgBpickLabel(it2.sec).replace(' \ub3c4\ucc29', '') + ')' + (it2.en ? ' \u00b7 ' + it2.en + '\uc5d0\uc11c \ub0b4\ub824\uc694' : ''), fill: 'card2', line: 'border', tc: 'text', act: { a: 'call', v: 'dl.bp.' + i } }       // s250: '\uc21c\ud65843\ubc88 (9\ubd84 36\ucd08 \ud6c4)' \u2014 \ubc84\uc2a4 \ubc88\ud638(\uc608\uc0c1 \uc2dc\uac04)
     ] });
+    if (cap) { var cn = { t: 'text', pad: [26, 0, 22, 10], s: cap, size: 11.5, lh: 1.45, color: 'sub' }; if (it2.late) cn.hl = [[0, '\uac78\uc5b4\uac00\uba74 \ub193\uce60 \uc218 \uc788\uc5b4\uc694'.length, '#ff9f0a']]; head.push(cn); }
   });
-  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.mid ? [
+  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.res ? [
+    { label: '\ub098\uc911\uc5d0 \uace0\ub97c\uac8c\uc694', fill: 'card2', line: 'border', tc: 'sub', act: nope }
+  ] : f.mid ? [
     { label: '\ucd94\ucc9c\ub300\ub85c \ud0c8\uac8c\uc694', fill: 'card2', line: 'border', tc: 'sub', act: nope }
   ] : [
     { label: '\ucde8\uc18c', fill: 'card2', line: 'border', tc: 'sub', act: nope },
@@ -26341,6 +26356,13 @@ function rideStart(opt, r) {
   if (firstBl && Object.keys(firstEnds).length) firstBl.ends = firstEnds;                      // s293b: \ub300\uccb4 \ubc88\ud638\ubcc4 \ub0b4\ub9ac\ub294 \uacf3(\uc120\ud0dd\ucc3d\uc774 '\u25cb\u25cb \ud558\ucc28'\ub97c \ubcf4\uc778\ub2e4)
   if (firstBl && renamed) firstBl.no = pickNo;
   if (firstBl && endSwap) firstBl.endSwap = endSwap;
+  var wkMin = 0, egMin = 0;                                                                     // s507: \ucd9c\ubc1c\uc9c0 \u2192 \uccab \uc815\ub958\uc7a5 \uac77\uae30(\ubd84) \u00b7 \ub9c8\uc9c0\ub9c9 \uc815\ub958\uc7a5 \u2192 \ubaa9\uc801\uc9c0 \uac77\uae30(\ubd84) \u2014 \ubc84\uc2a4 \uace0\ub974\uae30 \ucc3d\uc774 '\ub193\uce60 \uc218 \uc788\uc5b4\uc694' \u00b7 \ubaa9\uc801\uc9c0 \ub3c4\ucc29 \uc2dc\uac01\uc744 \uc148\ud55c\ub2e4
+  try {
+    var rsp = (pick[tab] && Array.isArray(pick[tab].subPath)) ? pick[tab].subPath : [], fT = -1, lT = -1, qw;
+    for (qw = 0; qw < rsp.length; qw++) { var sw = rsp[qw]; if (sw && (sw.trafficType === 1 || sw.trafficType === 2 || sw.trafficType === 4)) { if (fT < 0) fT = qw; lT = qw; } }
+    for (qw = 0; qw < rsp.length; qw++) { var sx = rsp[qw]; if (!sx || sx.trafficType !== 3) continue; var tm = Number(sx.sectionTime); if (!isFinite(tm) || tm < 0) continue; if (qw < fT) wkMin += tm; else if (qw > lT) egMin += tm; }
+    wkMin = Math.min(60, Math.round(wkMin)); egMin = Math.min(60, Math.round(egMin));
+  } catch (eW) { wkMin = 0; egMin = 0; }
   var firstSub = pts[0].sty === 1, passes = [];
   if (etaMs[1] != null && now >= etaMs[1]) passes.push({ idx: 1, ms: etaMs[1], src: 'gps' });      // \uccab \uc815\ub958\uc7a5 \uc2dc\uac01\uc774 \uc774\ubbf8 \uc9c0\ub0ac\ub2e4\uba74 \uc9c0\ub09c \uac83\uc73c\ub85c
   var eta = { nodes: nodes, passes: passes, boarded: true, notDeparted: false, tzOffsetMin: tz };
@@ -26351,13 +26373,13 @@ function rideStart(opt, r) {
     ovl: rstOvl(pts, r.th) };   // \ub5a0 \uc788\ub294 \uc548\ub0b4(\uc624\ubc84\ub808\uc774)\uac00 \uadf8\ub9b4 \uce78 \ud2c0: \uc815\ub958\uc7a5 \uc774\ub984 \u00b7 \ub3c4\ucc29 \uc2dc\uac01
   var legs = 0; for (i = 1; i < tnodes.length; i++) if (i === 1 || tnodes[i].l !== tnodes[i - 1].l) legs++;
   return { ok: true, v: RST_V, state: state, text: '\ub2e4\uc74c ' + pts[0].nm + (pts[0].arrT ? ' ' + pts[0].arrT : '') + ' \u00b7 ' + dest + '\uae4c\uc9c0 ' + (tg.seq.length ? tg.seq.length - 1 : 0) + '\uc815\uac70\uc7a5',
-    info: { n: nodes.length, first: { name: pts[0].nm, hm: pts[0].arrT || '' }, dest: dest, tab: tab, legs: legs, sig: sig } };
+    info: { n: nodes.length, first: { name: pts[0].nm, hm: pts[0].arrT || '' }, dest: dest, tab: tab, legs: legs, sig: sig, wk: wkMin, eg: egMin } };
 }
 
 // \u2500\u2500 \u2605 s200 \uccab \uad6c\uac04\uc774 \ubc84\uc2a4\uc77c \ub54c '10\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4' \uace0\ub974\uae30 \u2500\u2500
 //   rideBusAsk(opt, r)   : \uc774 \uacbd\ub85c\uc758 \uccab \ub300\uc911\uad50\ud1b5 \uad6c\uac04\uc774 \ubc84\uc2a4\uba74 { cc, sid, no, stop } (\ub3c4\uc2dc\ucf54\ub4dc \u00b7 \uc815\ub958\uc7a5 ID \u00b7 \ub178\uc120 \ubc88\ud638 \u00b7 \uc815\ub958\uc7a5 \uc774\ub984), \uc544\ub2c8\uba74 null. \uc2dc\uc791 \uc5d4\uc9c4\uacfc \uac19\uc740 \uacc4\uc0b0\uc744 \uc4f4\ub2e4.
 //   rideBusItems(list, nowMs) : \uc815\ub958\uc7a5 \ub3c4\ucc29\uc815\ubcf4(\ucd08 \ubaa9\ub85d)\uc5d0\uc11c 10\ubd84 \uc548\uc5d0 \uc624\ub294 \ucc28\ub97c \ube60\ub978 \uc21c \ucd5c\ub300 4\ub300\ub85c \u2014 [{ sec, ms }]
-var RST_PICK_MAX_SEC = 600, RST_PICK_MAX_N = 4;
+var RST_PICK_MAX_SEC = 600, RST_PICK_MAX_N = 4, RST_RES_MAX_SEC = 1200;
 function rideBusAsk(opt, r) {
   var s = rideStart(opt, r);
   if (!s || !s.ok || !s.state || !s.state.cfg) return null;
@@ -26369,7 +26391,31 @@ function rideBusAsk(opt, r) {
   var nds = s.state.eta.nodes, ek = b.i, end = nd.name ? String(nd.name) : '';      // s293c: \ub0b4 \ubc88\ud638\uac00 \ub0b4\ub9ac\ub294 \uacf3(\uccab \ubc84\uc2a4 \uad6c\uac04\uc758 \ub9c8\uc9c0\ub9c9 \uce78 \uc774\ub984)
   while (nds[ek + 1] && nds[ek + 1].isBus && String(nds[ek + 1].lineName || '') === no) ek++;
   if (nds[ek] && nds[ek].name) end = String(nds[ek].name);
-  return { cc: String(b.cc), sid: String(b.sid), no: no, stop: nd.name ? String(nd.name) : '', end: end, alts: Array.isArray(b.alts) ? b.alts.slice(0, 6) : [], ends: (b.ends && typeof b.ends === 'object') ? b.ends : {} };
+  var em = s.state.etaMs || [], last = nds.length - 1, num = function (v) { return v != null && isFinite(+v) ? +v : null; };      // s507: \uacc4\ud68d \uc2dc\uac01 \u2014 \uc815\ub958\uc7a5 \ub3c4\ucc29 \u00b7 \ub0b4\ub9ac\ub294 \uacf3 \ub3c4\ucc29 \u00b7 \ub9c8\uc9c0\ub9c9 \uc815\ub958\uc7a5 \ub3c4\ucc29(ms)
+  return { cc: String(b.cc), sid: String(b.sid), no: no, stop: nd.name ? String(nd.name) : '', end: end, alts: Array.isArray(b.alts) ? b.alts.slice(0, 6) : [], ends: (b.ends && typeof b.ends === 'object') ? b.ends : {},
+    planMs: num(em[b.i]), endMs: num(em[ek]), lastMs: num(em[last]), toDest: ek === last, wk: (s.info && s.info.wk) || 0, eg: (s.info && s.info.eg) || 0, tz: isFinite(Number(r && r.tz)) ? Number(r.tz) : 540 };
+}
+// \u2605 s507 (YJ: \uacb0\uacfc \ud654\uba74\uc5d0\uc11c \ubc84\uc2a4\ub97c \uace0\ub97c \ub54c \ubc84\uc2a4 \ub3c4\ucc29 \u00b7 \ud658\uc2b9\uc9c0/\ubaa9\uc801\uc9c0 \ub3c4\ucc29 \uc2dc\uac01\ub3c4 \ud568\uaed8): \uace0\ub974\uae30 \ucc3d \uc904\ub9c8\ub2e4 \ubd99\uc77c \uc2dc\uac01.
+//   it.ms(\uadf8 \ubc84\uc2a4\uac00 \uc815\ub958\uc7a5\uc5d0 \ub2ff\ub294 \uc2dc\uac01)\uc5d0 \uacc4\ud68d\ud55c \uc2b9\ucc28 \uc2dc\uac04(\ub0b4\ub9ac\ub294 \uacf3 \uacc4\ud68d - \uc815\ub958\uc7a5 \uacc4\ud68d)\uc744 \ub354\ud574 \ub0b4\ub9ac\ub294 \uacf3 \ub3c4\ucc29, \ubc84\uc2a4\ub85c \ubaa9\uc801\uc9c0\uae4c\uc9c0 \uac00\uba74 \uac77\uae30(eg)\ub97c \ub354\ud574 \ubaa9\uc801\uc9c0 \ub3c4\ucc29,
+//   \uac08\uc544\ud0c0\ub294 \uacbd\ub85c\uba74 \uacc4\ud68d\ubcf4\ub2e4 \ub2a6\uac8c \ub0b4\ub9ac\ub294 \ub9cc\ud07c\ub9cc \ubaa9\uc801\uc9c0 \ub3c4\ucc29\uc744 \ubbf8\ub8ec\ub2e4(\uadf8 \ub4a4 \uc5f4\ucc28\u00b7\ubc84\uc2a4\ub294 \uacc4\ud68d \uc2dc\uac01\uc774 \uae30\uc900 \u2014 \uadf8\ub798\uc11c '\uc57d'). \uac78\uc5b4\uc11c \uc815\ub958\uc7a5\uc5d0 \ub2ff\uae30 \uc804\uc5d0 \uc624\ub294 \ucc28\ub294 late(\ub193\uce60 \uc218 \uc788\uc5b4\uc694).
+//   \ub2f5: \uc904\ub9c8\ub2e4 { bh(\uc815\ub958\uc7a5 \ub3c4\ucc29 HH:MM), eh(\ub0b4\ub9ac\ub294 \uacf3 \ub3c4\ucc29), dh(\ubaa9\uc801\uc9c0 \ub3c4\ucc29), dx(\ubaa9\uc801\uc9c0\uac00 \uc5b4\ub9bc\uc774\uba74 1), late(1|0), ek('dest'|'xfer') } \ub97c \ubd99\uc778 \uc0c8 \ubc30\uc5f4.
+function rideBusTimes(items, ask, nowMs) {
+  if (!Array.isArray(items) || !ask) return [];
+  var tz = isFinite(+ask.tz) ? +ask.tz : 540, now = Number(nowMs);
+  var hm = function (ms) { if (ms == null || !isFinite(ms)) return ''; var d = new Date(ms + tz * 60000), h = d.getUTCHours(), m = d.getUTCMinutes(); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; };
+  var ride = (ask.planMs != null && ask.endMs != null && ask.endMs >= ask.planMs) ? ask.endMs - ask.planMs : null;
+  var egMs = Math.max(0, Number(ask.eg) || 0) * 60000, wkMs = Math.max(0, Number(ask.wk) || 0) * 60000;
+  return items.map(function (it) {
+    var o = {}, k; for (k in it) if (Object.prototype.hasOwnProperty.call(it, k)) o[k] = it[k];
+    var ms = Number(it.ms); if (!isFinite(ms)) return o;
+    o.bh = hm(ms); o.ek = ask.toDest ? 'dest' : 'xfer'; o.late = (isFinite(now) && wkMs > 0 && ms < now + wkMs - 60000) ? 1 : 0;
+    if (ride != null) {
+      var em = ms + ride; o.eh = hm(em);
+      if (ask.toDest) { o.dh = hm(em + egMs); o.dx = 0; }
+      else if (ask.lastMs != null) { o.dh = hm(Math.max(ask.lastMs + Math.max(0, em - ask.endMs), em) + egMs); o.dx = 1; }      // \ub0b4\ub9ac\ub294 \uacf3\ubcf4\ub2e4 \uc774\ub978 \ubaa9\uc801\uc9c0\ub294 \uc5c6\ub2e4
+    }
+    return o;
+  });
 }
 // \u2605 s319 (YJ: \uc911\uac04\uc5d0 \ubc84\uc2a4\ub85c \ud658\uc2b9\ud560 \ub54c\ub3c4, \ub0b4\ub824\uc11c \ud0c0\ub294 \ucd94\ucc9c \ubc84\uc2a4 \ub9d0\uace0 \ube44\uc2b7\ud55c \uc2dc\uac01\uc5d0 \uc624\ub294 \ub2e4\ub978 \ubc88\ud638\uac00 \uc788\uc73c\uba74 \uace0\ub974\uac8c): \uacbd\ub85c\uc758 j \ubc88\uc9f8 \ubc84\uc2a4 \uad6c\uac04(0\ubd80\ud130, \uc5f0\ub2ec\uc544 \uac19\uc740 \ubc88\ud638\ub294 \ud55c \uad6c\uac04)\uc758 \ud0c8 \uc815\ub958\uc7a5 \u00b7 \ub300\uccb4 \ubc88\ud638 \u00b7 \ub0b4\ub9ac\ub294 \uacf3.
 //   r = /ride/start \ubcf8\ubb38\uc758 r \uacfc \uac19\ub2e4 + leg(j) + arr(\ud0d1\uc2b9 \uc11c\ube44\uc2a4\uc758 \ub178\ub4dc\ubcc4 \ub3c4\ucc29 \uc2dc\uac01 HH:MM \u2014 \uc788\uc73c\uba74 \uacc4\ud68d \uc2dc\uac01\uc758 \uae30\uc900\uc73c\ub85c \uc4f4\ub2e4). \uccab \uad6c\uac04\uc774 \ubc84\uc2a4\uc778 \uacbd\uc6b0(\uc2dc\uc791 \ub54c \ubb3b\ub294\ub2e4)\ub294 rideBusAsk \uac00 \ub9e1\uace0, \uc774\uac83\uc740 \uc9c0\ud558\ucca0 \ub4f1\uc744 \ud0c0\uace0 \uac00\ub2e4 \uac08\uc544\ud0c0\ub294 \ubc84\uc2a4\ub97c \uc704\ud55c \uac83\uc774\ub2e4.
@@ -26454,22 +26500,22 @@ function rideBusLegItems(items, ask, nowMs) {
   if (Object.keys(nos).length < 2) return [];
   return keep.slice(0, 6);
 }
-function rideBusItems(list, nowMs) {
-  var out = [], k, n = Number(nowMs);
+function rideBusItems(list, nowMs, maxSec) {
+  var out = [], k, n = Number(nowMs), cap = isFinite(+maxSec) && +maxSec > 0 ? Math.min(+maxSec, 3600) : RST_PICK_MAX_SEC;      // s507: \uacb0\uacfc \ud654\uba74 \uace0\ub974\uae30\ub294 20\ubd84 \uc548\uae4c\uc9c0
   if (!Array.isArray(list) || !isFinite(n)) return out;
-  var s = list.map(Number).filter(function (v) { return isFinite(v) && v > 0 && v <= RST_PICK_MAX_SEC; }).sort(function (a, b) { return a - b; });
+  var s = list.map(Number).filter(function (v) { return isFinite(v) && v > 0 && v <= cap; }).sort(function (a, b) { return a - b; });
   for (k = 0; k < s.length && out.length < RST_PICK_MAX_N; k++) out.push({ sec: Math.round(s[k]), ms: Math.round(n + s[k] * 1000) });
   return out;
 }
 // s265 (YJ: \uac19\uc740 \uacf3\uc73c\ub85c \uac00\ub294 \ubc84\uc2a4\uac00 \uc5ec\ub7ec \ubc88\ud638\uba74 \ud31d\uc5c5\uc5d0\uc11c \uace0\ub974\uac8c): \uc815\ub958\uc7a5 \ub3c4\ucc29\uc815\ubcf4 \ub9f5(\ubc88\ud638 \u2192 \ucd08 \ubaa9\ub85d)\uc5d0\uc11c \ub0b4 \ubc88\ud638 + \ub300\uccb4 \ubc88\ud638\ub4e4\uc758 10\ubd84 \uc548 \ub3c4\ucc29\uc744 \ubc88\ud638\ub9c8\ub2e4 \uac00\uc7a5 \ube60\ub978 2\ub300\uc529 \ubaa8\uc544
 //   \ube60\ub978 \uc21c \ucd5c\ub300 6\uc904 \u2014 [{ no, sec, ms }]. noOf(\ubc88\ud638) = \ub3c4\ucc29\uc815\ubcf4 \ub9f5\uc758 \uc5f4\uc1e0 \uaddc\uce59(\uc22b\uc790\ub9cc \ub0a8\uae30\uae30 \ub4f1)\uc744 \uc6cc\ucee4\uac00 \ub118\uae34\ub2e4(\uc5c6\uc73c\uba74 \ubc88\ud638 \uadf8\ub300\ub85c).
-function rideBusItemsMulti(map, nos, nowMs, noOf) {
+function rideBusItemsMulti(map, nos, nowMs, noOf, maxSec) {
   var out = [], seen = {}, k;
   if (!map || typeof map !== 'object' || !Array.isArray(nos)) return out;
   for (k = 0; k < nos.length; k++) {
     var no = String(nos[k] || ''); if (!no || seen[no]) continue; seen[no] = 1;
     var list = map[no] || (typeof noOf === 'function' ? map[noOf(no)] : null);
-    rideBusItems(list, nowMs).slice(0, 2).forEach(function (it) { out.push({ no: no, sec: it.sec, ms: it.ms }); });
+    rideBusItems(list, nowMs, maxSec).slice(0, 2).forEach(function (it) { out.push({ no: no, sec: it.sec, ms: it.ms }); });
   }
   out.sort(function (a, b) { return a.sec - b.sec; });
   return out.slice(0, 6);
@@ -26550,6 +26596,7 @@ async function handleRideBusPick(request, env) {
   try { body = JSON.parse(raw); } catch (e) { return new Response(JSON.stringify({ ok: false, error: "bad-json" }), { status: 400, headers: H }); }
   if (!body || typeof body !== "object") return new Response(JSON.stringify({ ok: false, error: "bad-body" }), { status: 400, headers: H });
   var nil = function () { return new Response(JSON.stringify({ ok: true, v: 1, ask: false, ver: ENGINE_VERSION }), { headers: H }); };
+  var view = body.view === 'res' ? 'res' : '';      // s507: 'res' = \uacbd\ub85c \uacb0\uacfc \ud654\uba74\uc5d0\uc11c \ubc14\ub85c \ubb3b\ub294 \uace0\ub974\uae30(\ubc88\ud638\uac00 \ub458 \uc774\uc0c1\uc77c \ub54c\ub9cc \u00b7 20\ubd84 \uc548 \u00b7 \uace0\ub974\uba74 \uadf8 \ubc84\uc2a4\ub85c \uc548\ub0b4 \uc2dc\uc791)
   var cap = Number(body.cap) || 0, ask = null, legMode = !!(body.r && typeof body.r === 'object' && body.r.leg != null);      // s319: r.leg = \uc911\uac04\uc5d0 \uac08\uc544\ud0c0\ub294 \ubc84\uc2a4 \uad6c\uac04(0\ubd80\ud130) \u2014 \uc5c6\uc73c\uba74 \uccab \uad6c\uac04 \ubc84\uc2a4(\uc2dc\uc791 \ub54c)
   try { ask = legMode ? rideBusLegAsk({ cap: cap }, body.r) : rideBusAsk({ cap: cap }, body.r); } catch (e2) { ask = null; }
   if (!ask) return nil();
@@ -26561,15 +26608,20 @@ async function handleRideBusPick(request, env) {
     if (timer) clearTimeout(timer);
   } catch (e3) { m = null; }
   var items = [];
-  try { items = rideBusItemsMulti(m, [ask.no].concat(ask.alts || []), body.r && body.r.now, typeof noKey === "function" ? noKey : null); } catch (e5) { items = []; }
+  try { items = rideBusItemsMulti(m, [ask.no].concat(ask.alts || []), body.r && body.r.now, typeof noKey === "function" ? noKey : null, view === 'res' && !legMode ? RST_RES_MAX_SEC : 0); } catch (e5) { items = []; }
   if (legMode) { try { items = rideBusLegItems(items, ask, body.r && body.r.now); } catch (e6) { items = []; } }      // s319: \uacc4\ud68d \ubc88\ud638\uc640 5\ubd84 \uc548\uc5d0 \uc624\ub294 \ub2e4\ub978 \ubc88\ud638\uac00 \uc788\uc744 \ub54c\ub9cc \ubb3b\ub294\ub2e4
   if (!items.length) return nil();
-  items.forEach(function (it) { var e = ask.ends && ask.ends[it.no]; it.en = (e && e.n) ? e.n : (it.no === ask.no ? ask.end : ''); });      // s293c: \ubc84\uc2a4\ub9c8\ub2e4 \ud55c \uc904 \u2014 '\u25cb\u25cb\uc5d0\uc11c \ub0b4\ub824\uc694'(\ub300\uccb4 \ubc88\ud638\ub294 \uadf8 \ubc88\ud638\uac00 \ub0b4\ub9ac\ub294 \uc815\ub958\uc7a5, \ub0b4 \ubc88\ud638\ub294 \uacc4\ud68d\ud55c \ud558\ucc28 \uc815\ub958\uc7a5)
+  items.forEach(function (it) { var e = ask.ends && ask.ends[it.no]; it.en = (e && e.n) ? e.n : (it.no === ask.no ? ask.end : ''); });
+  if (!legMode) { try { items = rideBusTimes(items, ask, body.r && body.r.now); } catch (e7) { } }      // s507: \uc904\ub9c8\ub2e4 \uc815\ub958\uc7a5 \ub3c4\ucc29 \u00b7 \ub0b4\ub9ac\ub294 \uacf3 \ub3c4\ucc29 \u00b7 \ubaa9\uc801\uc9c0 \ub3c4\ucc29 \uc2dc\uac01
+  if (view === 'res') {                                                                                 // s507: \uacb0\uacfc \ud654\uba74\uc5d0\uc11c\ub294 \uac19\uc740 \uacf3\uc73c\ub85c \uac00\ub294 \ubc88\ud638\uac00 \ub458 \uc774\uc0c1\uc77c \ub54c\ub9cc \ubb3b\ub294\ub2e4(\ud558\ub098\ubfd0\uc774\uba74 \uacbd\ub85c \ud655\uc815 \ub54c \uc608\uc804\ucc98\ub7fc)
+    var vn = {}; items.forEach(function (it) { vn[String(it.no || '')] = 1; });
+    if (Object.keys(vn).length < 2) return nil();
+  }      // s293c: \ubc84\uc2a4\ub9c8\ub2e4 \ud55c \uc904 \u2014 '\u25cb\u25cb\uc5d0\uc11c \ub0b4\ub824\uc694'(\ub300\uccb4 \ubc88\ud638\ub294 \uadf8 \ubc88\ud638\uac00 \ub0b4\ub9ac\ub294 \uc815\ub958\uc7a5, \ub0b4 \ubc88\ud638\ub294 \uacc4\ud68d\ud55c \ud558\ucc28 \uc815\ub958\uc7a5)
   if (items.length === 1 && !legMode) {          // s250 (YJ: "\uc5b4\ucc28\ud53c \ubc84\uc2a4 \uc624\ub294 \uac8c \ud558\ub098\ubfd0\uc774\uba74 \ubb3b\uc9c0 \ub9d0\uace0 \uadf8 \ubc84\uc2a4\ub97c \ud0c0\uac8c"): \ud558\ub098\ubfd0\uc774\uba74 \ubb3b\uc9c0 \uc54a\ub294\ub2e4 \u2014 \uadf8 \ubc84\uc2a4\ub97c \ub530\ub77c\uac00\ub3c4\ub85d \ub3c4\ucc29 \uc2dc\uac01(ms)\ub9cc \ub3cc\ub824\uc900\ub2e4(s265: \ubc88\ud638\ub3c4)
     return new Response(JSON.stringify({ ok: true, v: 1, ask: false, auto: { ms: items[0].ms, sec: items[0].sec, no: items[0].no }, ver: ENGINE_VERSION }), { headers: H });
   }
   var card;
-  try { card = dialogScreen({ cap: cap }, { kind: "bpick", no: ask.no, stop: ask.stop, items: items, mid: legMode ? 1 : 0 }); } catch (e4) { card = null; }
+  try { card = dialogScreen({ cap: cap }, { kind: "bpick", no: ask.no, stop: ask.stop, items: items, mid: legMode ? 1 : 0, res: view === 'res' ? 1 : 0, end: ask.end, win: view === 'res' && !legMode ? 20 : 10 }); } catch (e4) { card = null; }
   if (!card || !card.ok) return nil();
   card.ask = true; card.ver = ENGINE_VERSION;
   if (legMode) card.leg = { j: ask.leg, i: ask.i, ek: ask.ek, cc: ask.cc, sid: ask.sid, no: ask.no, end: ask.end, ends: ask.ends, patch: ask.patch };      // \uc571\uc774 \uace0\ub978 \ubc88\ud638\ub97c \ub2ec\ub9ac\ub294 \uc548\ub0b4(state)\uc5d0 \uc62e\uae38 \ub54c \uc4f4\ub2e4
