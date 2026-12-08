@@ -65,6 +65,17 @@ public final class RideCore {
      * 이 안내를 끝내야 하는 시각(ms): 경로 마지막 정류장의 도착 예정 시각(엔진 state.stops 의 fin) + 10분. 마지막 정류장 시각이 없으면 가장 늦은 정류장 시각. 알 수 없으면 0(제한 없음).
      * 엔진이 실시간으로 도착 시각을 미루면 이 시각도 함께 밀린다(매 걸음 새 state 로 다시 읽는다).
      */
+    /** s506 배터리: 목적지에 도착했나(엔진 state.arrivedAt). 도착 뒤엔 5분 동안 도착 화면만 보이다 끝나므로 위치가 필요 없다 — 서비스가 GPS 를 먼저 끈다. */
+    @SuppressWarnings("unchecked")
+    public boolean arrived() {
+        try {
+            if (stateJson.length() < 3 || stateJson.indexOf("arrivedAt") < 0) return false;
+            Object o = ScreenCore.parseSaved(stateJson);
+            if (!(o instanceof Map)) return false;
+            Object a = ((Map<String, Object>) o).get("arrivedAt");
+            return a instanceof Number && ((Number) a).doubleValue() > 0;
+        } catch (Throwable t) { return false; }
+    }
     @SuppressWarnings("unchecked")
     public long deadlineMs() {
         try {

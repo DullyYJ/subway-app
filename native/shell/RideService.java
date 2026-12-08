@@ -195,9 +195,22 @@ public class RideService extends Service {
             listening = true;
             fusedLoc.ride(lp, new LocFused.Cb() {                       // ① Fused 고정밀 1초(서비스 스레드로 도착) — 가장 정확하고 빠른 길
                 @Override public void fix(Location l) { feed(l); }
-                @Override public void fail() { if (!stopped) listenLm(lp); }     // ② Play 서비스가 없거나 실패 → GPS + 네트워크
+                @Override public void fail() { if (!stopped && listening) listenLm(lp); }     // ② Play 서비스가 없거나 실패 → GPS + 네트워크
             });
         } catch (Throwable ignored) { }
+    }
+    /** s506 배터리: 목적지에 도착하면(엔진 arrivedAt) 끝나기까지 남은 5분 동안 GPS 를 끈다 — 도착 화면 · 알림은 그대로, 끝나는 시각도 그대로. 도착이 풀리면(드묾) 다시 켠다. */
+    private void locForArrival() {
+        boolean arr = core != null && core.arrived();
+        if (arr && listening) { unlisten(); diagOnce("RIDE_GPS_OFF 도착 — 끝날 때까지 위치를 쓰지 않는다"); }
+        else if (!arr && !listening && !stopped && gpsOffAtArrival) listen();
+        gpsOffAtArrival = arr;
+    }
+    private boolean gpsOffAtArrival = false;
+    private void unlisten() {
+        try { if (fusedLoc != null) fusedLoc.stopRide(); } catch (Throwable ignored) { }
+        try { if (lm != null) lm.removeUpdates(ll); } catch (Throwable ignored) { }
+        listening = false;
     }
     private void listenLm(android.os.Looper lp) {
         try {
@@ -274,6 +287,7 @@ public class RideService extends Service {
                         publish();
                         updateOngoing();
                         updateOverlay();
+                        locForArrival();
                         if (s.done) { stepping = false; boolean q = core.quit; finishRide(q ? "arrive" : "engine-done"); if (q) ShellActivity.quitAll(); return; }
                         long dl = core.deadlineMs();                                     // 경로 마지막 도착 예정 + 10분이 지났다 — 끝나지 않은 안내가 GPS 를 계속 쓰지 않게 스스로 끝낸다
                         if (dl > 0L && System.currentTimeMillis() > dl) { stepping = false; finishRide("timeout"); return; }
