@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-09s508";
+var ENGINE_VERSION = "route-v2-2026-12-09s509";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -22403,25 +22403,27 @@ function dlgBpick(f) {
   var multiNo = Object.keys(nos).length > 1;
   var lpWin = Math.max(10, Math.min(60, Math.round(Number(f.win) || 20)));      // s508: \uafb9 \ub20c\ub7ec \ub2e4\uc2dc \uace0\ub974\uae30 \u2014 \uba87 \ubd84 \uc548\uc744 \ubcf4\uc5ec \uc8fc\ub294\uc9c0(\uc5d4\uc9c4\uc774 \uc815\ud55c \uac12)
   var head = [
-    { t: 'text', pad: [22, 24, 22, 6], s: f.lp ? '\ud0c8 \ubc84\uc2a4\ub97c \ub2e4\uc2dc \uace8\ub77c \uc8fc\uc138\uc694' : (f.mid ? '\uac08\uc544\ud0c8 \ubc84\uc2a4\ub97c \uace8\ub77c \uc8fc\uc138\uc694' : '\ud0c8 \ubc84\uc2a4\ub97c \uace8\ub77c \uc8fc\uc138\uc694'), size: 17, bold: true, lh: 1.4, color: 'text' },
-    { t: 'text', pad: [22, 0, 22, (f.res || f.lp) ? 4 : 16], s: (stop ? stop + ' \u00b7 ' : '') + (f.lp ? (multiNo ? '\uac19\uc740 \uacf3\uc73c\ub85c \uac00\ub294 ' : '') + lpWin + '\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4' : (f.mid ? '\ucd94\ucc9c \ubc84\uc2a4\uc640 \ube44\uc2b7\ud55c \ub54c \uc624\ub294 \ubc84\uc2a4' : (multiNo ? '\uac19\uc740 \uacf3\uc73c\ub85c \uac00\ub294 ' + (f.res ? '20' : '10') + '\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4' : (f.res ? '20' : '10') + '\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4'))), size: 13, lh: 1.55, color: 'sub' }
+    { t: 'text', pad: [22, 24, 22, 6], s: f.lp ? '\ud0c8 \ubc84\uc2a4\ub97c \ub2e4\uc2dc \uace8\ub77c \uc8fc\uc138\uc694' : (f.mid ? '\uac08\uc544\ud0c8 \ubc84\uc2a4\ub97c \uace8\ub77c \uc8fc\uc138\uc694' : '\ud0c8 \ubc84\uc2a4\ub97c \uace8\ub77c \uc8fc\uc138\uc694'), size: 19, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, (f.res || f.lp) ? 4 : 16], s: (stop ? stop + ' \u00b7 ' : '') + (f.lp ? (multiNo ? '\uac19\uc740 \uacf3\uc73c\ub85c \uac00\ub294 ' : '') + lpWin + '\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4' : (f.mid ? '\ucd94\ucc9c \ubc84\uc2a4\uc640 \ube44\uc2b7\ud55c \ub54c \uc624\ub294 \ubc84\uc2a4' : (multiNo ? '\uac19\uc740 \uacf3\uc73c\ub85c \uac00\ub294 ' + (f.res ? '20' : '10') + '\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4' : (f.res ? '20' : '10') + '\ubd84 \uc548\uc5d0 \uc624\ub294 \ubc84\uc2a4'))), size: 14, lh: 1.5, color: 'text' }
   ];
-  if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '\uace0\ub974\uba74 \uadf8 \ubc84\uc2a4\uc5d0 \ub9de\ucdb0 \uacbd\ub85c\ub97c \ub2e4\uc2dc \uc815\ud574\uc694', size: 12, lh: 1.5, color: 'sub' });      // s508
-  else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '\uace0\ub974\uba74 \uadf8 \ubc84\uc2a4\ub85c \uc548\ub0b4\ub97c \uc2dc\uc791\ud574\uc694', size: 12, lh: 1.5, color: 'sub' });      // s507: \uacb0\uacfc \ud654\uba74\uc5d0\uc11c \ubc14\ub85c \ubb3b\ub294 \ucc3d
+  if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '\uace0\ub974\uba74 \uadf8 \ubc84\uc2a4\uc5d0 \ub9de\ucdb0 \uacbd\ub85c\ub97c \ub2e4\uc2dc \uc815\ud574\uc694', size: 13, lh: 1.5, color: 'sub' });      // s508
+  else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '\uace0\ub974\uba74 \uadf8 \ubc84\uc2a4\ub85c \uc548\ub0b4\ub97c \uc2dc\uc791\ud574\uc694', size: 13, lh: 1.5, color: 'sub' });      // s507: \uacb0\uacfc \ud654\uba74\uc5d0\uc11c \ubc14\ub85c \ubb3b\ub294 \ucc3d
   var endNm = dlgClean(f.end, 24);
   items.forEach(function (it2, i) {
-    // s507: \ubc84\uc2a4 \uc544\ub798 \ud55c \uc904 \u2014 \uc815\ub958\uc7a5 \ub3c4\ucc29 \u00b7 \ub0b4\ub9ac\ub294 \uacf3(\ud658\uc2b9\uc9c0/\ubaa9\uc801\uc9c0) \ub3c4\ucc29 \u00b7 \ubaa9\uc801\uc9c0 \ub3c4\ucc29. \uac78\uc5b4\uac00\uba74 \ub193\uce60 \uc218 \uc788\ub294 \ucc28\ub294 \uc55e\uc5d0 \ud45c\uc2dc.
-    var cap = '';
+    // s509 (YJ: "\ubcf4\uae30\uac00 \uc5b4\ub824\uc6cc \u2014 \ube14\ub799/\ud654\uc774\ud2b8 \ud14c\ub9c8\uc5d0 \ub9de\ucdb0 \uc2dc\uc778\uc131 \uc88b\uac8c"): \ubc84\uc2a4\ub9c8\ub2e4 \uce74\ub4dc \ud558\ub098(\uce74\ub4dc \uc804\uccb4\ub97c \ub204\ub974\uba74 \uace0\ub978\ub2e4 \u2014 \ud589\ub3d9\uc740 \uc608\uc804 \ub2e8\ucd94\uc640 \uac19\uc740 dl.bp.N).
+    //   \ubc14\ud0d5\uc740 \ucc3d(card)\uacfc \ub2e4\ub978 \ud654\uba74 \ubc14\ud0d5\uc0c9(bg) + \uc9c4\ud55c \ud14c\ub450\ub9ac, \uae00\uc740 \ubaa8\ub450 \ubcf8\ubb38\uc0c9(text \u2014 \ub2e4\ud06c\ub294 \ud770 \uae00 \u00b7 \ub77c\uc774\ud2b8\ub294 \uac80\uc740 \uae00). \ubc88\ud638 \u00b7 \ub0a8\uc740 \uc2dc\uac04 \u00b7 \uc2dc\uac01\uc740 \uad75\uac8c.
+    //   1\uc904 '583\ubc88  4\ubd84 25\ucd08 \ud6c4 \ub3c4\ucc29' \u00b7 2\uc904 '\uc815\ub958\uc7a5 13:24 \u2192 \uc544\ub77c\uc5ed4\ubc88\ucd9c\uad6c 13:29 \ud658\uc2b9' \u00b7 3\uc904 '\ubaa9\uc801\uc9c0 \uc57d 14:21 \ub3c4\ucc29'. \uac78\uc5b4\uac00\uba74 \ub193\uce60 \ucc28\ub294 \ub9e8 \uc704 \uc8fc\ud669 \ud55c \uc904.
+    var nm = (it2.no || no) ? (it2.no || no) + '\ubc88' : (i + 1) + '\ubc88\uc9f8 \ubc84\uc2a4', eta = dlgBpickLabel(it2.sec), top = nm + '   ' + eta;
+    var kids = [];
+    if (it2.late) kids.push({ t: 'text', pad: [0, 0, 0, 4], s: '\uac78\uc5b4\uac00\uba74 \ub193\uce60 \uc218 \uc788\uc5b4\uc694', size: 12.5, bold: true, lh: 1.35, color: 'orange' });
+    kids.push({ t: 'text', pad: [0, 0, 0, 0], s: top, size: 17, lh: 1.35, color: 'text', hl: [[0, nm.length], [nm.length + 3, top.length]] });
     if (it2.bh) {
-      var en2 = it2.en || endNm, tail = '';
-      if (it2.eh) tail = ' \u2192 ' + (en2 ? en2 + ' ' : '') + it2.eh + (it2.ek === 'dest' ? ' \ud558\ucc28' : (it2.ek === 'xfer' ? ' \ud658\uc2b9' : ' \ub3c4\ucc29'));
-      if (it2.dh) tail += ' \u00b7 \ubaa9\uc801\uc9c0 ' + (it2.dx ? '\uc57d ' : '') + it2.dh + ' \ub3c4\ucc29';
-      cap = (it2.late ? '\uac78\uc5b4\uac00\uba74 \ub193\uce60 \uc218 \uc788\uc5b4\uc694 \u00b7 ' : '') + '\uc815\ub958\uc7a5 ' + it2.bh + tail;
-    }
-    head.push({ t: 'btnrow', pad: [22, 0, 22, cap ? 3 : 8], gap: 10, h: 50, eq: true, bsize: it2.en ? 13 : 15, r: 12, items: [
-      { label: ((it2.no || no) ? (it2.no || no) + '\ubc88 ' : (i + 1) + '\ubc88\uc9f8 ') + '(' + dlgBpickLabel(it2.sec).replace(' \ub3c4\ucc29', '') + ')' + (it2.en ? ' \u00b7 ' + it2.en + '\uc5d0\uc11c \ub0b4\ub824\uc694' : ''), fill: 'card2', line: 'border', tc: 'text', act: { a: 'call', v: 'dl.bp.' + i } }       // s250: '\uc21c\ud65843\ubc88 (9\ubd84 36\ucd08 \ud6c4)' \u2014 \ubc84\uc2a4 \ubc88\ud638(\uc608\uc0c1 \uc2dc\uac04)
-    ] });
-    if (cap) { var cn = { t: 'text', pad: [26, 0, 22, 10], s: cap, size: 11.5, lh: 1.45, color: 'sub' }; if (it2.late) cn.hl = [[0, '\uac78\uc5b4\uac00\uba74 \ub193\uce60 \uc218 \uc788\uc5b4\uc694'.length, '#ff9f0a']]; head.push(cn); }
+      var en2 = it2.en || endNm, l2 = '\uc815\ub958\uc7a5 ' + it2.bh, h2 = [[4, l2.length]];
+      if (it2.eh) { var mid = ' \u2192 ' + (en2 ? en2 + ' ' : ''), a2 = l2.length + mid.length; l2 += mid + it2.eh; h2.push([a2, l2.length]); l2 += it2.ek === 'dest' ? ' \ud558\ucc28' : (it2.ek === 'xfer' ? ' \ud658\uc2b9' : ' \ub3c4\ucc29'); }
+      kids.push({ t: 'text', pad: [0, 6, 0, 0], s: l2, size: 13.5, lh: 1.45, color: 'text', hl: h2 });
+      if (it2.dh) { var l3a = '\ubaa9\uc801\uc9c0 ' + (it2.dx ? '\uc57d ' : ''), l3 = l3a + it2.dh + ' \ub3c4\ucc29'; kids.push({ t: 'text', pad: [0, 2, 0, 0], s: l3, size: 13.5, lh: 1.45, color: 'text', hl: [[l3a.length, l3a.length + it2.dh.length]] }); }
+    } else if (it2.en) kids.push({ t: 'text', pad: [0, 6, 0, 0], s: it2.en + '\uc5d0\uc11c \ub0b4\ub824\uc694', size: 13.5, lh: 1.45, color: 'text' });      // s293c: \uc2dc\uac01\uc774 \uc5c6\uc744 \ub54c\ub3c4 \ub0b4\ub9ac\ub294 \uacf3\uc740 \ubcf4\uc778\ub2e4
+    head.push({ t: 'panel', pad: [22, 0, 22, 10], ip: [16, 13, 16, 13], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
   });
   head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.lp ? [
     { label: '\ucde8\uc18c', fill: 'card2', line: 'border', tc: 'sub', act: nope }

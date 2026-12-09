@@ -79,25 +79,27 @@ function dlgBpick(f) {
   var multiNo = Object.keys(nos).length > 1;
   var lpWin = Math.max(10, Math.min(60, Math.round(Number(f.win) || 20)));      // s508: 꾹 눌러 다시 고르기 — 몇 분 안을 보여 주는지(엔진이 정한 값)
   var head = [
-    { t: 'text', pad: [22, 24, 22, 6], s: f.lp ? '탈 버스를 다시 골라 주세요' : (f.mid ? '갈아탈 버스를 골라 주세요' : '탈 버스를 골라 주세요'), size: 17, bold: true, lh: 1.4, color: 'text' },
-    { t: 'text', pad: [22, 0, 22, (f.res || f.lp) ? 4 : 16], s: (stop ? stop + ' · ' : '') + (f.lp ? (multiNo ? '같은 곳으로 가는 ' : '') + lpWin + '분 안에 오는 버스' : (f.mid ? '추천 버스와 비슷한 때 오는 버스' : (multiNo ? '같은 곳으로 가는 ' + (f.res ? '20' : '10') + '분 안에 오는 버스' : (f.res ? '20' : '10') + '분 안에 오는 버스'))), size: 13, lh: 1.55, color: 'sub' }
+    { t: 'text', pad: [22, 24, 22, 6], s: f.lp ? '탈 버스를 다시 골라 주세요' : (f.mid ? '갈아탈 버스를 골라 주세요' : '탈 버스를 골라 주세요'), size: 19, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, (f.res || f.lp) ? 4 : 16], s: (stop ? stop + ' · ' : '') + (f.lp ? (multiNo ? '같은 곳으로 가는 ' : '') + lpWin + '분 안에 오는 버스' : (f.mid ? '추천 버스와 비슷한 때 오는 버스' : (multiNo ? '같은 곳으로 가는 ' + (f.res ? '20' : '10') + '분 안에 오는 버스' : (f.res ? '20' : '10') + '분 안에 오는 버스'))), size: 14, lh: 1.5, color: 'text' }
   ];
-  if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스에 맞춰 경로를 다시 정해요', size: 12, lh: 1.5, color: 'sub' });      // s508
-  else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 12, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
+  if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스에 맞춰 경로를 다시 정해요', size: 13, lh: 1.5, color: 'sub' });      // s508
+  else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 13, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
   var endNm = dlgClean(f.end, 24);
   items.forEach(function (it2, i) {
-    // s507: 버스 아래 한 줄 — 정류장 도착 · 내리는 곳(환승지/목적지) 도착 · 목적지 도착. 걸어가면 놓칠 수 있는 차는 앞에 표시.
-    var cap = '';
+    // s509 (YJ: "보기가 어려워 — 블랙/화이트 테마에 맞춰 시인성 좋게"): 버스마다 카드 하나(카드 전체를 누르면 고른다 — 행동은 예전 단추와 같은 dl.bp.N).
+    //   바탕은 창(card)과 다른 화면 바탕색(bg) + 진한 테두리, 글은 모두 본문색(text — 다크는 흰 글 · 라이트는 검은 글). 번호 · 남은 시간 · 시각은 굵게.
+    //   1줄 '583번  4분 25초 후 도착' · 2줄 '정류장 13:24 → 아라역4번출구 13:29 환승' · 3줄 '목적지 약 14:21 도착'. 걸어가면 놓칠 차는 맨 위 주황 한 줄.
+    var nm = (it2.no || no) ? (it2.no || no) + '번' : (i + 1) + '번째 버스', eta = dlgBpickLabel(it2.sec), top = nm + '   ' + eta;
+    var kids = [];
+    if (it2.late) kids.push({ t: 'text', pad: [0, 0, 0, 4], s: '걸어가면 놓칠 수 있어요', size: 12.5, bold: true, lh: 1.35, color: 'orange' });
+    kids.push({ t: 'text', pad: [0, 0, 0, 0], s: top, size: 17, lh: 1.35, color: 'text', hl: [[0, nm.length], [nm.length + 3, top.length]] });
     if (it2.bh) {
-      var en2 = it2.en || endNm, tail = '';
-      if (it2.eh) tail = ' → ' + (en2 ? en2 + ' ' : '') + it2.eh + (it2.ek === 'dest' ? ' 하차' : (it2.ek === 'xfer' ? ' 환승' : ' 도착'));
-      if (it2.dh) tail += ' · 목적지 ' + (it2.dx ? '약 ' : '') + it2.dh + ' 도착';
-      cap = (it2.late ? '걸어가면 놓칠 수 있어요 · ' : '') + '정류장 ' + it2.bh + tail;
-    }
-    head.push({ t: 'btnrow', pad: [22, 0, 22, cap ? 3 : 8], gap: 10, h: 50, eq: true, bsize: it2.en ? 13 : 15, r: 12, items: [
-      { label: ((it2.no || no) ? (it2.no || no) + '번 ' : (i + 1) + '번째 ') + '(' + dlgBpickLabel(it2.sec).replace(' 도착', '') + ')' + (it2.en ? ' · ' + it2.en + '에서 내려요' : ''), fill: 'card2', line: 'border', tc: 'text', act: { a: 'call', v: 'dl.bp.' + i } }       // s250: '순환43번 (9분 36초 후)' — 버스 번호(예상 시간)
-    ] });
-    if (cap) { var cn = { t: 'text', pad: [26, 0, 22, 10], s: cap, size: 11.5, lh: 1.45, color: 'sub' }; if (it2.late) cn.hl = [[0, '걸어가면 놓칠 수 있어요'.length, '#ff9f0a']]; head.push(cn); }
+      var en2 = it2.en || endNm, l2 = '정류장 ' + it2.bh, h2 = [[4, l2.length]];
+      if (it2.eh) { var mid = ' → ' + (en2 ? en2 + ' ' : ''), a2 = l2.length + mid.length; l2 += mid + it2.eh; h2.push([a2, l2.length]); l2 += it2.ek === 'dest' ? ' 하차' : (it2.ek === 'xfer' ? ' 환승' : ' 도착'); }
+      kids.push({ t: 'text', pad: [0, 6, 0, 0], s: l2, size: 13.5, lh: 1.45, color: 'text', hl: h2 });
+      if (it2.dh) { var l3a = '목적지 ' + (it2.dx ? '약 ' : ''), l3 = l3a + it2.dh + ' 도착'; kids.push({ t: 'text', pad: [0, 2, 0, 0], s: l3, size: 13.5, lh: 1.45, color: 'text', hl: [[l3a.length, l3a.length + it2.dh.length]] }); }
+    } else if (it2.en) kids.push({ t: 'text', pad: [0, 6, 0, 0], s: it2.en + '에서 내려요', size: 13.5, lh: 1.45, color: 'text' });      // s293c: 시각이 없을 때도 내리는 곳은 보인다
+    head.push({ t: 'panel', pad: [22, 0, 22, 10], ip: [16, 13, 16, 13], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
   });
   head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.lp ? [
     { label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }
