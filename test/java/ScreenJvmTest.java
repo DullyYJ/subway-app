@@ -1442,6 +1442,15 @@ public class ScreenJvmTest {
             ok(!ScreenCore.cdHold(20.0, 10.0, true), "새 값이 더 짧으면 새 값을 쓴다");
             ok(!ScreenCore.cdHold(-100.0, 400.0, true), "5분 넘게 차이 나면 다른 차로 보고 새 값을 쓴다");
         }
+        {   // s508: 타임라인 칸의 꾹 누르기 행동(lp) — 본문 칸 Item.act2 로 옮겨지고, 짧게 누르는 행동(act)은 없다(눌러도 아무 일 없음)
+            String cell = "{\"w\":64,\"n\":\"한진\",\"dk\":\"r\",\"dc\":\"#30d158\",\"t\":\"06:05\",\"ti\":1,\"lp\":{\"a\":\"call\",\"v\":\"bp.lp.0\"}}";
+            String plain = "{\"w\":64,\"n\":\"아라\",\"dk\":\"r\",\"dc\":\"#30d158\",\"t\":\"06:20\",\"ti\":2}";
+            ScreenCore.Layout tl = ScreenCore.layout(ScreenCore.load(wrapBody("{\"t\":\"trk\",\"pad\":[14,6,14,6],\"cells\":[" + plain + "," + cell + "," + plain + "]}")), 360f, M);
+            int lpN = 0, actN = 0; String lpV = "";
+            for (ScreenCore.Item q : tl.body) if (q.kind == ScreenCore.K_TRK) { if (q.act2 != null) { lpN++; lpV = q.act2.v; } if (q.act != null) actN++; }
+            ok(lpN == 1 && "bp.lp.0".equals(lpV) && actN == 0, "s508: 버스 타는 정류장 칸에만 꾹 누르기 행동 · 짧게 누르는 행동은 없다");
+            ok(bad(wrapBody("{\"t\":\"trk\",\"cells\":[{\"w\":64,\"n\":\"x\",\"lp\":{\"a\":\"zz\"}}]}")), "s508: 모르는 꾹 누르기 행동은 거절");
+        }
         System.out.println(fails == 0 ? "ALL OK (" + oks + ")" : fails + " FAIL");
         System.exit(fails == 0 ? 0 : 1);
     }
