@@ -66,7 +66,7 @@ function dlgBpickLabel(sec) {
   if (s < 60) return s + '초 후 도착';
   return m + '분 ' + (r < 10 ? '0' : '') + r + '초 후 도착';
 }
-function dlgBpick(f) {
+function dlgBpick(f) {      // s512 (YJ: "글자가 너무 커 — 현재의 80%로"): 글자 크기 · 카드 안쪽 여백을 0.8배로
   var src = Array.isArray(f.items) ? f.items : [], items = [], k;
   for (k = 0; k < src.length && items.length < 6; k++) {
     var it = src[k], sec = it && typeof it === 'object' ? Number(it.sec) : NaN, ms = it && typeof it === 'object' ? Number(it.ms) : NaN;
@@ -79,17 +79,17 @@ function dlgBpick(f) {
   var multiNo = Object.keys(nos).length > 1;
   var lpWin = Math.max(10, Math.min(60, Math.round(Number(f.win) || 20)));      // s508: 꾹 눌러 다시 고르기 — 몇 분 안을 보여 주는지(엔진이 정한 값)
   var head = [
-    { t: 'text', pad: [22, 24, 22, 6], s: f.lp ? '탈 버스를 다시 골라 주세요' : (f.mid ? '갈아탈 버스를 골라 주세요' : '탈 버스를 골라 주세요'), size: 19, bold: true, lh: 1.4, color: 'text' },
-    { t: 'text', pad: [22, 0, 22, (f.res || f.lp) ? 4 : 16], s: (stop ? stop + ' · ' : '') + (f.lp ? (multiNo ? '같은 곳으로 가는 ' : '') + lpWin + '분 안에 오는 버스' : (f.mid ? '추천 버스와 비슷한 때 오는 버스' : (multiNo ? '같은 곳으로 가는 ' + (f.res ? '20' : '10') + '분 안에 오는 버스' : (f.res ? '20' : '10') + '분 안에 오는 버스'))), size: 14, lh: 1.5, color: 'text' }
+    { t: 'text', pad: [22, 24, 22, 6], s: f.lp ? '탈 버스를 다시 골라 주세요' : (f.mid ? '갈아탈 버스를 골라 주세요' : '탈 버스를 골라 주세요'), size: 15.2, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, (f.res || f.lp) ? 4 : 16], s: (stop ? stop + ' · ' : '') + (f.lp ? (multiNo ? '같은 곳으로 가는 ' : '') + lpWin + '분 안에 오는 버스' : (f.mid ? '추천 버스와 비슷한 때 오는 버스' : (multiNo ? '같은 곳으로 가는 ' + (f.res ? '20' : '10') + '분 안에 오는 버스' : (f.res ? '20' : '10') + '분 안에 오는 버스'))), size: 11.2, lh: 1.5, color: 'text' }
   ];
-  if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스에 맞춰 경로를 다시 정해요', size: 13, lh: 1.5, color: 'sub' });      // s508
-  else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 13, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
+  if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스에 맞춰 경로를 다시 정해요', size: 10.4, lh: 1.5, color: 'sub' });      // s508
+  else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 10.4, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
   if (f.car) {                                                                                       // s511: 출발점을 꾹 눌렀을 때 — 맨 위에 [차량 이동(경유지 선택)]
     if (items.length) { head[0].s = '어떻게 출발할까요?'; if (head.length > 2) head[2].s = '버스를 고르거나, 차로 경로 중간까지 갈 수 있어요'; }
     if (!items.length) { head[0].s = '어떻게 출발할까요?'; head[1].s = '경로 위 정류장 · 역까지 차로 가고, 거기서부터 대중교통으로 안내해요'; if (head.length > 2) head.splice(2, head.length - 2); head[1].pad = [22, 0, 22, 16]; }
-    head.push({ t: 'panel', pad: [22, 0, 22, items.length ? 14 : 10], ip: [16, 13, 16, 13], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.car' }, kids: [
-      { t: 'text', pad: [0, 0, 0, 0], s: '차량 이동 (경유지 선택)', size: 17, bold: true, lh: 1.35, color: 'text' },
-      { t: 'text', pad: [0, 6, 0, 0], s: '누군가의 차로 경로 중간까지 가요', size: 13.5, lh: 1.45, color: 'text' }
+    head.push({ t: 'panel', pad: [22, 0, 22, items.length ? 14 : 10], ip: [13, 10, 13, 10], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.car' }, kids: [
+      { t: 'text', pad: [0, 0, 0, 0], s: '차량 이동 (경유지 선택)', size: 13.6, bold: true, lh: 1.35, color: 'text' },
+      { t: 'text', pad: [0, 6, 0, 0], s: '누군가의 차로 경로 중간까지 가요', size: 10.8, lh: 1.45, color: 'text' }
     ] });
   }
   var endNm = dlgClean(f.end, 24);
@@ -99,17 +99,17 @@ function dlgBpick(f) {
     //   1줄 '583번  4분 25초 후 도착' · 2줄 '정류장 13:24 → 아라역4번출구 13:29 환승' · 3줄 '목적지 약 14:21 도착'. 걸어가면 놓칠 차는 맨 위 주황 한 줄.
     var nm = (it2.no || no) ? (it2.no || no) + '번' : (i + 1) + '번째 버스', eta = dlgBpickLabel(it2.sec), top = nm + '   ' + eta;
     var kids = [];
-    if (it2.late) kids.push({ t: 'text', pad: [0, 0, 0, 4], s: '걸어가면 놓칠 수 있어요', size: 12.5, bold: true, lh: 1.35, color: 'orange' });
-    kids.push({ t: 'text', pad: [0, 0, 0, 0], s: top, size: 17, lh: 1.35, color: 'text', hl: [[0, nm.length], [nm.length + 3, top.length]] });
+    if (it2.late) kids.push({ t: 'text', pad: [0, 0, 0, 4], s: '걸어가면 놓칠 수 있어요', size: 10, bold: true, lh: 1.35, color: 'orange' });
+    kids.push({ t: 'text', pad: [0, 0, 0, 0], s: top, size: 13.6, lh: 1.35, color: 'text', hl: [[0, nm.length], [nm.length + 3, top.length]] });
     if (it2.bh) {
       var en2 = it2.en || endNm, l2 = '정류장 ' + it2.bh, h2 = [[4, l2.length]];
       if (it2.eh) { var mid = ' → ' + (en2 ? en2 + ' ' : ''), a2 = l2.length + mid.length; l2 += mid + it2.eh; h2.push([a2, l2.length]); l2 += it2.ek === 'dest' ? ' 하차' : (it2.ek === 'xfer' ? ' 환승' : ' 도착'); }
-      kids.push({ t: 'text', pad: [0, 6, 0, 0], s: l2, size: 13.5, lh: 1.45, color: 'text', hl: h2 });
-      if (it2.dh) { var l3a = '목적지 ' + (it2.dx ? '약 ' : ''), l3 = l3a + it2.dh + ' 도착'; kids.push({ t: 'text', pad: [0, 2, 0, 0], s: l3, size: 13.5, lh: 1.45, color: 'text', hl: [[l3a.length, l3a.length + it2.dh.length]] }); }
-    } else if (it2.en) kids.push({ t: 'text', pad: [0, 6, 0, 0], s: it2.en + '에서 내려요', size: 13.5, lh: 1.45, color: 'text' });      // s293c: 시각이 없을 때도 내리는 곳은 보인다
-    head.push({ t: 'panel', pad: [22, 0, 22, 10], ip: [16, 13, 16, 13], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
+      kids.push({ t: 'text', pad: [0, 6, 0, 0], s: l2, size: 10.8, lh: 1.45, color: 'text', hl: h2 });
+      if (it2.dh) { var l3a = '목적지 ' + (it2.dx ? '약 ' : ''), l3 = l3a + it2.dh + ' 도착'; kids.push({ t: 'text', pad: [0, 2, 0, 0], s: l3, size: 10.8, lh: 1.45, color: 'text', hl: [[l3a.length, l3a.length + it2.dh.length]] }); }
+    } else if (it2.en) kids.push({ t: 'text', pad: [0, 6, 0, 0], s: it2.en + '에서 내려요', size: 10.8, lh: 1.45, color: 'text' });      // s293c: 시각이 없을 때도 내리는 곳은 보인다
+    head.push({ t: 'panel', pad: [22, 0, 22, 10], ip: [13, 10, 13, 10], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
   });
-  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.lp ? [
+  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 11.2, r: 11, items: f.lp ? [
     { label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }
   ] : f.res ? [
     { label: '나중에 고를게요', fill: 'card2', line: 'border', tc: 'sub', act: nope }
@@ -135,16 +135,16 @@ function dlgWpick(f) {
   }
   var nope = { a: 'call', v: 'dl.no' };
   var head = [
-    { t: 'text', pad: [22, 24, 22, 6], s: '어디까지 차로 갈까요?', size: 19, bold: true, lh: 1.4, color: 'text' },
-    { t: 'text', pad: [22, 0, 22, 16], s: '고른 곳까지는 차로 안내하고, 거기서부터 대중교통으로 이어 가요', size: 14, lh: 1.5, color: 'text' }
+    { t: 'text', pad: [22, 24, 22, 6], s: '어디까지 차로 갈까요?', size: 15.2, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, 16], s: '고른 곳까지는 차로 안내하고, 거기서부터 대중교통으로 이어 가요', size: 11.2, lh: 1.5, color: 'text' }
   ];
   items.forEach(function (it2, i) {
     var line = (it2.line ? (it2.sub ? it2.line : (/^[0-9-]+$/.test(it2.line) ? it2.line + '번 버스' : it2.line + ' 버스')) : (it2.sub ? '지하철' : '버스')) + (it2.hm ? ' · 예정 ' + it2.hm : '');
-    var kids = [{ t: 'text', pad: [0, 0, 0, 0], s: it2.name, size: 16, bold: true, lh: 1.35, color: 'text' }, { t: 'text', pad: [0, 4, 0, 0], s: line, size: 13, lh: 1.45, color: 'text' }];
+    var kids = [{ t: 'text', pad: [0, 0, 0, 0], s: it2.name, size: 12.8, bold: true, lh: 1.35, color: 'text' }, { t: 'text', pad: [0, 4, 0, 0], s: line, size: 10.4, lh: 1.45, color: 'text' }];
     if (it2.hm) kids[1].hl = [[line.length - it2.hm.length, line.length]];
-    head.push({ t: 'panel', pad: [22, 0, 22, 8], ip: [16, 11, 16, 11], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
+    head.push({ t: 'panel', pad: [22, 0, 22, 8], ip: [13, 9, 13, 9], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
   });
-  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: [{ label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }] });
+  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 11.2, r: 11, items: [{ label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }] });
   return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: head, body: [{ t: 'spacer', h: 0 }], foot: null, info: { n: items.length } };
 }
 

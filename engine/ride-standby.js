@@ -944,7 +944,7 @@ function rsCarTick(st, tg, tr, now, req, notes) {
   var dt = st.dt, q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr, car: 1, i: tg.i };
   if (q) {
     var d = rsHav(q[1], q[2], tg.lat, tg.lng), acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0, eff = Math.max(0, d - acc);
-    info.distM = Math.round(eff); info.etaSec = rsCarEtaSec(eff);
+    info.distM = Math.round(eff); info.etaSec = rsCarEtaSec(eff); dt.ld = info.distM; dt.le = info.etaSec;      // s512: 탑승 시트 줄이 쓴다
     if (!dt.arr && eff <= RS_CAR_NEAR_M && now - q[0] <= 30000) { dt.arr = now; dt.eta = now + info.etaSec * 1000; info.arrived = true; notes.push('경유지 500m 안(' + tg.name + ' ' + Math.round(eff) + 'm) — 대중교통 시각 계산'); }
   }
   if (dt.arr) {
@@ -1019,7 +1019,8 @@ function rsActs(st, req, now, notes) {
   if (isFinite(req.rcDis)) { if (+req.rcDis > 0) st.rcDis = +req.rcDis; else if (+req.rcDis < 0 && st.rcAd) st.rcDis = st.rcAd.at; }      // s258: -1 = '지금 보이는 추천 줄 닫기'(앱 팝업·알림에서 확인·보기를 눌렀으면 오버레이 줄도 사라지게 — 한쪽에서 처리하면 다른 쪽도 사라진다)
   if (+req.rcRetry === 1 && st.recoKey) { st.recoKey = ''; st.recoAt = 0; }      // s258: 추천을 보내지 못했으면(통신 실패) 창이 열려 있는 동안 다시 판정하게 — 예전엔 한 번 실패하면 그 여정엔 영영 안 떴다
   var a = req.act;
-  if (a === 'press' && !st.wait && !st.xw && !st.xPend && st.waitChk === undefined) rsWaitInit(st, st.trail || [], now, RIDE_STANDBY_DEFAULTS, notes, true);      // s337: 위치를 한 번도 못 받아 대기가 아직 안 걸렸어도 [탑승]은 받는다
+  if (a === 'press' && st.dt && st.dt.car) { if (!st.dt.on) { st.dt.on = now; notes.push('차량 탑승(' + st.dt.name + '까지)'); } }      // s512 (YJ: 자동차 탑승 버튼): 차에 탔다 — 시트 줄이 '차로 이동 중'으로
+  else if (a === 'press' && !st.wait && !st.xw && !st.xPend && st.waitChk === undefined) rsWaitInit(st, st.trail || [], now, RIDE_STANDBY_DEFAULTS, notes, true);      // s337: 위치를 한 번도 못 받아 대기가 아직 안 걸렸어도 [탑승]은 받는다
   if (a === 'detour') rsDtActStart(st, now, notes);
   else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.xw) st.xw.shr = false; if (st.wait) st.wait.shr = false; }
   else if (a === 'close') { st.rsOpen = 0; if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true; }   // 도착 2분 안에 닫은 차량은 대기 알약으로(다시 올리지 않음) · 2분보다 먼 때 닫은 것은 2분 안이 되면 자동으로 다시 올라온다
@@ -1388,6 +1389,13 @@ function rsRsState0(st, r, now) {
     var uo = mk('undo', u0.x ? (u0.pend ? '환승 예정으로 기록했어요' : '환승 완료로 기록했어요') : '탑승으로 기록했어요', un, '되돌리기');
     if (nodes[uw.i]) { rich(uo, uw.i, now, !!u0.x, false); uo.k = u0.x ? (u0.pend ? '환승 예정으로 기록했어요' : '환승 완료로 기록했어요') : '탑승으로 기록했어요'; uo.bar = -1; }
     return uo;
+  }
+  if (st.dt && st.dt.car) {                                        // s512 (YJ: "자동차 탑승 버튼이 없어"): 차량 이동 — 타기 전엔 [탑승](차량 이동 알약) · 누른 뒤엔 남은 거리 · 도착 예상 알약
+    var cd = st.dt, cn = cd.name || '', on = !!cd.on;
+    var co = mk(on ? 'wait' : 'board', cn + '까지 차량 이동', cn, on ? '' : '탑승');
+    co.mode = 'car'; co.chip = '차량 이동'; co.cbg = '#5e5ce6'; co.cfg = '#ffffff';
+    co.kick = on ? (cd.ld != null ? '차로 이동 중 · ' + rsDtKm(cd.ld) + ' · 약 ' + Math.max(1, Math.round((cd.le || 0) / 60)) + '분' : '차로 이동 중') : '차량 탑승 예정';
+    return co;
   }
   if (st.wait) {
     var w = st.wait, nm = (nodes[w.i] && nodes[w.i].name) || '', hm = r.arr && r.arr[w.i] ? r.arr[w.i] : '';
