@@ -615,7 +615,7 @@ function findAndroidJar() {
   await t('s507: 경로 결과가 나오면 첫 버스 구간에 같은 곳으로 가는 번호가 여럿일 때 바로 고르기 창(엔진 view:res) — 고르면 그 버스로 경로 확정', () => {
     const a = fs.readFileSync(N('ShellActivity.java'), 'utf8');
     assert.ok(/resPickWarm\(body, key, rid\);/.test(a) && /if \(!resAsked\.add\(key\)\) return;/.test(a), '미리 받기(rideWarm)에서 경로 · 탭마다 한 번만 묻는다');
-    assert.ok(/\+ ",\\"view\\":\\"res\\"\}"/.test(a) && /r\.body\.indexOf\("\\"ask\\":true"\) < 0\) return;/.test(a), '엔진에 view:res 를 실어 묻고 ask:true 일 때만 창');
+    assert.ok(/\+ ",\\"view\\":\\"res\\"(,\\"car\\":2)?\}"/.test(a) && /r\.body\.indexOf\("\\"ask\\":true"\) < 0\) return;/.test(a), '엔진에 view:res 를 실어 묻고 ask:true 일 때만 창');
     assert.ok(/!homeVisible\(\)\) return false;/.test(a) && /if \(!key\.equals\(rwWant\)\) return true;/.test(a) && /resAsked\.remove\(key\)/.test(a), '결과 화면이 그대로일 때만 · 못 띄우면 다음에 다시');
     assert.ok(/resPickKey = key; resPickMs = ms\.get\(ix\);[\s\S]{0,160}startRide\(\);/.test(a) && /if \(fresh && pk\.equals\(rwKeyOf\(rid, home\.resTab, off, pfl, ShellCore\.theme\(store\)\)\)\) \{ gxRide\(gxO, gxD\); rideStartPicked\(RideCore\.startBody\(ShellCore\.CAP, facts, off, pfl, pm, pn\), rid\); return; \}/.test(a), '고르면 권한 확인을 거쳐 그 버스(시각 · 번호)로 시작 — 다시 묻지 않는다');
   });
@@ -642,6 +642,11 @@ function findAndroidJar() {
     const a = fs.readFileSync(N('ShellActivity.java'), 'utf8'), v = fs.readFileSync(N('RsSheetView.java'), 'utf8');
     assert.ok(/lpWarm\(body, key, txt\.indexOf\("\\"bl\\":\{"\) >= 0\);/.test(a) && /LP_FRESH_MS = 25000L/.test(a) && /String pre = lpTake\(true, key\); if \(pre != null\) \{ carAskOpen\(pre, key, rid\); return; \}/.test(a) && /if \(!riding && j == 0\) \{ String pre = lpTake\(false, key\);/.test(a), '미리 받아 둔 답이면 바로 띄운다');
     assert.ok(/if \("car"\.equals\(v\.rsMode\)\) carGlyph\(/.test(v), '차량 이동 줄 자동차 그림');
+  });
+  await t('s513: 결과 화면 버스 창 · 첫 버스 정류장 꾹 누르기 창 맨 위에도 [차량 이동] (엔진 car:2) → 경유지 카드', () => {
+    const a = fs.readFileSync(N('ShellActivity.java'), 'utf8');
+    assert.ok(/",\\"view\\":\\"res\\",\\"car\\":2\}"/.test(a) && /String bb = topAdd\(viewBody\(body, "lp"\), "\\"car\\":2"\);/.test(a) && /final String body = \(!riding && j == 0\) \? topAdd\(body0, "\\"car\\":2"\) : body0;/.test(a), '결과 화면 · 첫 버스 꾹 누르기(미리 받기 포함)는 car:2');
+    assert.ok((a.match(/if \(ix == DLG_CAR && [^\n]*\{ carPick\(key, rid\); return; \}/g) || []).length === 2, '두 창 모두 [차량 이동] → 경유지 카드');
   });
   await t('s184: 오버레이 카드가 화면 높이만큼 늘어나던 문제 — 테두리 뷰는 처음엔 숨기고 재는 동안 크기를 갖지 않는다', () => {
     const o = fs.readFileSync(N('RideOverlay.java'), 'utf8');

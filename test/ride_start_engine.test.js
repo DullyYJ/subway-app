@@ -319,6 +319,15 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
       ok(t5.indexOf('정류장 12:05 → B3 12:13 하차') > 0 && t5.indexOf('목적지 12:16 도착') > 0 && t5.indexOf('"s":"걸어가면 놓칠 수 있어요"') > 0 && t5.indexOf('같은 곳으로 가는 20분 안에 오는 버스') > 0 && t5.indexOf('고르면 그 버스로 안내를 시작해요') > 0, 's507: 줄 아래 시각 글 · 머리글 ' + t5.slice(0, 1800));
       const bt5 = []; (e5.head || []).forEach(n => { if (n.t === 'panel' && n.act) bt5.push({ label: '', act: n.act }); if (n.t === 'btnrow') n.items.forEach(b => bt5.push(b)); });
       ok(bt5.length === 4 && bt5[0].act.v === 'dl.bp.0' && bt5[3].label === '나중에 고를게요' && bt5[3].act.v === 'dl.no' && !bt5.some(b => b.act.v === 'dl.ok'), 's507: 결과 화면 창은 [나중에 고를게요] 하나(고르지 않고 시작 없음) ' + bt5.map(b => b.label).join('|'));
+      {   // s513 (YJ: "차량이동 버튼이 없어"): car:2 면 결과 화면 버스 창 맨 위에도 [차량 이동] — 제목 · 버스 줄 · [나중에 고를게요]는 그대로
+        const nC = RS.rideCarPoints({ cap: 23 }, fb5()).length;
+        const e5c = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', car: 2, r: fb5() }))).b), t5c = JSON.stringify(e5c.head);
+        const pi = (e5c.head || []).findIndex(n => n.t === 'panel' && n.act && n.act.v === 'dl.car'), bi = (e5c.head || []).findIndex(n => n.t === 'panel' && n.act && n.act.v === 'dl.bp.0');
+        ok(nC > 0 && e5c.ask === true && e5c.car === 1 && pi > 0 && pi < bi && e5c.info.items.length === 3 && t5c.indexOf('탈 버스를 골라 주세요') > 0 && t5c.indexOf('어떻게 출발할까요?') < 0 && t5c.indexOf('나중에 고를게요') > 0, 's513: 결과 화면 창 맨 위 [차량 이동] (후보 ' + nC + ') ' + t5c.slice(0, 600));
+        ok(!(JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b).head || []).some(n => n.act && n.act.v === 'dl.car'), 's513: car 가 없으면 예전 그대로');
+        const l5c = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', car: 2, r: fb5() }))).b), tl5 = JSON.stringify(l5c.head);
+        ok(l5c.ask === true && (l5c.head || []).some(n => n.act && n.act.v === 'dl.car') && tl5.indexOf('탈 버스를 다시 골라 주세요') > 0, 's513: 첫 버스 정류장 꾹 누르기 창에도 [차량 이동] ' + tl5.slice(0, 300));
+      }
       arr = { '931': [300, 500] };
       const one5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b);
       ok(one5.ok && one5.ask === false && !one5.auto, 's507: 결과 화면에서는 번호가 하나뿐이면 묻지 않는다(확정 때 예전처럼)');
