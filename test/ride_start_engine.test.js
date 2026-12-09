@@ -308,7 +308,7 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
       const fb4 = () => facts({ data: { result: { path: [{ info: P.info, subPath: [walk(2, 0, 120), bl4, walk(2, 900, 1020)] }] } } });
       arr = { '931': [300], '932': [100] };
       const e4 = JSON.parse((await ctx.__h(rq({ cap: 23, r: fb4() }))).b), tx = JSON.stringify(e4.head);
-      ok(e4.ask === true && e4.info.items.length === 2 && tx.indexOf('932번 (1분 40초 후) · 새출구 정류장에서 내려요') > 0 && tx.indexOf('931번 (5분 00초 후) · B3에서 내려요') > 0, 's293c: 버스마다 한 줄(번호 · 시각 · ○○에서 내려요) ' + tx.slice(0, 1500));
+      ok(e4.ask === true && e4.info.items.length === 2 && tx.indexOf('932번   1분 40초 후 도착') > 0 && tx.indexOf('정류장 12:01 → 새출구 정류장 ') > 0 && tx.indexOf('931번   5분 00초 후 도착') > 0 && tx.indexOf('→ B3 12:13 하차') > 0, 's293c: 버스마다 한 줄(번호 · 시각 · ○○에서 내려요) ' + tx.slice(0, 1500));
     }
     {   // s507 (YJ: 경로가 나오면 바로 버스 고르기 창 — 버스 도착 · 환승지/목적지 도착 시각): view 'res' 는 번호가 둘 이상일 때만 · 20분 안 · 줄마다 시각
       const bl5 = JSON.parse(JSON.stringify(bl)); bl5.altBus = ['931', '932'];
@@ -316,8 +316,8 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
       arr = { '931': [300, 1100], '932': [30] };
       const e5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b), t5 = JSON.stringify(e5.head);
       ok(e5.ask === true && e5.info.items.length === 3 && e5.info.items.map(x => x.no).join() === '932,931,931' && e5.info.items[2].sec === 1100, 's507: 결과 화면 — 20분 안의 차까지(번호마다 2대) ' + JSON.stringify(e5.info && e5.info.items));
-      ok(t5.indexOf('정류장 12:05 → B3 12:13 하차 · 목적지 12:16 도착') > 0 && t5.indexOf('걸어가면 놓칠 수 있어요 · 정류장 12:00') > 0 && t5.indexOf('같은 곳으로 가는 20분 안에 오는 버스') > 0 && t5.indexOf('고르면 그 버스로 안내를 시작해요') > 0, 's507: 줄 아래 시각 글 · 머리글 ' + t5.slice(0, 1800));
-      const bt5 = []; (e5.head || []).forEach(n => { if (n.t === 'btnrow') n.items.forEach(b => bt5.push(b)); });
+      ok(t5.indexOf('정류장 12:05 → B3 12:13 하차') > 0 && t5.indexOf('목적지 12:16 도착') > 0 && t5.indexOf('"s":"걸어가면 놓칠 수 있어요"') > 0 && t5.indexOf('같은 곳으로 가는 20분 안에 오는 버스') > 0 && t5.indexOf('고르면 그 버스로 안내를 시작해요') > 0, 's507: 줄 아래 시각 글 · 머리글 ' + t5.slice(0, 1800));
+      const bt5 = []; (e5.head || []).forEach(n => { if (n.t === 'panel' && n.act) bt5.push({ label: '', act: n.act }); if (n.t === 'btnrow') n.items.forEach(b => bt5.push(b)); });
       ok(bt5.length === 4 && bt5[0].act.v === 'dl.bp.0' && bt5[3].label === '나중에 고를게요' && bt5[3].act.v === 'dl.no' && !bt5.some(b => b.act.v === 'dl.ok'), 's507: 결과 화면 창은 [나중에 고를게요] 하나(고르지 않고 시작 없음) ' + bt5.map(b => b.label).join('|'));
       arr = { '931': [300, 500] };
       const one5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b);
@@ -331,7 +331,7 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
       const e6 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: fb6() }))).b), t6 = JSON.stringify(e6.head);
       ok(e6.ask === true && !e6.auto && e6.info.items.length === 1 && e6.info.items[0].ms === T0 + 300000 && !e6.leg, 's508: 차가 하나뿐이어도 묻는다 ' + JSON.stringify(e6.info && e6.info.items));
       ok(t6.indexOf('탈 버스를 다시 골라 주세요') > 0 && t6.indexOf('B0 · 30분 안에 오는 버스') > 0 && t6.indexOf('고르면 그 버스에 맞춰 경로를 다시 정해요') > 0 && t6.indexOf('정류장 12:05') > 0, 's508: 다시 고르기 머리글 · 줄 아래 시각 ' + t6.slice(0, 900));
-      const bt6 = []; (e6.head || []).forEach(n => { if (n.t === 'btnrow') n.items.forEach(b => bt6.push(b)); });
+      const bt6 = []; (e6.head || []).forEach(n => { if (n.t === 'panel' && n.act) bt6.push({ label: '', act: n.act }); if (n.t === 'btnrow') n.items.forEach(b => bt6.push(b)); });
       ok(bt6.length === 2 && bt6[0].act.v === 'dl.bp.0' && bt6[1].label === '취소' && bt6[1].act.v === 'dl.no', 's508: [취소] 하나 ' + bt6.map(b => b.label).join('|'));
       arr = { '931': [2000] };
       ok(JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: fb6() }))).b).ask === false, 's508: 볼 시간(계획 15분 뒤 + 15분 = 30분) 안에 오는 차가 없으면 묻지 않는다');

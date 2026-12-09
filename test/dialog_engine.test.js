@@ -110,7 +110,8 @@ ok(G({ kind: 'x' }).error === 'kind' && G({}).error === 'kind' && G(null).error 
 
 {
   const o = G({ kind: 'bpick', no: '931', stop: 'B0', mid: 1, items: [{ sec: 120, ms: 1, no: '931' }, { sec: 200, ms: 2, no: '932' }] }), b = btns(o);
-  ok(JSON.stringify(o).includes('갈아탈 버스를 골라 주세요') && b.length === 3 && b[2].label === '추천대로 탈게요' && b[2].act.v === 'dl.no' && !b.some(x => x.act.v === 'dl.ok'), 'bpick mid: 갈아탈 버스 카드 · 고르지 않으면 추천대로');
+  const cm = (o.head || []).filter(n => n.t === 'panel' && n.act);
+  ok(JSON.stringify(o).includes('갈아탈 버스를 골라 주세요') && cm.length === 2 && cm[1].act.v === 'dl.bp.1' && b.length === 1 && b[0].label === '추천대로 탈게요' && b[0].act.v === 'dl.no' && !b.some(x => x.act.v === 'dl.ok'), 'bpick mid: 갈아탈 버스 카드 · 고르지 않으면 추천대로');
 }
 // ④-4 s320: 경로 이탈 확인 카드(테마 · 같은 크기 단추)
 {
@@ -129,8 +130,9 @@ ok(G({ kind: 'x' }).error === 'kind' && G({}).error === 'kind' && G(null).error 
   const o = G({ kind: 'bpick', no: '9701', stop: '검단대성베르힐', items: it }), b = btns(o);
   ok(o.ok && o.screen === 'dlg' && o.dlg.tap.v === 'dl.no' && o.dlg.dim === 0.5, 'bpick: 카드 모양 · 흐린 곳 누르면 취소');
   ok(o.info.items.length === 3 && o.info.items.map(x => x.ms).join() === '1000045,1000200,1000590', 'bpick: 값이 이상한 줄은 버리고 info.items 에 단추 순서대로 ms');
-  ok(b.length === 5 && b[0].act.v === 'dl.bp.0' && b[1].act.v === 'dl.bp.1' && b[2].act.v === 'dl.bp.2' && b[3].label === '취소' && b[3].act.v === 'dl.no' && b[4].label === '고르지 않고 시작' && b[4].act.v === 'dl.ok', 'bpick: 버스 단추 dl.bp.N · 취소 · 고르지 않고 시작');
-  ok(b[0].label === '9701번 (45초 후)' && b[1].label === '9701번 (3분 20초 후)' && b[2].label === '9701번 (9분 50초 후)', 'bpick: 버스 번호(예상 시간) ' + b.slice(0, 3).map(x => x.label).join(' / '));
+  const cd = (o.head || []).filter(n => n.t === 'panel' && n.act), top = cd.map(c => c.kids.find(k => /번/.test(k.s)).s);
+  ok(cd.length === 3 && cd.every((c, i) => c.act.v === 'dl.bp.' + i && c.fill === 'bg' && c.line === 'border2') && b.length === 2 && b[0].label === '취소' && b[0].act.v === 'dl.no' && b[1].label === '고르지 않고 시작' && b[1].act.v === 'dl.ok', 'bpick: 버스마다 카드(누르면 dl.bp.N · s509 테마 바탕/진한 테두리) · 취소 · 고르지 않고 시작');
+  ok(top.join(' / ') === '9701번   45초 후 도착 / 9701번   3분 20초 후 도착 / 9701번   9분 50초 후 도착' && cd.every(c => c.kids.every(k => k.color === 'text' || k.color === 'orange')), 'bpick: 버스 번호 · 남은 시간(굵게 · 본문색) ' + top.join(' / '));
   ok(JSON.stringify(o).includes('탈 버스를 골라 주세요') && JSON.stringify(o).includes('검단대성베르힐 · 10분 안에 오는 버스') && !EMOJI.test(JSON.stringify(o)), 'bpick: 제목 · 부제 · 이모지 없음');
   ok(G({ kind: 'bpick', items: [] }).ok === true && btns(G({ kind: 'bpick', items: [] })).length === 2 && G({ kind: 'bpick' }, 15).error === 'cap', 'bpick: 버스가 없어도 그려진다(단추 둘) · cap 16 미만 거절');
 }
