@@ -85,7 +85,7 @@ function dlgBpick(f) {      // s512 (YJ: "글자가 너무 커 — 현재의 80%
   if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스에 맞춰 경로를 다시 정해요', size: 10.4, lh: 1.5, color: 'sub' });      // s508
   else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 10.4, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
   if (f.car) {                                                                                       // s511: 출발점을 꾹 눌렀을 때 — 맨 위에 [차량 이동(경유지 선택)]
-    if (items.length) { head[0].s = '어떻게 출발할까요?'; if (head.length > 2) head[2].s = '버스를 고르거나, 차로 경로 중간까지 갈 수 있어요'; }
+    if (items.length && !f.carKeep) { head[0].s = '어떻게 출발할까요?'; if (head.length > 2) head[2].s = '버스를 고르거나, 차로 경로 중간까지 갈 수 있어요'; }      // s513: carKeep = 버스 창 제목 그대로 두고 맨 위 칸만 더한다
     if (!items.length) { head[0].s = '어떻게 출발할까요?'; head[1].s = '경로 위 정류장 · 역까지 차로 가고, 거기서부터 대중교통으로 안내해요'; if (head.length > 2) head.splice(2, head.length - 2); head[1].pad = [22, 0, 22, 16]; }
     head.push({ t: 'panel', pad: [22, 0, 22, items.length ? 14 : 10], ip: [13, 10, 13, 10], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.car' }, kids: [
       { t: 'text', pad: [0, 0, 0, 0], s: '차량 이동 (경유지 선택)', size: 13.6, bold: true, lh: 1.35, color: 'text' },

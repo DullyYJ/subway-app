@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-09s512";
+var ENGINE_VERSION = "route-v2-2026-12-09s513";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -22478,7 +22478,7 @@ function dlgBpick(f) {      // s512 (YJ: "\uae00\uc790\uac00 \ub108\ubb34 \ucee4
   if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '\uace0\ub974\uba74 \uadf8 \ubc84\uc2a4\uc5d0 \ub9de\ucdb0 \uacbd\ub85c\ub97c \ub2e4\uc2dc \uc815\ud574\uc694', size: 10.4, lh: 1.5, color: 'sub' });      // s508
   else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '\uace0\ub974\uba74 \uadf8 \ubc84\uc2a4\ub85c \uc548\ub0b4\ub97c \uc2dc\uc791\ud574\uc694', size: 10.4, lh: 1.5, color: 'sub' });      // s507: \uacb0\uacfc \ud654\uba74\uc5d0\uc11c \ubc14\ub85c \ubb3b\ub294 \ucc3d
   if (f.car) {                                                                                       // s511: \ucd9c\ubc1c\uc810\uc744 \uafb9 \ub20c\ub800\uc744 \ub54c \u2014 \ub9e8 \uc704\uc5d0 [\ucc28\ub7c9 \uc774\ub3d9(\uacbd\uc720\uc9c0 \uc120\ud0dd)]
-    if (items.length) { head[0].s = '\uc5b4\ub5bb\uac8c \ucd9c\ubc1c\ud560\uae4c\uc694?'; if (head.length > 2) head[2].s = '\ubc84\uc2a4\ub97c \uace0\ub974\uac70\ub098, \ucc28\ub85c \uacbd\ub85c \uc911\uac04\uae4c\uc9c0 \uac08 \uc218 \uc788\uc5b4\uc694'; }
+    if (items.length && !f.carKeep) { head[0].s = '\uc5b4\ub5bb\uac8c \ucd9c\ubc1c\ud560\uae4c\uc694?'; if (head.length > 2) head[2].s = '\ubc84\uc2a4\ub97c \uace0\ub974\uac70\ub098, \ucc28\ub85c \uacbd\ub85c \uc911\uac04\uae4c\uc9c0 \uac08 \uc218 \uc788\uc5b4\uc694'; }      // s513: carKeep = \ubc84\uc2a4 \ucc3d \uc81c\ubaa9 \uadf8\ub300\ub85c \ub450\uace0 \ub9e8 \uc704 \uce78\ub9cc \ub354\ud55c\ub2e4
     if (!items.length) { head[0].s = '\uc5b4\ub5bb\uac8c \ucd9c\ubc1c\ud560\uae4c\uc694?'; head[1].s = '\uacbd\ub85c \uc704 \uc815\ub958\uc7a5 \u00b7 \uc5ed\uae4c\uc9c0 \ucc28\ub85c \uac00\uace0, \uac70\uae30\uc11c\ubd80\ud130 \ub300\uc911\uad50\ud1b5\uc73c\ub85c \uc548\ub0b4\ud574\uc694'; if (head.length > 2) head.splice(2, head.length - 2); head[1].pad = [22, 0, 22, 16]; }
     head.push({ t: 'panel', pad: [22, 0, 22, items.length ? 14 : 10], ip: [13, 10, 13, 10], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.car' }, kids: [
       { t: 'text', pad: [0, 0, 0, 0], s: '\ucc28\ub7c9 \uc774\ub3d9 (\uacbd\uc720\uc9c0 \uc120\ud0dd)', size: 13.6, bold: true, lh: 1.35, color: 'text' },
@@ -26754,6 +26754,8 @@ async function handleRideBusPick(request, env) {
   try { body = JSON.parse(raw); } catch (e) { return new Response(JSON.stringify({ ok: false, error: "bad-json" }), { status: 400, headers: H }); }
   if (!body || typeof body !== "object") return new Response(JSON.stringify({ ok: false, error: "bad-body" }), { status: 400, headers: H });
   var nil = function () { return new Response(JSON.stringify({ ok: true, v: 1, ask: false, ver: ENGINE_VERSION }), { headers: H }); };
+  var carTop = body.car === 2;      // s513 (YJ: "\ucc28\ub7c9\uc774\ub3d9 \ubc84\ud2bc\uc774 \uc5c6\uc5b4"): \uacb0\uacfc \ud654\uba74 \ubc84\uc2a4 \ucc3d \u00b7 \uccab \ubc84\uc2a4 \uc815\ub958\uc7a5 \uafb9 \ub204\ub974\uae30 \ucc3d\uc5d0\ub3c4 \ub9e8 \uc704 [\ucc28\ub7c9 \uc774\ub3d9] \u2014 \uc81c\ubaa9 \u00b7 \ubc84\uc2a4 \uc904\uc740 \uadf8\ub300\ub85c(\uacbd\uc720\uc9c0 \ud6c4\ubcf4\uac00 \uc788\uc744 \ub54c\ub9cc)
+  if (carTop) { var carN2 = 0; try { carN2 = rideCarPoints({ cap: Number(body.cap) || 0 }, body.r).length; } catch (eC2) { carN2 = 0; } if (!carN2) carTop = false; }
   var carAsk = body.car === 1 || body.car === true;      // s511: \ucd9c\ubc1c\uc810\uc744 \uafb9 \ub20c\ub800\ub2e4 \u2014 \ubc84\uc2a4\uac00 \uc5c6\uc5b4\ub3c4 [\ucc28\ub7c9 \uc774\ub3d9(\uacbd\uc720\uc9c0 \uc120\ud0dd)] \ud558\ub098\ub294 \ubb3b\ub294\ub2e4(\uacbd\uc720\uc9c0 \ud6c4\ubcf4\uac00 \uc788\uc744 \ub54c)
   if (carAsk) {
     var carN = 0; try { carN = rideCarPoints({ cap: Number(body.cap) || 0 }, body.r).length; } catch (eC) { carN = 0; }
@@ -26789,9 +26791,9 @@ async function handleRideBusPick(request, env) {
     return new Response(JSON.stringify({ ok: true, v: 1, ask: false, auto: { ms: items[0].ms, sec: items[0].sec, no: items[0].no }, ver: ENGINE_VERSION }), { headers: H });
   }
   var card;
-  try { card = dialogScreen({ cap: cap }, { kind: "bpick", no: ask.no, stop: ask.stop, items: items, mid: legMode ? 1 : 0, res: view === 'res' ? 1 : 0, lp: view === 'lp' ? 1 : 0, car: carAsk ? 1 : 0, end: ask.end, win: view === 'lp' ? Math.round(rideBusLpWin(ask, body.r && body.r.now) / 60) : (view === 'res' && !legMode ? 20 : 10) }); } catch (e4) { card = null; }
+  try { card = dialogScreen({ cap: cap }, { kind: "bpick", no: ask.no, stop: ask.stop, items: items, mid: legMode ? 1 : 0, res: view === 'res' ? 1 : 0, lp: view === 'lp' ? 1 : 0, car: (carAsk || (carTop && !legMode)) ? 1 : 0, carKeep: (!carAsk && carTop && !legMode) ? 1 : 0, end: ask.end, win: view === 'lp' ? Math.round(rideBusLpWin(ask, body.r && body.r.now) / 60) : (view === 'res' && !legMode ? 20 : 10) }); } catch (e4) { card = null; }
   if (!card || !card.ok) return nil();
-  card.ask = true; card.ver = ENGINE_VERSION; if (carAsk) card.car = 1;
+  card.ask = true; card.ver = ENGINE_VERSION; if (carAsk || (carTop && !legMode)) card.car = 1;
   if (legMode) card.leg = { j: ask.leg, i: ask.i, ek: ask.ek, cc: ask.cc, sid: ask.sid, no: ask.no, end: ask.end, ends: ask.ends, patch: ask.patch };      // \uc571\uc774 \uace0\ub978 \ubc88\ud638\ub97c \ub2ec\ub9ac\ub294 \uc548\ub0b4(state)\uc5d0 \uc62e\uae38 \ub54c \uc4f4\ub2e4
   return new Response(JSON.stringify(card), { headers: H });
 }

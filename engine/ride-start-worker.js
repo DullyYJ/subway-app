@@ -74,6 +74,8 @@ async function handleRideBusPick(request, env) {
   try { body = JSON.parse(raw); } catch (e) { return new Response(JSON.stringify({ ok: false, error: "bad-json" }), { status: 400, headers: H }); }
   if (!body || typeof body !== "object") return new Response(JSON.stringify({ ok: false, error: "bad-body" }), { status: 400, headers: H });
   var nil = function () { return new Response(JSON.stringify({ ok: true, v: 1, ask: false, ver: ENGINE_VERSION }), { headers: H }); };
+  var carTop = body.car === 2;      // s513 (YJ: "차량이동 버튼이 없어"): 결과 화면 버스 창 · 첫 버스 정류장 꾹 누르기 창에도 맨 위 [차량 이동] — 제목 · 버스 줄은 그대로(경유지 후보가 있을 때만)
+  if (carTop) { var carN2 = 0; try { carN2 = rideCarPoints({ cap: Number(body.cap) || 0 }, body.r).length; } catch (eC2) { carN2 = 0; } if (!carN2) carTop = false; }
   var carAsk = body.car === 1 || body.car === true;      // s511: 출발점을 꾹 눌렀다 — 버스가 없어도 [차량 이동(경유지 선택)] 하나는 묻는다(경유지 후보가 있을 때)
   if (carAsk) {
     var carN = 0; try { carN = rideCarPoints({ cap: Number(body.cap) || 0 }, body.r).length; } catch (eC) { carN = 0; }
@@ -109,9 +111,9 @@ async function handleRideBusPick(request, env) {
     return new Response(JSON.stringify({ ok: true, v: 1, ask: false, auto: { ms: items[0].ms, sec: items[0].sec, no: items[0].no }, ver: ENGINE_VERSION }), { headers: H });
   }
   var card;
-  try { card = dialogScreen({ cap: cap }, { kind: "bpick", no: ask.no, stop: ask.stop, items: items, mid: legMode ? 1 : 0, res: view === 'res' ? 1 : 0, lp: view === 'lp' ? 1 : 0, car: carAsk ? 1 : 0, end: ask.end, win: view === 'lp' ? Math.round(rideBusLpWin(ask, body.r && body.r.now) / 60) : (view === 'res' && !legMode ? 20 : 10) }); } catch (e4) { card = null; }
+  try { card = dialogScreen({ cap: cap }, { kind: "bpick", no: ask.no, stop: ask.stop, items: items, mid: legMode ? 1 : 0, res: view === 'res' ? 1 : 0, lp: view === 'lp' ? 1 : 0, car: (carAsk || (carTop && !legMode)) ? 1 : 0, carKeep: (!carAsk && carTop && !legMode) ? 1 : 0, end: ask.end, win: view === 'lp' ? Math.round(rideBusLpWin(ask, body.r && body.r.now) / 60) : (view === 'res' && !legMode ? 20 : 10) }); } catch (e4) { card = null; }
   if (!card || !card.ok) return nil();
-  card.ask = true; card.ver = ENGINE_VERSION; if (carAsk) card.car = 1;
+  card.ask = true; card.ver = ENGINE_VERSION; if (carAsk || (carTop && !legMode)) card.car = 1;
   if (legMode) card.leg = { j: ask.leg, i: ask.i, ek: ask.ek, cc: ask.cc, sid: ask.sid, no: ask.no, end: ask.end, ends: ask.ends, patch: ask.patch };      // 앱이 고른 번호를 달리는 안내(state)에 옮길 때 쓴다
   return new Response(JSON.stringify(card), { headers: H });
 }
