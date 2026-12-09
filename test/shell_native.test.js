@@ -627,6 +627,11 @@ function findAndroidJar() {
     assert.ok(/if \(riding\) \{\s*if \(RideService\.busSwap\(HomeSearchCore\.toJson\(p\), ms\.get\(ix\)\)\)/.test(a) && /repickKey = key; repickPatch = HomeSearchCore\.toJson\(p\);[\s\S]{0,120}startRide\(\);/.test(a) && /resPickKey = key; resPickMs = ms\.get\(ix\); resPickNo = no;[\s\S]{0,160}startRide\(\);/.test(a), '안내 중이면 바로 · 확정 전이면 확정하면서');
     assert.ok(/repickApply\(rid\);[^\n]*\n\s*RideService\.save\(ShellActivity\.this, ride\);/.test(a) && /if \(!ride\.swapNow\(p, m\)\)/.test(a) && /public boolean swapNow\(String patchJson, long pickMs\)/.test(rc), '확정할 때 고른 갈아탈 버스를 새 안내에 끼운다');
   });
+  await t('s510: 경로 확정 전에만 잠깐 — 꾹 누르기 칸 점에 퍼지는 고리 + 말풍선(엔진 글 lpt · 경로마다 한 번 · 4.5초)', () => {
+    const v = fs.readFileSync(N('ScreenView.java'), 'utf8');
+    assert.ok(/TIP_DELAY = 700L, TIP_MS = 4500L/.test(v) && /if \(tipSeen\.add\(lay\.bandSig\)\) tipT0 = now \+ TIP_DELAY;/.test(v) && /q\.act2 != null && q\.tipS\.length\(\) > 0/.test(v), '경로(타임라인 지문)마다 한 번 · 꾹 누르기 칸에 글이 있을 때만');
+    assert.ok(/int ink = pal\[R_TEXT\], paper = pal\[R_CARD\];/.test(v) && /cv\.drawText\(it\.tipS,/.test(v) && /downT = 0L; tipIt = null;/.test(v), '테마 반전 말풍선(본문색 바탕 · 카드색 글) · 엔진 글 그대로 · 꾹 누르면 바로 닫힌다');
+  });
   await t('s184: 오버레이 카드가 화면 높이만큼 늘어나던 문제 — 테두리 뷰는 처음엔 숨기고 재는 동안 크기를 갖지 않는다', () => {
     const o = fs.readFileSync(N('RideOverlay.java'), 'utf8');
     assert.ok(/Border\(Context c\) \{\s*super\(c\);[^\n]*setVisibility\(View\.GONE\)/.test(o) && /MeasureSpec\.getMode\(ws\) == MeasureSpec\.EXACTLY \? MeasureSpec\.getSize\(ws\) : 0/.test(o), '테두리 뷰: 처음 숨김 + 재는 동안 0');

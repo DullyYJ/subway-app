@@ -283,6 +283,7 @@ const web = new Function(
     const passed = E.rheadScreen({ cap: 12, part: 'k' }, F({ xf: [], lv: { p: { f: 2, t: 2, r: 0 } }, secs: [
       { ty: 2, nm: '8', du: 300, di: 1500, ss: 60, es: 360, st: st(['정류장A', '중간', '부평역']) },
       { ty: 2, nm: '9', du: 400, di: 1600, ss: 600, es: 1000, st: st(['용산역앞', '삼각지']) }] })).head[0].cells;
+    ok(ch.filter(c => c.lpt).length === 1 && ch[0].lpt === '꾹 누르면 버스를 교체할 수 있어요' && passed.every(c => !c.lpt), 's510: 탑승 안내 전에만 첫 꾹 누르기 칸에 말풍선 글 · 안내 중(lv)엔 없다');
     ok(!passed[0].lp && passed[0].ps && passed[3].lp && passed[3].lp.v === 'bp.lp.1', 's508: 이미 지난 정류장은 다시 고르지 않는다 ' + JSON.stringify(passed.map(c => [c.n, !!c.lp, !!c.ps])));
   }
   // 좌표 거리 비례 · 역별 시각 없음
