@@ -1,0 +1,45 @@
+// s511 차량 이동(경유지) — 대기 엔진. 실행: node test/ride_car.test.js
+'use strict';
+const assert = require('assert'), path = require('path');
+const E = require(path.join(__dirname, '..', 'engine', 'ride-standby.js'));
+const SC = require(path.join(__dirname, 'helpers', 'car_scenario.js'));
+let pass = 0, fail = 0;
+const t = (name, fn) => { try { fn(); pass++; console.log('  ok  ', name); } catch (e) { fail++; console.log('  FAIL', name, '\n      ', String(e && e.stack).split('\n').slice(0, 3).join(' | ')); } };
+
+t('지하철 경유지(센트럴파크 · 구간 중간): 차로 가는 동안 대기 · 환승 대기 · 알림 없이 남은 거리 · 도착 예상(거리로 추정)', () => {
+  const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5 });
+  const early = R.outs.slice(0, 20);
+  assert.ok(early.every(o => o.dt && o.dt.c === 1 && o.dt.i === 5 && !o.state.wait && !o.state.xw && !o.alert), JSON.stringify(early[3].dt));
+  assert.ok(/^차로 센트럴파크역까지 /.test(early[0].ongoing.text), early[0].ongoing.text);
+  const d0 = early[0].dt; assert.ok(d0.d > 5900 && d0.d <= 6000 && Math.abs(d0.s - Math.round(d0.d * 1.35 / 9.7)) <= 1, JSON.stringify(d0));       // 8.1km 도로 → 35km/h
+});
+t('지하철 경유지: 500m 안에서 시각표(도착 예상 + 승강장 2분 뒤 첫 열차)로 뒤 시각을 맞추고, 다음 걸음부터 그 역에서 처음 탈 차 대기([탑승])', () => {
+  const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5 });
+  const k = R.outs.findIndex(o => o.state.carDone);
+  assert.ok(k > 0 && R.ttAsked >= 1, 'k=' + k + ' asked=' + R.ttAsked);
+  const cd = R.outs[k].state.carDone, prev = R.outs[k - 1];
+  assert.strictEqual(cd.src, 'tt'); assert.strictEqual(cd.i, 5);
+  assert.ok(prev.dt && prev.dt.a === 1 && /곧 도착/.test(prev.ongoing.text), prev.ongoing.text);
+  const nd = R.outs[k].state.eta.nodes, dm = Math.floor(((cd.dep / 60000 + 540) % 1440));
+  assert.strictEqual(nd[5].planMin, dm); assert.strictEqual(nd[7].planMin - nd[5].planMin, SC.PLAN[7] - SC.PLAN[5]);
+  const w = R.outs.slice(k + 1).find(o => o.state.wait);
+  assert.ok(w && w.state.wait.i === 5, 'wait at 5');
+  assert.ok(E.rsLegsOf(R.st.eta).some(L => L.mode === 'sub' && L.bi === 5), '인천1호선 구간 승차 노드가 경유지로');
+  assert.ok(!R.outs.some(o => o.state.xw && o.state.xw.i <= 5), '경유지 앞 환승 대기 없음');
+});
+t('버스 경유지(선광 · 첫 버스 구간 중간): 시각표 없이 500m 안에서 바로 맞추고 그 정류장에서 처음 탈 차 대기', () => {
+  const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 2, startM: 3000, to: SC.at(8, 2, 0) });
+  const k = R.outs.findIndex(o => o.state.carDone);
+  assert.ok(k > 0 && R.ttAsked === 0, 'k=' + k);
+  assert.ok(['plan', 'wait'].indexOf(R.outs[k].state.carDone.src) >= 0);
+  const w = R.outs.slice(k + 1).find(o => o.state.wait);
+  assert.ok(w && w.state.wait.i === 2, 'wait at 2 ' + JSON.stringify(w && w.state.wait));
+  assert.strictEqual(E.rsLegsOf(R.st.eta)[0].bi, 2);
+});
+t('차량 이동이 아닌 역까지 이동(s229)은 그대로 — dt 출력에 c:0', () => {
+  const st = SC.build(5); delete st.dt; delete st.eta.carBd; st.stops.forEach(s => s.pass = s.i !== 1); st.eta.passes = [{ idx: 1, ms: SC.at(8, 0, 10), src: 'gps' }];
+  const r = E.rideStandby({ nowMs: SC.at(8, 5, 0), fixes: [[SC.at(8, 5, 0), 37.40, 126.66, 15]], state: st, act: 'detour' });
+  assert.ok(r.state.dt && !r.state.dt.car && r.state.dt.i === 4 && r.dt && r.dt.c === 0 && r.dt.i === 4, JSON.stringify(r.dt));
+});
+console.log('ride_car: pass ' + pass + ' fail ' + fail);
+process.exit(fail ? 1 : 0);

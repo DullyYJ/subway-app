@@ -193,7 +193,7 @@ function shopgoChecks() {
   ok(G({ kind: 'shopgo', n: 'a', i: 'https://x/a.jpg' }).rev === G({ kind: 'shopgo', n: 'a', i: 'https://x/a.jpg' }).rev && G({ kind: 'shopgo', n: 'b' }).rev !== G({ kind: 'shopgo', n: 'a' }).rev, 'shopgo: 같은 입력은 같은 rev');
   { const rc = screenCheck([o, x]); ok(!rc.err && rc.out.length === 2 && /^OK/.test(rc.out[0]) && /^OK/.test(rc.out[1]), 'shopgo: 앱 검증기 통과 ' + (rc.err || rc.out.join(' '))); }
   const ascii = fs.readFileSync(R('engine/route-v2-worker.ascii.js'), 'utf8');
-  ok(/function dlgShopgo\(f\)/.test(ascii) && /shopgo: 1 \}/.test(ascii) && /kind === 'shopgo' \? dlgShopgo\(f\)/.test(ascii) && !/[^\x00-\x7f]/.test(ascii), 'shopgo: 워커 내장 사본에도 들어 있다(ASCII 전용)');
+  ok(/function dlgShopgo\(f\)/.test(ascii) && /shopgo: 1(, wpick: 1)? \}/.test(ascii) && /kind === 'shopgo' \? dlgShopgo\(f\)/.test(ascii) && !/[^\x00-\x7f]/.test(ascii), 'shopgo: 워커 내장 사본에도 들어 있다(ASCII 전용)');
   ok(/dl\.keep/.test(fs.readFileSync(R('native/shell/ShellActivity.java'), 'utf8')) && /shopGo\(a\.url, a\.t, a\.img\)/.test(fs.readFileSync(R('native/shell/ShellActivity.java'), 'utf8')), 'shopgo: 앱이 쇼핑 카드 탭에서 이 카드를 띄운다');
 }
 

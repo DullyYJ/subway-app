@@ -279,7 +279,11 @@ const web = new Function(
   ok(bc[0] === '#30d158' && bc.includes('#bf5af2') && bc.includes('#ff6482'), '버스 구간이 여럿이면 구간마다 다른 색(' + bc + ' · ' + ch[ch.length - 1].lc + ')');
   {   // s508 (YJ: 버스 타는 정류장 원을 꾹 누르면 탈 버스를 다시 고르게): 버스 구간을 타는 칸에만 lp(버스 구간 번호) — 앞 구간과 합쳐진 정류장은 그 칸에
     const lp = ch.map(c => c.n + '=' + (c.lp ? c.lp.a + ':' + c.lp.v : '')).filter(x => !/=$/.test(x)).join(',');
-    ok(lp === '정류장A=call:bp.lp.0,용산역앞=call:bp.lp.1,삼각지=call:bp.lp.2', 's508: 꾹 누르기 표시 ' + lp);
+    ok(lp === '정류장A=call:car.lp,용산역앞=call:bp.lp.1,삼각지=call:bp.lp.2', 's508 · s511: 꾹 누르기 표시(출발점은 차량 이동 창 — 첫 버스 고르기도 그 창에) ' + lp);
+    const live = E.rheadScreen({ cap: 12, part: 'k' }, F({ xf: [], lv: { p: { f: 0, t: 0, r: 0 } }, secs: [{ ty: 2, nm: '8', du: 300, di: 1500, ss: 60, es: 360, st: st(['정류장A', '부평역']) }, { ty: 2, nm: '9', du: 400, di: 1600, ss: 600, es: 1000, st: st(['용산역앞', '삼각지']) }] })).head[0].cells;
+    ok(live[0].lp && live[0].lp.v === 'bp.lp.0', 's511: 안내 중(lv)에는 출발점도 버스 다시 고르기 그대로');
+    const dtc = E.rheadScreen({ cap: 12, part: 'k' }, F({ xf: [], lv: { dt: { n: '용산역앞', d: 2300, s: 400, i: 3, c: 1 } }, secs: [{ ty: 2, nm: '8', du: 300, di: 1500, ss: 60, es: 360, st: st(['정류장A', '부평역']) }, { ty: 2, nm: '9', du: 400, di: 1600, ss: 600, es: 1000, st: st(['용산역앞', '삼각지']) }] })).head[0].cells;
+    ok(dtc.length === 3 && dtc[0].n === '내 위치' && dtc[0].g === '차량 이동' && dtc[0].t === '2.3km 남음' && dtc[1].n === '용산역앞' && / 도착$/.test(dtc[1].t), 's511: 차량 이동 중 타임라인 = 내 위치(차량 이동 · 남은 거리) → 경유지(도착 예상) → 그 뒤 ' + JSON.stringify(dtc.map(c => [c.n, c.g, c.t])));
     const passed = E.rheadScreen({ cap: 12, part: 'k' }, F({ xf: [], lv: { p: { f: 2, t: 2, r: 0 } }, secs: [
       { ty: 2, nm: '8', du: 300, di: 1500, ss: 60, es: 360, st: st(['정류장A', '중간', '부평역']) },
       { ty: 2, nm: '9', du: 400, di: 1600, ss: 600, es: 1000, st: st(['용산역앞', '삼각지']) }] })).head[0].cells;
