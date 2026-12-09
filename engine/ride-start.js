@@ -216,7 +216,7 @@ function rideBusLegAsk(opt, r) {
   var cc = String(sp.boardCc || sp.line || '').split('_')[0];
   if (!/^[0-9]{2,5}$/.test(cc)) return null;
   var alts = Array.isArray(sp.altBus) ? sp.altBus.map(function (x) { return String(x).replace(/\s+/g, ''); }).filter(function (x) { return x.length > 0 && x.length <= 14; }).slice(0, 6) : [];
-  if (!alts.length) return null;
+  if (!alts.length && !(opt && opt.lp)) return null;                      // s508: 꾹 눌러 다시 고를 때는 같은 번호의 다른 차만 있어도 묻는다
   var ends = {};
   if (sp.altEnd && typeof sp.altEnd === 'object') Object.keys(sp.altEnd).slice(0, 6).forEach(function (kk) {
     var e0 = sp.altEnd[kk], no0 = String(kk).replace(/\s+/g, '').slice(0, 14);
@@ -232,7 +232,12 @@ function rideBusLegAsk(opt, r) {
   if (pm == null && s.state.etaMs && s.state.etaMs[run.i] != null && isFinite(+s.state.etaMs[run.i])) pm = Math.round(+s.state.etaMs[run.i]);
   var patch = {};
   [run.no].concat(alts).forEach(function (no1) { if (no1 && !patch[no1]) patch[no1] = rideBusLegPatch(s.state, run, no1, cc, String(sp.boardStopId), ends); });
-  return { cc: cc, sid: String(sp.boardStopId), no: run.no, stop: nds[run.i].name ? String(nds[run.i].name) : '', end: nds[run.ek] && nds[run.ek].name ? String(nds[run.ek].name) : '', alts: alts, ends: ends, i: run.i, ek: run.ek, leg: j, planMs: pm, patch: patch };
+  var out = { cc: cc, sid: String(sp.boardStopId), no: run.no, stop: nds[run.i].name ? String(nds[run.i].name) : '', end: nds[run.ek] && nds[run.ek].name ? String(nds[run.ek].name) : '', alts: alts, ends: ends, i: run.i, ek: run.ek, leg: j, planMs: pm, patch: patch ,
+    endMs: null, lastMs: null, toDest: run.ek === nds.length - 1, wk: 0, eg: (s.info && s.info.eg) || 0, tz: tzm };
+  var em0 = s.state.etaMs || [], p0 = em0[run.i] != null && isFinite(+em0[run.i]) ? +em0[run.i] : null, sh0 = (pm != null && p0 != null) ? pm - p0 : 0;      // s508: 고르기 창 시각 — 계획을 실시간 승차 시각만큼 밀어 둔다
+  if (em0[run.ek] != null && isFinite(+em0[run.ek])) out.endMs = +em0[run.ek] + sh0;
+  if (em0[nds.length - 1] != null && isFinite(+em0[nds.length - 1])) out.lastMs = +em0[nds.length - 1] + sh0;
+  return out;
 }
 // s319: 달리는 안내(state)에 옮길 '고른 번호' 변경분 — 엔진이 번호마다 미리 만들고, 앱은 그대로 끼워 넣기만 한다(계산 없음).
 //   { bl:{kind,i,cc,sid,no[,ends][,endSwap]}, nodes:[{i,lineName[,name]}], stops:[{i,lat,lng}], targets:[{nodeIdx,name?,nextLine?}] }. 앱은 bl.pickMs(고른 차 도착 ms)만 더한다.
@@ -292,4 +297,18 @@ function rideBusItemsMulti(map, nos, nowMs, noOf, maxSec) {
   return out.slice(0, 6);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { rideStart: rideStart, RST_V: RST_V, rideBusAsk: rideBusAsk, rideBusLegAsk: rideBusLegAsk, rideBusLegItems: rideBusLegItems, rideBusItems: rideBusItems, rideBusItemsMulti: rideBusItemsMulti, rideBusTimes: rideBusTimes, RST_RES_MAX_SEC: RST_RES_MAX_SEC };
+// ★ s508 (YJ: 버스 타는 정류장 원을 꾹 누르면 탈 버스를 다시 고르게): 꾹 눌러 고르는 창의 줄 — 갈아타는 버스(leg)는 계획(또는 실시간) 승차 시각보다 1분 반 넘게 이른 차를 빼고, 번호 수와 상관없이
+//   빠른 순 최대 6줄. 창이 볼 시간(maxSec): 그 정류장 승차가 한참 뒤인 중간 버스 구간이면 계획 시각 + 15분까지 본다(20분 ~ 60분).
+function rideBusLpWin(ask, nowMs) {
+  var n = Number(nowMs), p = ask && ask.planMs != null && isFinite(+ask.planMs) ? +ask.planMs : null;
+  if (p == null || !isFinite(n)) return RST_RES_MAX_SEC;
+  return Math.max(RST_RES_MAX_SEC, Math.min(3600, Math.round((p - n) / 1000) + 900));
+}
+function rideBusLpItems(items, ask, nowMs, leg) {
+  if (!Array.isArray(items) || !ask) return [];
+  var plan = ask.planMs != null && isFinite(+ask.planMs) ? +ask.planMs : null, now = Number(nowMs);
+  var floor = (leg && plan != null) ? plan - RST_LEG_MISS_MS : (isFinite(now) ? now : 0);      // 첫 버스는 지금부터(늦을 차는 줄 글이 알린다) · 갈아타는 버스는 그 정류장에 닿는 때부터
+  return items.filter(function (it) { return it && isFinite(+it.ms) && +it.ms >= floor; }).slice(0, 6);
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { rideStart: rideStart, RST_V: RST_V, rideBusAsk: rideBusAsk, rideBusLegAsk: rideBusLegAsk, rideBusLegItems: rideBusLegItems, rideBusItems: rideBusItems, rideBusItemsMulti: rideBusItemsMulti, rideBusTimes: rideBusTimes, RST_RES_MAX_SEC: RST_RES_MAX_SEC, rideBusLpWin: rideBusLpWin, rideBusLpItems: rideBusLpItems };

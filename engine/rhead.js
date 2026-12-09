@@ -483,7 +483,7 @@ function rheadTrkPoints(f) {
     var c = segs[i], p = segs[i - 1];
     if (c.ty === 3 || p.ty === 3) continue;
     if (c.ty === 4 || p.ty === 4) continue;
-    if (p.st.length && c.st.length && rheadTrkNm(p.st[p.st.length - 1].n) === rheadTrkNm(c.st[0].n)) c.st = c.st.slice(1);
+    if (p.st.length && c.st.length && rheadTrkNm(p.st[p.st.length - 1].n) === rheadTrkNm(c.st[0].n)) { c.st = c.st.slice(1); c.cut0 = true; }      // s508: 첫 정류장을 앞 구간과 합쳤다(꾹 누르기 표시는 앞 칸에)
   }
   for (var wi = 0; wi < segs.length; wi++) {
     if (segs[wi].ty !== 3) continue;
@@ -491,7 +491,7 @@ function rheadTrkPoints(f) {
     for (a = wi - 1; a >= 0; a--) if (segs[a].ty !== 3) { ps = segs[a]; break; }
     for (b = wi + 1; b < segs.length; b++) if (segs[b].ty !== 3) { ns = segs[b]; break; }
     var same = segs[wi].du <= 60 && segs[wi].di <= 80;
-    if (same && ps && ns && ps.ty !== 4 && ns.ty !== 4 && ps.st.length && ns.st.length && rheadTrkNm(ps.st[ps.st.length - 1].n) === rheadTrkNm(ns.st[0].n)) ns.st = ns.st.slice(1);
+    if (same && ps && ns && ps.ty !== 4 && ns.ty !== 4 && ps.st.length && ns.st.length && rheadTrkNm(ps.st[ps.st.length - 1].n) === rheadTrkNm(ns.st[0].n)) { ns.st = ns.st.slice(1); ns.cut0 = true; }
   }
   var total = 0;
   segs.forEach(function (sg) { if (sg.ty !== 3) total += sg.st.length; });
@@ -529,6 +529,9 @@ function rheadTrkPoints(f) {
       ldLbl = lm >= 60 ? (Math.floor(lm / 60) + '시간' + (lm % 60 ? (lm % 60) + '분' : '')) : (lm + '분');
     }
     var used = {};
+    if (sg.ty === 2 && sg.cut0) {                                          // s508: 이 버스를 타는 정류장 칸이 앞 구간의 마지막 칸과 합쳐졌다 — 그 칸을 꾹 누르면 이 버스를 다시 고른다
+      for (a = pts.length - 1; a >= 0; a--) if (pts[a].type === 'stn') { if (pts[a].lpb == null) pts[a].lpb = sg.bn; break; }
+    }
     sg.st.forEach(function (st, ni) {
       var isF = gIdx === 0, isL = gIdx === total - 1, arr = '';
       if (sg.ty === 4) arr = ni === 0 ? rheadTrkHM(segMs[si], tz) : rheadTrkHM(segMs[si] + Math.max(0, (sg.es == null || sg.ss == null) ? 0 : sg.es - sg.ss) * 1000, tz);
@@ -544,7 +547,7 @@ function rheadTrkPoints(f) {
       var absMs = sg.ty === 4 ? null : (isF ? segMs[si] : segMs[si] + (off[ni] || 0) * 1000);
       pts.push({ type: 'stn', nm: rheadTrkNm(st.n), col: col, lC: lC, lineNm: sg.nm, sv: sg.ty === 1 ? sg.sv : '', lineLabel: rheadTrkLabel(sg.ty, sg.nm), xfIn: (ni === 0 && sg.xfIn) ? sg.xfIn : null, trainChg: tcg,
         arrT: arr, isF: isF, isL: isL, ni: ni, ld: sg.ty === 4, ldRole: sg.ty === 4 ? (ni === 0 ? 'dep' : 'arr') : null, ldDur: ldLbl,
-        sty: sg.ty, la: st.la, lo: st.lo, ms: absMs });
+        sty: sg.ty, la: st.la, lo: st.lo, ms: absMs, lpb: (sg.ty === 2 && ni === 0 && !sg.cut0 && sg.bn != null) ? sg.bn : null });
       gIdx++;
     });
   });
@@ -593,6 +596,7 @@ function rheadTrkCells(pts, th, ea) {
       if (typeof live === 'string' && /^\d{1,2}:\d{2}$/.test(live)) at = live;
       c.t = (pt.ld && pt.ldRole === 'arr' && pt.ldDur) ? at + ' · 총 ' + pt.ldDur : at; c.tc = pt.ld ? 'gold' : 'sub'; c.ts = pt.ld ? 10 : 9; c.tb = true; }
     c.ti = myTi;
+    if (!walk && pt.lpb != null) c.lp = { a: 'call', v: 'bp.lp.' + pt.lpb };      // s508 (YJ: 버스 타는 정류장 원을 1~2초 꾹 누르면 탈 버스를 다시 고르게): 버스 구간 번호(0부터) — 앱은 꾹 누름만 재서 이 행동을 보낸다
     cells.push(c);
   });
   return cells;
@@ -702,7 +706,7 @@ function rheadTrackScreen(inp) {
   if (mk) {
     node.mk = mk;
     var here = mk.r >= mk.hh ? mk.t : mk.f;                    // 웹 htl-passed · htl-gps-here: 시간 기준은 역에 90% 다가가야 다음 칸으로 넘어간다(출발 칸은 건드리지 않는다)
-    if (here > 0 && here < cells.length) { for (var pi2 = 0; pi2 < here; pi2++) cells[pi2].ps = true; cells[here].hr = true; }      // s257 (YJ: 첫 역·정류장도 지나가면 회색) — 출발 칸도 마커가 지나가면 회색
+    if (here > 0 && here < cells.length) { for (var pi2 = 0; pi2 < here; pi2++) { cells[pi2].ps = true; delete cells[pi2].lp; } cells[here].hr = true; }      // s508: 지난 칸은 다시 고르지 않는다 · s257 (YJ: 첫 역·정류장도 지나가면 회색) — 출발 칸도 마커가 지나가면 회색
   }
   var out = { ok: true, v: 1, screen: 'rhead', cover: 'tab', bg: 'card', head: [node], body: [{ t: 'spacer', h: 0 }], info: { part: 'k', n: cells.length, w: w } };
   out.rev = 'r' + RHEAD_SCREEN_V + 'k:' + rheadHash(JSON.stringify(cells) + (mk ? JSON.stringify(mk) : ''));

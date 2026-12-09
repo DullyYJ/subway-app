@@ -77,11 +77,13 @@ function dlgBpick(f) {
   var no = dlgClean(f.no, 14), stop = dlgClean(f.stop, 40), nope = { a: 'call', v: 'dl.no' }, nos = {};
   items.forEach(function (x) { if (x.no) nos[x.no] = 1; });
   var multiNo = Object.keys(nos).length > 1;
+  var lpWin = Math.max(10, Math.min(60, Math.round(Number(f.win) || 20)));      // s508: 꾹 눌러 다시 고르기 — 몇 분 안을 보여 주는지(엔진이 정한 값)
   var head = [
-    { t: 'text', pad: [22, 24, 22, 6], s: f.mid ? '갈아탈 버스를 골라 주세요' : '탈 버스를 골라 주세요', size: 17, bold: true, lh: 1.4, color: 'text' },
-    { t: 'text', pad: [22, 0, 22, f.res ? 4 : 16], s: (stop ? stop + ' · ' : '') + (f.mid ? '추천 버스와 비슷한 때 오는 버스' : (multiNo ? '같은 곳으로 가는 ' + (f.res ? '20' : '10') + '분 안에 오는 버스' : (f.res ? '20' : '10') + '분 안에 오는 버스')), size: 13, lh: 1.55, color: 'sub' }
+    { t: 'text', pad: [22, 24, 22, 6], s: f.lp ? '탈 버스를 다시 골라 주세요' : (f.mid ? '갈아탈 버스를 골라 주세요' : '탈 버스를 골라 주세요'), size: 17, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, (f.res || f.lp) ? 4 : 16], s: (stop ? stop + ' · ' : '') + (f.lp ? (multiNo ? '같은 곳으로 가는 ' : '') + lpWin + '분 안에 오는 버스' : (f.mid ? '추천 버스와 비슷한 때 오는 버스' : (multiNo ? '같은 곳으로 가는 ' + (f.res ? '20' : '10') + '분 안에 오는 버스' : (f.res ? '20' : '10') + '분 안에 오는 버스'))), size: 13, lh: 1.55, color: 'sub' }
   ];
-  if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 12, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
+  if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스에 맞춰 경로를 다시 정해요', size: 12, lh: 1.5, color: 'sub' });      // s508
+  else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 12, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
   var endNm = dlgClean(f.end, 24);
   items.forEach(function (it2, i) {
     // s507: 버스 아래 한 줄 — 정류장 도착 · 내리는 곳(환승지/목적지) 도착 · 목적지 도착. 걸어가면 놓칠 수 있는 차는 앞에 표시.
@@ -97,7 +99,9 @@ function dlgBpick(f) {
     ] });
     if (cap) { var cn = { t: 'text', pad: [26, 0, 22, 10], s: cap, size: 11.5, lh: 1.45, color: 'sub' }; if (it2.late) cn.hl = [[0, '걸어가면 놓칠 수 있어요'.length, '#ff9f0a']]; head.push(cn); }
   });
-  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.res ? [
+  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: f.lp ? [
+    { label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }
+  ] : f.res ? [
     { label: '나중에 고를게요', fill: 'card2', line: 'border', tc: 'sub', act: nope }
   ] : f.mid ? [
     { label: '추천대로 탈게요', fill: 'card2', line: 'border', tc: 'sub', act: nope }
