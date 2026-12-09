@@ -277,6 +277,14 @@ const web = new Function(
   ok(ch.filter(c => c.g && /^↔ 110/.test(c.g)).length === 1 || ch.filter(c => c.g && /110/.test(c.g)).length >= 1, '버스끼리 환승: 다음 버스 알약');
   const bc = ch.filter(c => c.dk === 'r' && c.dc !== '#00c4ff').map(c => c.dc);
   ok(bc[0] === '#30d158' && bc.includes('#bf5af2') && bc.includes('#ff6482'), '버스 구간이 여럿이면 구간마다 다른 색(' + bc + ' · ' + ch[ch.length - 1].lc + ')');
+  {   // s508 (YJ: 버스 타는 정류장 원을 꾹 누르면 탈 버스를 다시 고르게): 버스 구간을 타는 칸에만 lp(버스 구간 번호) — 앞 구간과 합쳐진 정류장은 그 칸에
+    const lp = ch.map(c => c.n + '=' + (c.lp ? c.lp.a + ':' + c.lp.v : '')).filter(x => !/=$/.test(x)).join(',');
+    ok(lp === '정류장A=call:bp.lp.0,용산역앞=call:bp.lp.1,삼각지=call:bp.lp.2', 's508: 꾹 누르기 표시 ' + lp);
+    const passed = E.rheadScreen({ cap: 12, part: 'k' }, F({ xf: [], lv: { p: { f: 2, t: 2, r: 0 } }, secs: [
+      { ty: 2, nm: '8', du: 300, di: 1500, ss: 60, es: 360, st: st(['정류장A', '중간', '부평역']) },
+      { ty: 2, nm: '9', du: 400, di: 1600, ss: 600, es: 1000, st: st(['용산역앞', '삼각지']) }] })).head[0].cells;
+    ok(!passed[0].lp && passed[0].ps && passed[3].lp && passed[3].lp.v === 'bp.lp.1', 's508: 이미 지난 정류장은 다시 고르지 않는다 ' + JSON.stringify(passed.map(c => [c.n, !!c.lp, !!c.ps])));
+  }
   // 좌표 거리 비례 · 역별 시각 없음
   const g = E.rheadScreen({ cap: 12, part: 'k' }, F({ xf: [], secs: [{ ty: 2, nm: '88', du: 1200, di: 7000, ss: 120, es: 1320, ws: 90, st: st(['가', '나', '다', '라', '마']) }] })).head[0].cells;
   ok(g.length === 5 && g[0].t === '12:02' && g[4].t === '12:22' && g.every((c, i) => i === 0 || c.t >= g[i - 1].t), '좌표 비례 시각: 첫 12:02 · 끝 12:22 · 단조 증가');

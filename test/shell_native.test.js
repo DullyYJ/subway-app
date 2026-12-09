@@ -619,6 +619,14 @@ function findAndroidJar() {
     assert.ok(/!homeVisible\(\)\) return false;/.test(a) && /if \(!key\.equals\(rwWant\)\) return true;/.test(a) && /resAsked\.remove\(key\)/.test(a), '결과 화면이 그대로일 때만 · 못 띄우면 다음에 다시');
     assert.ok(/resPickKey = key; resPickMs = ms\.get\(ix\);[\s\S]{0,160}startRide\(\);/.test(a) && /if \(fresh && pk\.equals\(rwKeyOf\(rid, home\.resTab, off, pfl, ShellCore\.theme\(store\)\)\)\) \{ gxRide\(gxO, gxD\); rideStartPicked\(RideCore\.startBody\(ShellCore\.CAP, facts, off, pfl, pm, pn\), rid\); return; \}/.test(a), '고르면 권한 확인을 거쳐 그 버스(시각 · 번호)로 시작 — 다시 묻지 않는다');
   });
+  await t('s508: 타임라인의 버스 타는 정류장 원을 1초 꾹 누르면 탈 버스 다시 고르기(엔진 view:lp) — 확정 전이면 그 버스로 경로 확정 · 안내 중이면 엔진 변경분을 바로 끼운다', () => {
+    const a = fs.readFileSync(N('ShellActivity.java'), 'utf8'), v = fs.readFileSync(N('ScreenView.java'), 'utf8'), rc = fs.readFileSync(N('RideCore.java'), 'utf8');
+    assert.ok(/TRK_LP_MS = 1000L/.test(v) && /trkLpIt = \(inBand && !inHead && !inFoot && listener != null\) \? trkLpAt\(x, y\) : null;/.test(v) && /ui\.removeCallbacks\(lpRun\); ui\.removeCallbacks\(trkLpRun\); trkLpIt = null;/.test(v), '1초 꾹 누르기 · 손가락이 움직이면 취소');
+    assert.ok(/it\.kind != ScreenCore\.K_TRK \|\| !it\.band \|\| it\.act2 == null/.test(v) && /float bx = x \+ bandX;/.test(v) && /mode = 4;[\s\S]{0,200}LONG_PRESS[\s\S]{0,60}listener\.onAction\(it\.act2\);/.test(v), '가로로 밀린 타임라인 칸을 찾고 진동 뒤 엔진이 준 행동을 보낸다');
+    assert.ok(/a\.v\.startsWith\("bp\.lp\."\)\) \{ busRepick\(a\.v\); return; \}/.test(a) && /viewBody\(\(riding \|\| j > 0\) \? RideCore\.legBody\(/.test(a) && /"lp"\);/.test(a), '엔진에 view:lp 를 실어 묻는다(안내 중 · 갈아타는 버스는 leg)');
+    assert.ok(/if \(riding\) \{\s*if \(RideService\.busSwap\(HomeSearchCore\.toJson\(p\), ms\.get\(ix\)\)\)/.test(a) && /repickKey = key; repickPatch = HomeSearchCore\.toJson\(p\);[\s\S]{0,120}startRide\(\);/.test(a) && /resPickKey = key; resPickMs = ms\.get\(ix\); resPickNo = no;[\s\S]{0,160}startRide\(\);/.test(a), '안내 중이면 바로 · 확정 전이면 확정하면서');
+    assert.ok(/repickApply\(rid\);[^\n]*\n\s*RideService\.save\(ShellActivity\.this, ride\);/.test(a) && /if \(!ride\.swapNow\(p, m\)\)/.test(a) && /public boolean swapNow\(String patchJson, long pickMs\)/.test(rc), '확정할 때 고른 갈아탈 버스를 새 안내에 끼운다');
+  });
   await t('s184: 오버레이 카드가 화면 높이만큼 늘어나던 문제 — 테두리 뷰는 처음엔 숨기고 재는 동안 크기를 갖지 않는다', () => {
     const o = fs.readFileSync(N('RideOverlay.java'), 'utf8');
     assert.ok(/Border\(Context c\) \{\s*super\(c\);[^\n]*setVisibility\(View\.GONE\)/.test(o) && /MeasureSpec\.getMode\(ws\) == MeasureSpec\.EXACTLY \? MeasureSpec\.getSize\(ws\) : 0/.test(o), '테두리 뷰: 처음 숨김 + 재는 동안 0');
