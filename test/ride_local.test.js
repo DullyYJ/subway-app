@@ -47,7 +47,7 @@ const RIDE = ['RideJs', 'RideTrackJ', 'RideEtaJ', 'RideStandbyJ', 'RidePosFusion
   await t('s511 차량 이동(경유지 · 지하철 구간 중간 · 버스 구간 중간): 폰 안 엔진(자바)이 서버 JS 와 걸음마다 같은 답 · 같은 상태를 낸다', async () => {
     const SC = require(path.join(__dirname, 'helpers', 'car_scenario.js')), SB = require(path.join(ROOT, 'engine', 'ride-standby.js')), lines = [];
     const rec = (req, o) => lines.push(JSON.stringify({ fn: 'standby', in: JSON.parse(JSON.stringify(req)), out: JSON.parse(JSON.stringify(o)) }));
-    const a = SC.run(SB.rideStandby, SB.rsDetourQuery, { carI: 5, rec }), b = SC.run(SB.rideStandby, SB.rsDetourQuery, { carI: 2, startM: 3000, to: SC.at(8, 2, 0), rec });
+    const a = SC.run(SB.rideStandby, SB.rsDetourQuery, { carI: 5, pressAt: 3, rec }), b = SC.run(SB.rideStandby, SB.rsDetourQuery, { carI: 2, startM: 3000, to: SC.at(8, 2, 0), rec });
     assert.ok(a.st.carDone && a.st.carDone.src === 'tt' && b.st.carDone && a.st.wait && b.st.wait, '서버 JS 가 먼저 차량 이동을 끝내고 대기를 걸어야 한다');
     const f = path.join(out, 'ride_corpus_s511.jsonl'); fs.writeFileSync(f, lines.join('\n') + '\n');
     const r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstrict=1', '-cp', out, 'com.dullyyj.subway.RideLocalJvmTest', f], { env: ENV, encoding: 'utf8' });

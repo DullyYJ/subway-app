@@ -638,6 +638,11 @@ function findAndroidJar() {
     assert.ok(/if \("dl\.car"\.equals\(v\)\) \{ dlgPick = DLG_CAR; v = "dl\.ok"; \}/.test(a) && /if \(ix == DLG_CAR\) \{ carPick\(key, rid\); return; \}/.test(a), '[차량 이동] 단추 → 경유지 카드');
     assert.ok(/carKey = key; carI = idx\.get\(ix\);[\s\S]{0,200}startRide\(\);/.test(a) && /rideStartPicked\(RideCore\.withCar\(body, ci\), rid,/.test(a) && /public static String withCar\(String body, int carI\)/.test(rc), '고른 경유지를 r.car 로 실어 경로 확정');
   });
+  await t('s512: 꾹 누르기 창을 결과가 뜰 때 미리 받아 1초에 바로 · 차량 이동 줄은 자동차 그림', () => {
+    const a = fs.readFileSync(N('ShellActivity.java'), 'utf8'), v = fs.readFileSync(N('RsSheetView.java'), 'utf8');
+    assert.ok(/lpWarm\(body, key, txt\.indexOf\("\\"bl\\":\{"\) >= 0\);/.test(a) && /LP_FRESH_MS = 25000L/.test(a) && /String pre = lpTake\(true, key\); if \(pre != null\) \{ carAskOpen\(pre, key, rid\); return; \}/.test(a) && /if \(!riding && j == 0\) \{ String pre = lpTake\(false, key\);/.test(a), '미리 받아 둔 답이면 바로 띄운다');
+    assert.ok(/if \("car"\.equals\(v\.rsMode\)\) carGlyph\(/.test(v), '차량 이동 줄 자동차 그림');
+  });
   await t('s184: 오버레이 카드가 화면 높이만큼 늘어나던 문제 — 테두리 뷰는 처음엔 숨기고 재는 동안 크기를 갖지 않는다', () => {
     const o = fs.readFileSync(N('RideOverlay.java'), 'utf8');
     assert.ok(/Border\(Context c\) \{\s*super\(c\);[^\n]*setVisibility\(View\.GONE\)/.test(o) && /MeasureSpec\.getMode\(ws\) == MeasureSpec\.EXACTLY \? MeasureSpec\.getSize\(ws\) : 0/.test(o), '테두리 뷰: 처음 숨김 + 재는 동안 0');

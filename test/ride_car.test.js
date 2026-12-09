@@ -41,5 +41,12 @@ t('차량 이동이 아닌 역까지 이동(s229)은 그대로 — dt 출력에 
   const r = E.rideStandby({ nowMs: SC.at(8, 5, 0), fixes: [[SC.at(8, 5, 0), 37.40, 126.66, 15]], state: st, act: 'detour' });
   assert.ok(r.state.dt && !r.state.dt.car && r.state.dt.i === 4 && r.dt && r.dt.c === 0 && r.dt.i === 4, JSON.stringify(r.dt));
 });
+t('s512 차량 [탑승]: 타기 전엔 시트 줄이 차량 이동 [탑승], 누르면 차로 이동 중 · 남은 거리 · 도착 예상(버튼 없음)', () => {
+  const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5, pressAt: 3 });
+  const pre = R.outs[1].overlay.rs, post = R.outs[5].overlay.rs;
+  assert.ok(pre && pre.st === 'board' && pre.mode === 'car' && pre.bt === '탑승' && pre.kick === '차량 탑승 예정' && pre.chip === '차량 이동', JSON.stringify(pre));
+  assert.ok(R.outs[3].state.dt.on && post && post.st === 'wait' && post.mode === 'car' && /^차로 이동 중 · [0-9.]+k?m · 약 \d+분$/.test(post.kick) && !post.bt, JSON.stringify(post));
+  assert.ok(!R.outs[3].state.wait, '[탑승]을 눌러도 처음 탈 차 대기를 걸지 않는다');
+});
 console.log('ride_car: pass ' + pass + ' fail ' + fail);
 process.exit(fail ? 1 : 0);
