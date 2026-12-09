@@ -1843,6 +1843,11 @@ public class ShellJvmTest {
             ok(RunnerCore.wheelPhase(0L) == 0f && Math.abs(RunnerCore.wheelRot(650L) - 540f) < 0.01f && Math.abs(RunnerCore.wheelX(0L, 150f) + 24f) < 0.001f && RunnerCore.wheelPhase(1300L) == 0f, "로딩 바퀴: 1.3초에 한 바퀴 · 1080도");
             ok(RunnerCore.dotAlpha(0L, 0) == 0f && Math.abs(RunnerCore.dotAlpha(560L, 0) - 1f) < 0.001f && RunnerCore.dotAlpha(1200L, 0) == 0f && RunnerCore.dotAlpha(100L, 1) == 0f && RunnerCore.dotAlpha(760L, 1) > 0.99f && Math.abs(RunnerCore.dotAlpha(280L, 0) - 0.5f) < 0.001f, "로딩 점: 0.2초씩 늦게 켜졌다 꺼진다");
         }
+        {   // s511: 차량 이동 — 시작 본문의 r 에 경유지(car)를 싣는다
+            String b = RideCore.startBody(18, "{\"tab\":\"fast\"}", null, false);
+            ok(RideCore.withCar(b, 5).equals("{\"cap\":18,\"r\":{\"tab\":\"fast\",\"car\":5}}") && RideCore.withCar(b, 0).equals(b) && RideCore.withCar(RideCore.startBody(18, null), 3).equals(RideCore.startBody(18, null)), "s511: withCar");
+        }
+
 
         System.out.println(fails == 0 ? "ALL OK " + oks : "FAILED " + fails + " / " + (oks + fails));
         if (fails > 0) System.exit(1);
