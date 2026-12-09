@@ -1449,6 +1449,9 @@ public class ScreenJvmTest {
             int lpN = 0, actN = 0; String lpV = "";
             for (ScreenCore.Item q : tl.body) if (q.kind == ScreenCore.K_TRK) { if (q.act2 != null) { lpN++; lpV = q.act2.v; } if (q.act != null) actN++; }
             ok(lpN == 1 && "bp.lp.0".equals(lpV) && actN == 0, "s508: 버스 타는 정류장 칸에만 꾹 누르기 행동 · 짧게 누르는 행동은 없다");
+            ScreenCore.Layout tl2 = ScreenCore.layout(ScreenCore.load(wrapBody("{\"t\":\"trk\",\"cells\":[" + plain + "," + cell.replace("\"ti\":1,", "\"ti\":1,\"lpt\":\"꾹 누르면 버스를 교체할 수 있어요\",") + "]}")), 360f, M);
+            int tipN = 0; String tipV = ""; for (ScreenCore.Item q : tl2.body) if (q.kind == ScreenCore.K_TRK && q.tipS.length() > 0) { tipN++; tipV = q.tipS; }
+            ok(tipN == 1 && "꾹 누르면 버스를 교체할 수 있어요".equals(tipV), "s510: 꾹 누르기 안내 말풍선 글(lpt)이 그 칸에 실린다");
             ok(bad(wrapBody("{\"t\":\"trk\",\"cells\":[{\"w\":64,\"n\":\"x\",\"lp\":{\"a\":\"zz\"}}]}")), "s508: 모르는 꾹 누르기 행동은 거절");
         }
         System.out.println(fails == 0 ? "ALL OK (" + oks + ")" : fails + " FAIL");
