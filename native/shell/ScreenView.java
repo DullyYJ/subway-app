@@ -553,6 +553,7 @@ public class ScreenView extends View {
         if (!hasPager()) { pgPage = 0; pgPos = 0f; pgDragOn = false; sceneRetries = 0; }
         if (lay.bandTop < 0f) { bandSig = ""; bandX = 0f; }
         else if (!lay.bandSig.equals(bandSig)) { bandSig = lay.bandSig; bandX = lay.mkBody && lay.mk != null ? ScreenCore.clamp(lay.mk.x(lay.mk.r) - lay.bandL - lay.bandView / 2f, lay.bandMax()) : 0f; }      // 새 경로면 내 위치(없으면 처음)가 보이게
+        tipPick();                                                                          // s510: 꾹 누르기 안내 말풍선(경로마다 한 번)
         if (lay.ctrSig.length() == 0) ctrDone = null;
         else if (!lay.ctrSig.equals(ctrDone)) { ctrDone = lay.ctrSig; scrollX = lay.initScrollX; }      // 24시간 차트 내용이 새로 오면 지금 시각 막대를 가운데로
         clampScroll();
@@ -1282,6 +1283,49 @@ public class ScreenView extends View {
         if (roBegin(it, downY)) mode = 7; else mode = 0;
         invalidate();
     } };
+    // ── s510 (YJ: "사람들이 버스 번호를 바꿀 수 있다는 걸 알기 쉽게 — 경로 확정 전에만 잠깐 말풍선으로 '꾹 누르면 버스를 교체할 수 있어요'"):
+    //   엔진이 탑승 안내 전에만 첫 '꾹 누르기' 칸에 글(lpt)을 준다. 앱은 경로(타임라인 지문 bandSig)마다 한 번, 0.7초 뒤 4.5초 동안 그 칸 점에 퍼지는 고리 + 아래 말풍선(본문색 바탕 · 카드색 글 —
+    //   다크는 흰 말풍선에 검은 글, 라이트는 검은 말풍선에 흰 글)을 보였다가 사라진다. 글은 엔진 것 그대로 ──
+    private static final long TIP_DELAY = 700L, TIP_MS = 4500L, TIP_IN = 250L, TIP_OUT = 450L;
+    private final java.util.HashSet<String> tipSeen = new java.util.HashSet<String>();
+    private ScreenCore.Item tipIt; private long tipT0;
+    private void tipPick() {
+        ScreenCore.Item ti = null;
+        if (lay != null && lay.bandTop >= 0f) for (ScreenCore.Item q : lay.body) if (q.kind == ScreenCore.K_TRK && q.band && q.act2 != null && q.tipS.length() > 0) { ti = q; break; }
+        if (ti == null) { tipIt = null; return; }
+        long now = SystemClock.uptimeMillis();
+        if (tipSeen.add(lay.bandSig)) tipT0 = now + TIP_DELAY;                              // 이 경로에서 처음 — 잠깐 뒤에 보인다
+        tipIt = now < tipT0 + TIP_MS ? ti : null;                                         // 다시 배치돼도 보이는 중이면 새 칸으로 이어서
+    }
+    private void drawTip(Canvas cv, long now) {
+        ScreenCore.Item it = tipIt; long t = now - tipT0;
+        if (it == null) return;
+        if (t < 0L) { postInvalidateDelayed(-t); return; }
+        if (t > TIP_MS) { tipIt = null; return; }
+        float a = t < TIP_IN ? t / (float) TIP_IN : (t > TIP_MS - TIP_OUT ? (TIP_MS - t) / (float) TIP_OUT : 1f);
+        float cx = it.x + it.w / 2f - bandX, cy = it.y + ScreenCore.TRK_NAME_H + ScreenCore.TRK_BADGE_H + ScreenCore.TRK_DOT_Y;
+        boolean dotIn = cx >= it.cl + 4f && cx <= it.cr - 4f;
+        int ink = pal[R_TEXT], paper = pal[R_CARD];
+        if (dotIn) {                                                                      // 점에 퍼지는 고리 두 겹(0.5초 어긋나게)
+            for (int k = 0; k < 2; k++) {
+                float ph = ((t + k * 500L) % 1000L) / 1000f;
+                p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2.5f); p.setColor(alpha(ink, a * (1f - ph) * 0.85f));
+                cv.drawCircle(cx, cy, 10f + 14f * ph, p);
+            }
+            p.setStyle(Paint.Style.FILL);
+        }
+        setText(12.5f, true, alpha(paper, a));
+        float tw = tp.measureText(it.tipS), bw = tw + 24f, bh = 30f;
+        float ax = Math.max(it.cl + 16f, Math.min(cx, it.cr - 16f));
+        float bx = Math.max(it.cl + 2f, Math.min(ax - bw / 2f, it.cr - 2f - bw)), by = cy + 15f;
+        p.setStyle(Paint.Style.FILL); p.setColor(alpha(ink, a * 0.96f));
+        rf.set(bx, by, bx + bw, by + bh); cv.drawRoundRect(rf, 10f, 10f, p);
+        android.graphics.Path tri = new android.graphics.Path();
+        tri.moveTo(ax - 7f, by + 0.5f); tri.lineTo(ax, by - 7f); tri.lineTo(ax + 7f, by + 0.5f); tri.close();
+        cv.drawPath(tri, p);
+        cv.drawText(it.tipS, bx + 12f, base(by, bh, 0), tp);
+        postInvalidateOnAnimation();
+    }
     // ── s508 (YJ: 버스를 잘못 골랐을 때 — 버스 타는 정류장 원을 1~2초 꾹 누르면 탈 버스를 다시 고르게): 본문 타임라인 칸 중 엔진이 꾹 누르기 행동(act2)을 준 칸.
     //   1초 동안 손가락이 그 칸에서 움직이지 않으면 진동과 함께 그 행동을 보낸다(놓아도 '누름'이 아니다). 어느 칸인지 · 무슨 행동인지는 엔진이 정한다 ──
     private static final long TRK_LP_MS = 1000L;
@@ -1302,7 +1346,7 @@ public class ScreenView extends View {
     private final Runnable trkLpRun = new Runnable() { @Override public void run() {
         ScreenCore.Item it = trkLpIt; trkLpIt = null;
         if (mode != 3 || it == null || it.act2 == null || listener == null) return;
-        pressed = null; pickHit = null; downT = 0L;
+        pressed = null; pickHit = null; downT = 0L; tipIt = null;
         mode = 4;                                                          // 남은 손가락 움직임 · 놓기는 아무것도 하지 않는다
         performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
         invalidate();
@@ -2654,6 +2698,7 @@ public class ScreenView extends View {
             cv.save(); if (foldOn && lay.bandTop >= foldBot - 0.5f) cv.translate(0f, foldDy); cv.clipRect(lay.bandL, lay.bandTop - 6f, lay.bandL + lay.bandView, lay.bandBot + 6f); cv.translate(-bandX, 0f);
             pulsingB = drawMk(cv, now); cv.restore();
         }
+        if (tipIt != null) { cv.save(); if (foldOn && tipIt.y >= foldBot - 0.5f) cv.translate(0f, foldDy); drawTip(cv, now); cv.restore(); }      // s510: 꾹 누르기 안내 말풍선은 본문 위에
         for (int i = r[0]; i < r[1]; i++) if (lay.body[i].kind == ScreenCore.K_SWAP) drawItem(cv, lay.body[i]);       // 두 줄 경계에 얹는 둥근 단추는 맨 위에(웹 z-index 20) — 그 밑의 구분선이 단추를 가로지르지 않게
         if (dragOn || settleOn) roDrawDragged(cv);                                        // 끌리는 카드는 맨 위에
         cv.restore();

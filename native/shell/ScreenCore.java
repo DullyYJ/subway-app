@@ -209,6 +209,7 @@ public final class ScreenCore {
         public float fitH, fmin = 90f, fmax = 900f, frh = 26f;   // scene: 맞춘 높이(배치 때마다 다시 정한다) · 최소 · 최대 · 접을 줄 한 개가 주는 높이(어림)
         public int fo;                                      // ltr: 이 줄은 접는 줄 수가 fo 이상일 때 접힌다(0 이면 안 접힘)
         public boolean ps, hr;                             // trk 칸: 지나간 칸(흐리게) · 지금 칸(금색 강조)
+        public String lpt = "";                            // trk 칸(s510): 꾹 누르기 안내 말풍선 글(엔진이 탑승 안내 전에만 준다)
         public boolean glow;                               // panel: 무지개 테두리가 도는 카드(웹 preview-glow, 예상 경로·혼잡도·브리핑)
         public boolean ffill; public int fd, fk = 3; public float fdh = 38f, ffmax = 400f;      // s369 아래 고정 줄 늘이기: spacer.ffill = 남는 세로를 메우는 빈칸(fdh=말풍선 한 줄 높이 어림 · fk=최소로 보일 글 수 · ffmax=최대 높이) · msg.fd = 오래된 순서(1 이 가장 오래됨, 모자라면 오래된 것부터 접힘)
         public boolean hide, fit;                           // ltr 접힘(배치 때마다 다시 정한다) · scene 이 남는 세로를 채운다
@@ -769,6 +770,7 @@ public final class ScreenCore {
                 c.onc = roleOrCss(im, "dc", ""); c.onl = roleOrCss(im, "dc2", "");
                 c.time = optStr(im, "t", "", 40); c.sc = roleOrCss(im, "tc", "sub"); c.lh = optNum(im, "ts", 9f, 6f, 20f); c.big = optBool(im, "tb", false);
                 c.cols = (int) optNum(im, "ti", -1f, -1f, 9999f); c.ps = optBool(im, "ps", false); c.hr = optBool(im, "hr", false);
+                c.lpt = optStr(im, "lpt", "", 40);                                                       // s510: 꾹 누르기 안내 말풍선 글
                 c.bact = act(im.get("lp"), false);                                                     // s508: 꾹 누르면 보낼 행동(버스 타는 정류장 — 탈 버스 다시 고르기)
                 n.items.add(c); sc.nodes++;
                 if (sc.nodes > MAX_NODES) throw new ParseError("노드가 너무 많다");
@@ -1315,6 +1317,7 @@ public final class ScreenCore {
         public boolean band; public float cl, cr, cr2; public Mark bmk;   // 본문 안 타임라인 칸: 가로로 밀리는 줄인가 · 보이는 틀 왼쪽·오른쪽 · 내용 오른쪽 끝(여백 포함) · (첫 칸에만) 내 위치 마커
         public boolean tb;
         public boolean ps, hr;                       // 칸: 지나간 칸(흐리게) · 지금 칸(금색 강조)
+        public String tipS = "";                     // 칸(s510): 꾹 누르기 안내 말풍선 글
         public int ti = -1;                          // 칸: 위치 추적 번호(-1 은 추적 안 함)
         public int ci = -1;                          // 칸: 타임라인 줄 안에서의 자리(마커의 f·t 와 같은 번호)
         public Act act;
@@ -1945,7 +1948,7 @@ public final class ScreenCore {
                     it.badgeTw = m.width(it.label, c.ssize, true);
                 }
                 it.lc = col(c.line, null); it.rc = col(c.accent, null); it.dk = c.dot; it.dc = col(c.onc, null); it.dc2 = col(c.onl, null);
-                it.time = ellipsize(c.time, c.max - 2f, c.lh, c.big, m); it.timec = col(c.sc, new Col("sub", 0)); it.tsz = c.lh; it.tb = c.big; it.ti = c.cols; it.ps = c.ps; it.hr = c.hr; it.act2 = c.bact;
+                it.time = ellipsize(c.time, c.max - 2f, c.lh, c.big, m); it.timec = col(c.sc, new Col("sub", 0)); it.tsz = c.lh; it.tb = c.big; it.ti = c.cols; it.ps = c.ps; it.hr = c.hr; it.act2 = c.bact; it.tipS = c.lpt;
                 it.band = true; it.cl = x0; it.cr = x0 + width;
                 out.add(it); tx += c.max;
             }
