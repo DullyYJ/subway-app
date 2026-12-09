@@ -663,7 +663,7 @@ public class ScreenView extends View {
                 flingP.forceFinished(true); pickHit = (!inHead && !inFoot && !fabDown) ? pickAt(x, y) : null;
                 ui.removeCallbacks(lpRun);
                 if (pressed != null && pressed.kind == ScreenCore.K_BCARD && "near".equals(pressed.value) && !inHead && !inFoot && roEnabled()) ui.postDelayed(lpRun, RO_LP_MS);       // 꾹 누르면 순서 바꾸기
-                ui.removeCallbacks(trkLpRun); trkLpIt = (inBand && !inHead && !inFoot && listener != null) ? trkLpAt(x, y) : null;
+                ui.removeCallbacks(trkLpRun); trkLpIt = (!inHead && !inFoot && listener != null) ? trkLpAt(x, y) : null;          // 줄이 화면에 다 들어가 밀리지 않을 때(inBand 거짓)도 찾는다
                 if (trkLpIt != null) ui.postDelayed(trkLpRun, TRK_LP_MS);       // s508: 타임라인의 버스 타는 정류장 칸을 꾹 누르면 엔진이 준 행동(탈 버스 다시 고르기)
                 sceneTouch = false;
                 { ScreenCore.Item si = sceneAt(x, y); if (si != null && scene.touchDown(sceneX(x, si), sceneY(y, si))) { sceneTouch = true; pressed = null; } }
