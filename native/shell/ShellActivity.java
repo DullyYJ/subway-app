@@ -1798,6 +1798,7 @@ public class ShellActivity extends Activity {
             if (which != 2) swc.note(a);                          // 칩을 눌러 고른 칸도 적어 둔다 — 그 칸 화면이 오기 전에 밀어도 거기서부터 넘어간다
             if (which == 2 && !deb.gate("tab:" + a.a + ":" + a.v, Debounce.TAP_MS)) return;          // 같은 탭 버튼 연타는 한 번으로
             if ("call".equals(a.a) && ShellCore.RETRY_ACT.equals(a.v)) { if (deb.gate("retry", 600L)) showTab(ShellCore.currentTab(store)); return; }
+            if (which != 2 && "call".equals(a.a) && a.v != null && a.v.startsWith("bp.lp.")) { busRepick(a.v); return; }          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
             ShellCore.Effect e;
             if (which == 2) e = ShellCore.routeTabs(store, a.a, a.v);
             else if (ShellCore.S_CHAT.equals(screenName())) {
@@ -5312,6 +5313,83 @@ public class ShellActivity extends Activity {
             startRide();                                                                  // 고른 버스로 경로 확정(권한 확인부터 — 확정 쪽이 고른 버스를 꺼내 쓴다)
         } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
     }
+    // ── s508 (YJ: 버스를 잘못 골랐을 때 — 버스 타는 정류장 원을 1~2초 꾹 누르면 버스 고르기 창이 다시 뜨고, 고른 버스로 경로도 다시 맞춘다) ──
+    //   엔진 /ride/buspick 에 view:'lp' 를 실어 묻는다(번호 · 대수와 상관없이 · 줄마다 시각). 첫 구간 버스를 확정 전에 고르면 s507 처럼 그 버스로 경로 확정,
+    //   갈아타는 버스(또는 안내 중)는 엔진이 번호마다 만든 변경분(leg.patch)을 안내에 끼운다 — 안내 중이면 바로, 확정 전이면 확정할 때.
+    private boolean repickFly;
+    private String repickKey = "", repickPatch = ""; private long repickMs, repickAt;
+    static String viewBody(String body, String view) { return body != null && body.endsWith("}") ? body.substring(0, body.length() - 1) + ",\"view\":" + ShellCore.q(view) + "}" : ""; }
+    private void busRepick(String v) {
+        final int j;
+        try { j = Integer.parseInt(v.substring(6)); } catch (Throwable t) { return; }
+        if (j < 0 || j > 8 || !home.hasRoute() || repickFly || (dlgD != null && dlgD.isShowing())) return;
+        final boolean riding = home.riding();
+        if (riding && !RideService.running) return;
+        final String th = ShellCore.theme(store), facts = home.resultFacts(homeEnv(), th);
+        final List<String> off = RideCore.offKinds(store);
+        final boolean pfl = "1".equals(store.get(ShellCore.K_PFL, "0"));
+        final int rid = home.routeId;
+        final String key = rwKeyOf(rid, home.resTab, off, pfl, th);
+        final String body = viewBody((riding || j > 0) ? RideCore.legBody(ShellCore.CAP, facts, j, riding ? RideService.liveArr : null, System.currentTimeMillis()) : RideCore.startBody(ShellCore.CAP, facts, off, pfl), "lp");
+        if (body.length() == 0) return;
+        repickFly = true;
+        toast("탈 수 있는 버스를 찾고 있어요");
+        Thread t = new Thread(new Runnable() { @Override public void run() {
+            NetPost.Res b = NetPost.post(ShellCore.BASE + "/ride/buspick", body, 7000);
+            final String js = b.status == 200 && b.body != null ? b.body : "";
+            main.post(new Runnable() { @Override public void run() {
+                repickFly = false;
+                if (rid != home.routeId || !home.hasRoute() || riding != home.riding() || isFinishing()) return;
+                if (js.indexOf("\"ask\":true") < 0) { toast(js.length() == 0 ? "버스 정보를 받지 못했어요. 잠시 뒤 다시 눌러 주세요" : "지금 고를 수 있는 버스가 없어요"); return; }
+                repickOpen(js, key, rid, riding);
+            } });
+        } }, "shell-repick");
+        t.setDaemon(true); t.start();
+    }
+    @SuppressWarnings("unchecked")
+    private void repickOpen(String js, final String key, final int rid, final boolean riding) {
+        final List<Long> ms = new ArrayList<Long>(); final List<String> nos = new ArrayList<String>();
+        final Map<String, Object> patches = new java.util.HashMap<String, Object>();
+        try {
+            Object o = ScreenCore.parse(js);
+            if (!(o instanceof Map)) return;
+            Map<String, Object> m = (Map<String, Object>) o;
+            if (m.get("leg") instanceof Map && ((Map<String, Object>) m.get("leg")).get("patch") instanceof Map) patches.putAll((Map<String, Object>) ((Map<String, Object>) m.get("leg")).get("patch"));
+            Object inf = m.get("info");
+            if (inf instanceof Map && ((Map<String, Object>) inf).get("items") instanceof List)
+                for (Object x : (List<Object>) ((Map<String, Object>) inf).get("items")) if (x instanceof Map && ((Map<String, Object>) x).get("ms") instanceof Number) { ms.add(((Number) ((Map<String, Object>) x).get("ms")).longValue()); Object nv = ((Map<String, Object>) x).get("no"); nos.add(nv == null ? "" : String.valueOf(nv)); }
+        } catch (Throwable t) { return; }
+        if (ms.isEmpty() || (riding && patches.isEmpty())) { toast("지금 고를 수 있는 버스가 없어요"); return; }
+        dlgPick = -1;
+        boolean shown = dlgOpen(js, new Runnable() { @Override public void run() {
+            int ix = dlgPick; dlgPick = -1;
+            if (ix < 0 || ix >= ms.size() || rid != home.routeId || !home.hasRoute() || riding != home.riding()) return;
+            String no = ix < nos.size() ? nos.get(ix) : "";
+            if (!patches.isEmpty()) {                                                      // 갈아타는 버스 · 안내 중: 엔진이 만든 그 번호의 변경분
+                Object p = patches.get(no);
+                if (p == null) { toast("고른 버스로 바꾸지 못했어요"); return; }
+                if (riding) {
+                    if (RideService.busSwap(HomeSearchCore.toJson(p), ms.get(ix))) toast((no.length() > 0 ? no + "번 " : "") + "버스로 경로를 다시 맞췄어요");
+                    else toast("고른 버스로 바꾸지 못했어요");
+                    return;
+                }
+                repickKey = key; repickPatch = HomeSearchCore.toJson(p); repickMs = ms.get(ix); repickAt = System.currentTimeMillis();
+                startRide();                                                               // 확정하면서 고른 버스를 끼운다(rideCommit)
+                return;
+            }
+            resPickKey = key; resPickMs = ms.get(ix); resPickNo = no; resPickAt = System.currentTimeMillis();      // 첫 구간 버스: s507 과 같이 그 버스로 경로 확정
+            startRide();
+        } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
+        if (!shown) toast("버스 고르기 창을 띄우지 못했어요");
+    }
+    /** 확정 전에 꾹 눌러 고른 갈아탈 버스가 있으면 새 안내에 끼운다(같은 경로 · 탭 · 2분 안). */
+    private void repickApply(int rid) {
+        if (repickKey.length() == 0) return;
+        String k = repickKey, p = repickPatch; long m = repickMs; boolean fresh = System.currentTimeMillis() - repickAt < RES_PICK_FRESH_MS;
+        repickKey = ""; repickPatch = "";
+        if (!fresh || !k.equals(rwKeyOf(rid, home.resTab, RideCore.offKinds(store), "1".equals(store.get(ShellCore.K_PFL, "0")), ShellCore.theme(store)))) return;
+        if (!ride.swapNow(p, m)) toast("고른 버스로 바꾸지 못해 경로 시각대로 안내해요");
+    }
     /** 미리 받아 둔 탑승 시작 답을 꺼낸다(한 번만). 같은 경로 · 같은 탭이고 싱싱할 때만 { 시작 답, 버스 고르기 답 또는 "" } — 아니면 null(예전처럼 서버에 묻는다). */
     private String[] rwTake(String key) {
         synchronized (rwLock) {
@@ -5422,6 +5500,7 @@ public class ShellActivity extends Activity {
             if (rid != home.routeId || !home.hasRoute() || home.riding()) return;                  // 그 사이 다른 경로를 찾았다
             String err = txt.length() == 0 ? "탑승 안내를 시작하지 못했어요" : ride.onStart(txt);
             if (err.length() > 0) { toast(err); try { ErrLog.record(this, new IllegalStateException("RIDE_START " + err), false); } catch (Throwable ignored) { } return; }
+            repickApply(rid);                                                              // s508: 확정 전에 꾹 눌러 고른 갈아탈 버스
             RideService.save(ShellActivity.this, ride);
             store.put(ShellCore.K_RIDESNAP, home.rideSnapshot());
             try { RideService.start(ShellActivity.this, true); } catch (Throwable t) { toast("탑승 안내를 켜지 못했어요"); try { ErrLog.record(this, t, false); } catch (Throwable ignored) { } return; }

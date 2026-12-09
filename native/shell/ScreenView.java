@@ -663,6 +663,8 @@ public class ScreenView extends View {
                 flingP.forceFinished(true); pickHit = (!inHead && !inFoot && !fabDown) ? pickAt(x, y) : null;
                 ui.removeCallbacks(lpRun);
                 if (pressed != null && pressed.kind == ScreenCore.K_BCARD && "near".equals(pressed.value) && !inHead && !inFoot && roEnabled()) ui.postDelayed(lpRun, RO_LP_MS);       // 꾹 누르면 순서 바꾸기
+                ui.removeCallbacks(trkLpRun); trkLpIt = (inBand && !inHead && !inFoot && listener != null) ? trkLpAt(x, y) : null;
+                if (trkLpIt != null) ui.postDelayed(trkLpRun, TRK_LP_MS);       // s508: 타임라인의 버스 타는 정류장 칸을 꾹 누르면 엔진이 준 행동(탈 버스 다시 고르기)
                 sceneTouch = false;
                 { ScreenCore.Item si = sceneAt(x, y); if (si != null && scene.touchDown(sceneX(x, si), sceneY(y, si))) { sceneTouch = true; pressed = null; } }
                 ui.removeCallbacks(sceneLpRun); ui.removeCallbacks(sceneTickRun);
@@ -688,7 +690,7 @@ public class ScreenView extends View {
                 if (mode == 4) return true;
                 if (mode == 3) {
                     if (Math.abs(x - downX) > slop || Math.abs(y - downY) > slop) {
-                        pressed = null; fabDown = false; ui.removeCallbacks(lpRun);
+                        pressed = null; fabDown = false; ui.removeCallbacks(lpRun); ui.removeCallbacks(trkLpRun); trkLpIt = null;
                         float adx = Math.abs(x - downX), ady = Math.abs(y - downY);
                         if (vsHit && ady > adx) { mode = 12; pressed = null; lastY = y; invalidate(); return true; }          // s370: 대화 칸 안에서 위아래로 밀면 그 칸만 민다(화면 전체가 아니다)
                         if (pickHit != null && pickHit.pickMax > 0f && ady > adx) { mode = 11; pressed = null; lastY = y; invalidate(); return true; }          // 고르기 목록 위에서 위아래로 밀면 그 목록만 민다
@@ -1279,6 +1281,32 @@ public class ScreenView extends View {
         downT = 0L;                                                        // 꾹 누른 뒤 놓는 것은 '누름'이 아니다
         if (roBegin(it, downY)) mode = 7; else mode = 0;
         invalidate();
+    } };
+    // ── s508 (YJ: 버스를 잘못 골랐을 때 — 버스 타는 정류장 원을 1~2초 꾹 누르면 탈 버스를 다시 고르게): 본문 타임라인 칸 중 엔진이 꾹 누르기 행동(act2)을 준 칸.
+    //   1초 동안 손가락이 그 칸에서 움직이지 않으면 진동과 함께 그 행동을 보낸다(놓아도 '누름'이 아니다). 어느 칸인지 · 무슨 행동인지는 엔진이 정한다 ──
+    private static final long TRK_LP_MS = 1000L;
+    private ScreenCore.Item trkLpIt;
+    private ScreenCore.Item trkLpAt(float px, float py) {
+        if (lay == null || lay.bandTop < 0f) return null;
+        float x = px / dpr, by = py / dpr - lay.headH + scrollY;
+        int[] r = lay.bodyRange(by, by + 0.01f);
+        for (int i = r[1] - 1; i >= r[0]; i--) {
+            ScreenCore.Item it = lay.body[i];
+            if (it.kind != ScreenCore.K_TRK || !it.band || it.act2 == null) continue;
+            if (x < it.cl || x > it.cr) continue;                                      // 보이는 틀 밖
+            float bx = x + bandX;
+            if (bx >= it.x && bx < it.x + it.w && by >= it.y - 4f && by < it.y + it.h + 4f) return it;
+        }
+        return null;
+    }
+    private final Runnable trkLpRun = new Runnable() { @Override public void run() {
+        ScreenCore.Item it = trkLpIt; trkLpIt = null;
+        if (mode != 3 || it == null || it.act2 == null || listener == null) return;
+        pressed = null; pickHit = null; downT = 0L;
+        mode = 4;                                                          // 남은 손가락 움직임 · 놓기는 아무것도 하지 않는다
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        invalidate();
+        listener.onAction(it.act2);
     } };
     // ── s340: 홈 장면(길동무 친구들 카드)을 3초 꾹 누르면 카드가 배경 그대로 세로 2배로 슬라이드로 늘어나고, 나머지 친구들이 나와 인사한 뒤 줄어든다(YJ).
     //   무엇을(시간 · 자리 · 차례 · 인사 글)은 엔진 대본 · 누가 남는지는 카드에 지금 나온 친구 — 여기는 눌림 시간을 재고, 카드 높이만 그려 늘렸다 줄인다 ──
@@ -2432,7 +2460,7 @@ public class ScreenView extends View {
         if (editor != null && key.equals(editKey)) { editSilent = true; editor.setText(v); editor.setSelection(editor.getText().length()); editSilent = false; }
         invalidate();
     }
-    private void finishTouch() { if (!helloOn()) hiRate(false); ui.removeCallbacks(lpRun); ui.removeCallbacks(tmLpRun); ui.removeCallbacks(sceneLpRun); ui.removeCallbacks(sceneTickRun); pickHit = null; vsHit = false; pressed = null; fabDown = false; mode = 0; if (vt != null) { vt.recycle(); vt = null; } }
+    private void finishTouch() { if (!helloOn()) hiRate(false); ui.removeCallbacks(lpRun); ui.removeCallbacks(trkLpRun); trkLpIt = null; ui.removeCallbacks(tmLpRun); ui.removeCallbacks(sceneLpRun); ui.removeCallbacks(sceneTickRun); pickHit = null; vsHit = false; pressed = null; fabDown = false; mode = 0; if (vt != null) { vt.recycle(); vt = null; } }
 
     private ScreenCore.Item findItem(float px, float py) {
         float x = px / dpr, y = py / dpr;

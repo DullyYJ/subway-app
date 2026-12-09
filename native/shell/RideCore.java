@@ -278,6 +278,13 @@ public final class RideCore {
     // ── s320: 중간 환승 버스 고르기 — 엔진이 번호마다 만든 변경분(patch)을 달리는 안내(state)에 끼운다(계산 없음). 걸음이 돌고 있는 중에 상태를 바꾸면 그 답이 덮어쓰므로 다음 걸음을 보낼 때 끼운다. ──
     private volatile String pendingSwap = "";
     public boolean swapPending() { return pendingSwap.length() > 0; }
+    /** s508: 아직 서비스에 넘기기 전의 안내(state)에 고른 버스 변경분을 바로 끼운다(결과 화면에서 꾹 눌러 갈아탈 버스를 고른 뒤 경로 확정). */
+    public boolean swapNow(String patchJson, long pickMs) {
+        if (stateJson.length() == 0 || !busSwap(patchJson, pickMs)) return false;
+        String sw = pendingSwap; pendingSwap = "";
+        stateJson = applySwap(stateJson, sw);
+        return true;
+    }
     @SuppressWarnings("unchecked")
     public boolean busSwap(String patchJson, long pickMs) {
         try {
