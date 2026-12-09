@@ -30,6 +30,7 @@ function run(rideStandby, detourQuery, opt) {
   for (let ms = from; ms <= to; ms += 5000) {
     const left = Math.max(0, startM - (ms - from) / 1000 * (kmh / 3.6));
     const req = { nowMs: ms, fixes: [[ms, s.lat - left / 111320, s.lng, 12]], state: JSON.parse(JSON.stringify(st)) };
+    if (opt.pressAt != null && ms === from + opt.pressAt * 5000) req.act = 'press';      // s512: 차량 [탑승]
     const q = detourQuery(req);
     if (q) { ttAsked++; req.dtTT = { i: q.i, nowM: q.atMin, depMin: (q.atMin + 3) % 1440 }; }
     out = rideStandby(JSON.parse(JSON.stringify(req)));
