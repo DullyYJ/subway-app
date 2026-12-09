@@ -167,6 +167,9 @@ function rsLegsOf(eta) {
   // s432: 계획한 승차역 대신 같은 노선의 앞 역에서 타기로 옮겼으면(eta.skipBd = {from, to}) 그 구간의 승차 노드를 to 로 — 이후 모든 판단(환승 대기 · 탑승 버튼 · 시각표 질문)이 그 역을 기준으로 한다
   var sk = eta && eta.skipBd;
   if (sk) for (i = 0; i < out.length; i++) if (out[i].mode === 'sub' && out[i].bi === sk.from && sk.to > out[i].bi && sk.to < out[i].ai && nodes[sk.to]) { out[i].bi = sk.to; out[i].name = nodes[sk.to].name || ''; break; }
+  // s511 (YJ: 출발점에서 경유지까지 차로 가고 거기서 대중교통): 차로 간 경유지(eta.carBd)가 어떤 구간의 중간이면 그 구간의 승차 노드를 경유지로 — 탑승 대기 · 시각표 질문 · 탑승 버튼이 그 정류장에서
+  var cb = eta && eta.carBd;
+  if (cb != null && isFinite(cb)) for (i = 0; i < out.length; i++) if (cb > out[i].bi && cb < out[i].ai && nodes[cb]) { out[i].bi = cb; out[i].name = nodes[cb].name || ''; break; }
   return out;
 }
 function rsMaxPass(eta) { var ps = (eta && eta.passes) || [], m = -1, i; for (i = 0; i < ps.length; i++) if (ps[i] && ps[i].idx > m) m = ps[i].idx; return m; }
@@ -629,9 +632,9 @@ function rsSkipAhead(st, tr, now, notes) {
 }
 function rsXwait(st, tr, now, notes) {
   var eta = st.eta;
-  if (st.wait || !eta) { delete st.xw; delete st.xPend; return; }
-  var legs = rsLegsOf(eta), pm = rsMaxPass(eta), L = null, i, done = st.rsDone || {};
-  for (i = 1; i < legs.length; i++) { if (pm >= legs[i].bi || done[legs[i].bi]) continue; L = legs[i]; break; }
+  if (st.wait || !eta || (st.dt && st.dt.car)) { delete st.xw; delete st.xPend; return; }      // s511: 차로 경유지까지 가는 동안은 환승 대기를 걸지 않는다
+  var legs = rsLegsOf(eta), pm = rsMaxPass(eta), L = null, i, done = st.rsDone || {}, cb = eta.carBd != null && isFinite(eta.carBd) ? +eta.carBd : null;
+  for (i = 1; i < legs.length; i++) { if (pm >= legs[i].bi || done[legs[i].bi]) continue; if (cb != null && pm < cb && legs[i].bi <= cb) continue; L = legs[i]; break; }      // s511: 경유지 앞 구간 · 경유지 승차(처음 탈 차 대기가 맡는다)는 건너뛴다
   if (!L) { delete st.xw; delete st.xPend; return; }
   var dep = (st.etaMs && st.etaMs[L.bi] != null && isFinite(st.etaMs[L.bi])) ? st.etaMs[L.bi] : null;
   if (dep == null) { var sp = (st.stops || []).filter(function (q) { return q.i === L.bi; })[0]; dep = sp && isFinite(sp.arrMs) ? sp.arrMs : null; }
@@ -687,6 +690,7 @@ var RS_DT_FALLBACK_MS = 300000; // 시각표도 계획도 못 쓰면 승강장 �
 function rsHas(x) { return x != null && isFinite(x); }
 function rsDtTarget(st) {
   var eta = st && st.eta; if (!eta) return null;
+  if (st.dt && st.dt.car) return rsCarTarget(st);
   var legs = rsLegsOf(eta), k, nodes = eta.nodes || [], pm = rsMaxPass(eta);
   for (k = 0; k < legs.length; k++) {
     if (legs[k].mode !== 'sub') continue;
@@ -705,7 +709,7 @@ function rsDetourQuery(req) {
   if (!req || !req.state || !req.state.eta || !req.state.dt || !req.state.dt.arr || !isFinite(+req.nowMs)) return null;
   var st = req.state, i = st.dt.i, nodes = st.eta.nodes || [], n = nodes[i], nx = nodes[i + 1];
   if (!n || !n.isSub || n.isBus || !n.lineName || !n.name) return null;
-  var tz = st.eta.tzOffsetMin != null && isFinite(+st.eta.tzOffsetMin) ? +st.eta.tzOffsetMin : 540, at = +req.nowMs + RS_DT_PLATFORM_SEC * 1000;
+  var tz = st.eta.tzOffsetMin != null && isFinite(+st.eta.tzOffsetMin) ? +st.eta.tzOffsetMin : 540, at = (st.dt.car && rsHas(st.dt.eta) ? Math.max(+st.dt.eta, +req.nowMs) : +req.nowMs) + RS_DT_PLATFORM_SEC * 1000;      // s511: 차로 가는 중이면 경유지 도착 예상 시각 기준
   return { i: i, line: n.lineName, from: n.name, to: (nx && nx.name) || '', atMin: Math.floor((((at / 60000 + tz) % 1440) + 1440) % 1440), baseMs: at };
 }
 function rsAttachDetourTT(req, nt) {
@@ -922,12 +926,59 @@ function rsRtApply(st, req, now, notes) {
   }
   notes.push('실시간 보정: ' + rt.stn + ' 도착 ' + Math.round((+b.ms - now) / 1000) + '초 뒤로 맞춤');
 }
+// ── s511 차량 이동(경유지) (YJ: "출발점에서 특정 부분까지는 누군가의 차로 이동하고 대중교통을 탈 수도 있으니 — 출발점을 꾹 누르면 [차량 이동(경유지 선택)], 이미 계산된 경로 위 정류장 · 역에서
+//   경유지를 고르고, 그 부분까지는 네비게이션처럼 GPS 추적 · 도착 예정 시간은 거리로 추정 · 도착 반경 500m 가 되면 대중교통 시간 계산 시작 · 근처에 오면 탑승/환승 알약"):
+//   st.dt = { i(경유지 노드), name, at, car:1, arr?(500m 안에 든 시각), eta?(그때 추정한 도착 시각) } · eta.carBd = i(구간 승차 노드를 경유지로). 시작은 ride-start(r.car).
+//   차로 가는 동안: 처음 탈 차 대기 · 환승 대기 · 영점 · 이탈 · 하차 알림을 쉰다(역까지 이동과 같다). 500m 안: 지하철이면 도착 예상 + 승강장 2분 뒤 시각표 첫 열차, 버스면 계획(놓치면 도착 1분 뒤)으로
+//   경유지 뒤 계획 시각을 밀거나 당긴 뒤 차량 이동을 끝낸다 → 다음 걸음부터 경유지에서 처음 탈 차 대기([탑승] 알약 · 실시간 보정 · 탑승 판정)가 예전 그대로 이어진다.
+var RS_CAR_NEAR_M = 500, RS_CAR_ROAD = 1.35, RS_CAR_BUS_LEAD_MS = 60000;
+function rsCarSpeed(roadM) { return roadM < 1500 ? 5.5 : (roadM < 5000 ? 7.5 : (roadM < 15000 ? 9.7 : 12.5)); }      // m/s — 도로 거리로 고른 평균 속도(20 · 27 · 35 · 45km/h)
+function rsCarEtaSec(effM) { var road = Math.max(0, effM) * RS_CAR_ROAD; return Math.round(road / rsCarSpeed(road)); }
+function rsCarTarget(st) {
+  var i = st.dt.i, s = rsStopOf(st, i), nodes = (st.eta && st.eta.nodes) || [], n = nodes[i];
+  if (!n || !(n.isSub || n.isBus) || !s || !rsHas(s.lat) || !rsHas(s.lng)) return null;
+  var nm = n.name || '', sub = !!n.isSub && !n.isBus;
+  return { i: i, k: -1, name: sub && nm && !/역$/.test(nm) ? nm + '역' : nm, line: n.lineName || '', lat: s.lat, lng: s.lng, car: 1, sub: sub };
+}
+function rsCarTick(st, tg, tr, now, req, notes) {
+  var dt = st.dt, q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr, car: 1, i: tg.i };
+  if (q) {
+    var d = rsHav(q[1], q[2], tg.lat, tg.lng), acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0, eff = Math.max(0, d - acc);
+    info.distM = Math.round(eff); info.etaSec = rsCarEtaSec(eff);
+    if (!dt.arr && eff <= RS_CAR_NEAR_M && now - q[0] <= 30000) { dt.arr = now; dt.eta = now + info.etaSec * 1000; info.arrived = true; notes.push('경유지 500m 안(' + tg.name + ' ' + Math.round(eff) + 'm) — 대중교통 시각 계산'); }
+  }
+  if (dt.arr) {
+    var tt = req && req.dtTT && req.dtTT.i === dt.i ? req.dtTT : null;
+    if (!tg.sub || tt || now - dt.arr >= RS_DT_TT_WAIT_MS) { rsCarEnd(st, tg, now, tt, notes); return null; }
+  }
+  return info;
+}
+function rsCarEnd(st, tg, now, tt, notes) {
+  var eta = st.eta, nodes = eta.nodes || [], bi = tg.i, dt = st.dt || {}, j, tz = eta.tzOffsetMin != null && isFinite(+eta.tzOffsetMin) ? +eta.tzOffsetMin : 540;
+  var arrMs = rsHas(dt.eta) ? Math.max(+dt.eta, now) : now, plat = arrMs + (tg.sub ? RS_DT_PLATFORM_SEC * 1000 : RS_CAR_BUS_LEAD_MS);
+  var planDep = (st.etaMs && rsHas(st.etaMs[bi])) ? st.etaMs[bi] : null, dep = null, src = '';
+  if (tg.sub && tt && tt.i === bi && rsHas(tt.depMin) && tt.nowM != null) {
+    var dd = tt.depMin - tt.nowM; if (dd < -720) dd += 1440; if (dd > 720) dd -= 1440;
+    if (dd >= 0 && dd <= 45) { dep = (plat - (plat % 60000)) + dd * 60000 + 30000; if (dep < plat) dep = plat; src = 'tt'; }
+  }
+  if (dep == null) { if (planDep != null && planDep >= plat) { dep = planDep; src = 'plan'; } else { dep = plat + (tg.sub ? RS_DT_FALLBACK_MS : 0); src = 'wait'; } }
+  var nb = nodes[bi];
+  if (nb && rsHas(nb.planMin)) {
+    var delta = rsDtPlanMin(dep, tz, +nb.planMin) - (+nb.planMin);
+    for (j = bi; j < nodes.length; j++) if (nodes[j] && rsHas(nodes[j].planMin)) nodes[j].planMin = +nodes[j].planMin + delta;
+    if (st.etaMs) for (j = bi; j < st.etaMs.length; j++) if (rsHas(st.etaMs[j])) st.etaMs[j] = +st.etaMs[j] + delta * 60000;
+  }
+  delete st.dt; delete st.waitChk; delete st.waitT0;
+  st.carDone = { at: now, i: bi, dep: dep, src: src }; st.offOn = 0; st.offAlertAt = 0; st.rsOpen = now + 20000;
+  notes.push('차량 이동 끝 — ' + tg.name + ' ' + (src === 'tt' ? '시각표 첫 열차' : src === 'plan' ? '계획 시각' : (tg.sub ? '승강장 도착 뒤 5분' : '도착 1분 뒤')) + '으로 맞춤 · 처음 탈 차 대기로');
+}
 // 한 걸음: 남은 거리·시간을 계산하고, 닿았으면 이어 붙인다. 돌려주는 값 = { name, distM, etaSec, arrived } 또는 null(해제됨)
 function rsDtTick(st, tr, now, req, notes) {
   var dt = st.dt; if (!dt) return null;
   var tg = rsDtTarget(st);
   if (!tg || tg.i !== dt.i) { delete st.dt; notes.push('역까지 이동 해제(경로가 바뀌었거나 이미 지남)'); return null; }
-  var q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr };
+  if (dt.car) return rsCarTick(st, tg, tr, now, req, notes);
+  var q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr, i: tg.i };
   if (q) {
     var d = rsHav(q[1], q[2], tg.lat, tg.lng), acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0, eff = Math.max(0, d - acc), o = null, i, mps = 0;
     for (i = tr.length - 2; i >= 0; i--) if (q[0] - tr[i][0] >= 20000) { o = tr[i]; break; }
@@ -953,6 +1004,7 @@ function rsDtText(info) {
   if (!info) return '';
   if (info.distM == null) return info.name + '까지 이동 중';
   var mins = Math.max(1, Math.round(info.etaSec / 60));
+  if (info.car) return info.arrived ? info.name + ' 곧 도착 · 탈 차 시각 맞추는 중' : '차로 ' + info.name + '까지 ' + rsDtKm(info.distM) + ' · 약 ' + mins + '분';      // s511
   return info.arrived ? info.name + ' 도착 · 가장 빠른 열차로 바꾸는 중' : info.name + '까지 ' + rsDtKm(info.distM) + ' · 약 ' + mins + '분';
 }
 
@@ -1732,6 +1784,7 @@ function rsWaitInit(st, tr, now, O, notes, force) {
 }
 function rsWait(st, tr, now, O, notes) {
   var eta = st.eta, i;
+  if (st.dt && st.dt.car) return;                                  // s511: 차로 경유지까지 가는 동안은 처음 탈 차 대기를 걸지 않는다(경유지 근처에서 건다)
   rsWaitInit(st, tr, now, O, notes, false);
   var w = st.wait; if (!w) return;
   var k, q, d, last = null;
@@ -2148,7 +2201,7 @@ function rideStandby(req) {
   // 1.7) s229 역까지 이동: 남은 거리·시간 · 역에 닿으면 가장 빠른 열차로 조용히 이어 붙임(그동안은 아래 영점·재동기·이탈 판정·하차 알림을 쉰다)
   var dtInfo = null;
   if (st.dt) { dtInfo = rsDtTick(st, tr, now, req, notes); if (!st.dt && st.dtDone && st.dtDone.at === now) rsXwait(st, tr, now, notes); }
-  var dtHold = !!st.dt || !!(st.dtDone && st.xw && st.xw.i === st.dtDone.i) || !!(st.xw && st.xw.mode === 'sub' && st.xAl === st.xw.i && st.xFree !== st.xw.i);      // s266: 환승역 승강장에서 열차를 기다리는 동안(xw)은 승차역 근처 위치가 '통과'(= 탑승)로 잡히지 않게 — 시각표 출발·버튼·자동 승차로만 탄 것으로 한다(YJ: 14분에 대기를 눌렀는데 탑승처럼 나옴)
+  var dtHold = !!st.dt || !!(st.carDone && !st.wait && now - st.carDone.at < 15000) || !!(st.dtDone && st.xw && st.xw.i === st.dtDone.i) || !!(st.xw && st.xw.mode === 'sub' && st.xAl === st.xw.i && st.xFree !== st.xw.i);      // s266: 환승역 승강장에서 열차를 기다리는 동안(xw)은 승차역 근처 위치가 '통과'(= 탑승)로 잡히지 않게 — 시각표 출발·버튼·자동 승차로만 탄 것으로 한다(YJ: 14분에 대기를 눌렀는데 탑승처럼 나옴)
   //     // 역까지 이동 중이거나, 이어 붙인 열차를 아직 안 탄 동안은 위치로 통과를 인정하지 않는다(역 안에서 기다리는 중이다)
   // ★ s471 (가상 이동 시험: 환승 대기 중 시각표 다음 차를 못 구하면(xFree) 승차 노드가 영점으로 '통과' 처리돼, 승차역에 서 있기만 한데 마커가 한 칸 앞서가고 '목적지 2정거장 전'이 1~3분 일찍 울렸다 —
   //   환승 정거장 하나만 남은 짧은 구간이면 '목적지 도착'까지 3분 일찍): 시각표가 없으면 위치 증거에 맡기되, 승차 노드 자체는 '역에 서 있음'과 '열차가 지나감'을 영점만으로 가를 수 없으므로 통과로 적지 않는다.
@@ -2353,7 +2406,7 @@ function rideStandby(req) {
   try { if (!done) reco = rsReco(st, r, dest, cfg.destName || (dest && dest.name) || '', now, offActive); } catch (eRc) { notes.push('추천 판단 실패: ' + (eRc && eRc.message)); }
   var view = { text: text, line1: overlay && overlay.line1 || '', line2: overlay && overlay.line2 || '', curIdx: showIdx, at: now };
   var row = done ? null : rsRowOut(st, now);
-  return { v: 1, state: st, ongoing: { title: O.ongoingTitle, text: text }, row: row, alert: al.alert, off: offActive && !done ? rsOffOut(st, now) : undefined, dt: dtInfo && !done ? { n: dtInfo.name, d: dtInfo.distM, s: dtInfo.etaSec, a: dtInfo.arrived ? 1 : 0 } : undefined, done: done, quit: quit, curIdx: showIdx, overlay: overlay, reco: reco, view: view, pos: r.pos ? { from: r.pos.from, to: r.pos.to, ratio: r.pos.ratio, moving: !!r.pos.moving, t0: r.pos.t0 == null ? null : r.pos.t0, t1: r.pos.t1 == null ? null : r.pos.t1, hold: r.pos.hold == null ? undefined : r.pos.hold, segs: (r.pos.segs || []).slice(0, 14) } : null, arr: r.arr || null, zero: zero, nextMs: done ? O.stepMs : nextMs, motion: tk && tk.motion ? tk.motion : null, ask: askBl ? { kind: 'boardlive', body: askBl } : (askRt ? { kind: 'boardlive', body: askRt } : null), notes: notes };
+  return { v: 1, state: st, ongoing: { title: O.ongoingTitle, text: text }, row: row, alert: al.alert, off: offActive && !done ? rsOffOut(st, now) : undefined, dt: dtInfo && !done ? { n: dtInfo.name, d: dtInfo.distM, s: dtInfo.etaSec, a: dtInfo.arrived ? 1 : 0, i: dtInfo.i, c: dtInfo.car ? 1 : 0 } : undefined, done: done, quit: quit, curIdx: showIdx, overlay: overlay, reco: reco, view: view, pos: r.pos ? { from: r.pos.from, to: r.pos.to, ratio: r.pos.ratio, moving: !!r.pos.moving, t0: r.pos.t0 == null ? null : r.pos.t0, t1: r.pos.t1 == null ? null : r.pos.t1, hold: r.pos.hold == null ? undefined : r.pos.hold, segs: (r.pos.segs || []).slice(0, 14) } : null, arr: r.arr || null, zero: zero, nextMs: done ? O.stepMs : nextMs, motion: tk && tk.motion ? tk.motion : null, ask: askBl ? { kind: 'boardlive', body: askBl } : (askRt ? { kind: 'boardlive', body: askRt } : null), notes: notes };
 }
 
 function handleRideStandby(request, env) {

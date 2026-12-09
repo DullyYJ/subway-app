@@ -74,10 +74,16 @@ async function handleRideBusPick(request, env) {
   try { body = JSON.parse(raw); } catch (e) { return new Response(JSON.stringify({ ok: false, error: "bad-json" }), { status: 400, headers: H }); }
   if (!body || typeof body !== "object") return new Response(JSON.stringify({ ok: false, error: "bad-body" }), { status: 400, headers: H });
   var nil = function () { return new Response(JSON.stringify({ ok: true, v: 1, ask: false, ver: ENGINE_VERSION }), { headers: H }); };
+  var carAsk = body.car === 1 || body.car === true;      // s511: 출발점을 꾹 눌렀다 — 버스가 없어도 [차량 이동(경유지 선택)] 하나는 묻는다(경유지 후보가 있을 때)
+  if (carAsk) {
+    var carN = 0; try { carN = rideCarPoints({ cap: Number(body.cap) || 0 }, body.r).length; } catch (eC) { carN = 0; }
+    if (!carN) carAsk = false;
+    else { var nil0 = nil; nil = function () { var cc = null; try { cc = dialogScreen({ cap: Number(body.cap) || 0 }, { kind: 'bpick', items: [], car: 1, lp: 1 }); } catch (eD) { cc = null; } if (!cc || !cc.ok) return nil0(); cc.ask = true; cc.car = 1; cc.ver = ENGINE_VERSION; return new Response(JSON.stringify(cc), { headers: H }); }; }
+  }
   var view = body.view === 'res' ? 'res' : (body.view === 'lp' ? 'lp' : '');      // s508: 'lp' = 버스 타는 정류장 칸을 꾹 눌러 다시 고르기(번호 수와 상관없이 · 하나여도 묻는다 · 고르면 경로를 그 버스로 다시 맞춘다) · s507: 'res' = 경로 결과 화면에서 바로 묻는 고르기(번호가 둘 이상일 때만 · 20분 안 · 고르면 그 버스로 안내 시작)
   var cap = Number(body.cap) || 0, ask = null, legMode = !!(body.r && typeof body.r === 'object' && body.r.leg != null);      // s319: r.leg = 중간에 갈아타는 버스 구간(0부터) — 없으면 첫 구간 버스(시작 때)
   try { ask = legMode ? rideBusLegAsk({ cap: cap, lp: view === 'lp' }, body.r) : rideBusAsk({ cap: cap }, body.r); } catch (e2) { ask = null; }
-  if (!ask && view === 'lp' && !legMode && body.r && typeof body.r === 'object') {          // s508: 첫 대중교통이 버스가 아니면(지하철 뒤 버스) 첫 버스 구간을 중간 구간처럼 묻는다
+  if (!ask && view === 'lp' && !legMode && !carAsk && body.r && typeof body.r === 'object') {          // s508: 첫 대중교통이 버스가 아니면(지하철 뒤 버스) 첫 버스 구간을 중간 구간처럼 묻는다
     try { body.r.leg = 0; legMode = true; ask = rideBusLegAsk({ cap: cap, lp: true }, body.r); } catch (e2b) { ask = null; }
   }
   if (!ask) return nil();
@@ -103,9 +109,31 @@ async function handleRideBusPick(request, env) {
     return new Response(JSON.stringify({ ok: true, v: 1, ask: false, auto: { ms: items[0].ms, sec: items[0].sec, no: items[0].no }, ver: ENGINE_VERSION }), { headers: H });
   }
   var card;
-  try { card = dialogScreen({ cap: cap }, { kind: "bpick", no: ask.no, stop: ask.stop, items: items, mid: legMode ? 1 : 0, res: view === 'res' ? 1 : 0, lp: view === 'lp' ? 1 : 0, end: ask.end, win: view === 'lp' ? Math.round(rideBusLpWin(ask, body.r && body.r.now) / 60) : (view === 'res' && !legMode ? 20 : 10) }); } catch (e4) { card = null; }
+  try { card = dialogScreen({ cap: cap }, { kind: "bpick", no: ask.no, stop: ask.stop, items: items, mid: legMode ? 1 : 0, res: view === 'res' ? 1 : 0, lp: view === 'lp' ? 1 : 0, car: carAsk ? 1 : 0, end: ask.end, win: view === 'lp' ? Math.round(rideBusLpWin(ask, body.r && body.r.now) / 60) : (view === 'res' && !legMode ? 20 : 10) }); } catch (e4) { card = null; }
   if (!card || !card.ok) return nil();
-  card.ask = true; card.ver = ENGINE_VERSION;
+  card.ask = true; card.ver = ENGINE_VERSION; if (carAsk) card.car = 1;
   if (legMode) card.leg = { j: ask.leg, i: ask.i, ek: ask.ek, cc: ask.cc, sid: ask.sid, no: ask.no, end: ask.end, ends: ask.ends, patch: ask.patch };      // 앱이 고른 번호를 달리는 안내(state)에 옮길 때 쓴다
+  return new Response(JSON.stringify(card), { headers: H });
+}
+
+// ★ s511 POST /ride/carpick — 차량 이동 경유지 고르기 카드(kind:wpick). 본문은 /ride/start 와 같다({ cap, r }). 답: 카드 + ask:true + info.items:[{ i, name }] | { ok:true, ask:false }(고를 곳이 없다).
+//   앱은 dl.bp.N 의 N 번째 i 를 r.car 로 /ride/start 에 실어 보낸다(엔진이 그 경유지까지 차로 · 거기서부터 대중교통).
+async function handleRideCarPick(request, env) {
+  var H = { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type", "Cache-Control": "no-store" };
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: H });
+  if (request.method !== "POST") return new Response(JSON.stringify({ ok: false, error: "post-only" }), { status: 405, headers: H });
+  var raw = await request.text();
+  if (raw.length > 3000000) return new Response(JSON.stringify({ ok: false, error: "body-too-long" }), { status: 413, headers: H });
+  var body;
+  try { body = JSON.parse(raw); } catch (e) { return new Response(JSON.stringify({ ok: false, error: "bad-json" }), { status: 400, headers: H }); }
+  if (!body || typeof body !== "object") return new Response(JSON.stringify({ ok: false, error: "bad-body" }), { status: 400, headers: H });
+  var cap = Number(body.cap) || 0, pts = [];
+  try { pts = rideCarPoints({ cap: cap }, body.r); } catch (e2) { pts = []; }
+  if (!pts.length) return new Response(JSON.stringify({ ok: true, v: 1, ask: false, ver: ENGINE_VERSION }), { headers: H });
+  var card = null;
+  try { card = dialogScreen({ cap: cap }, { kind: 'wpick', items: pts }); } catch (e3) { card = null; }
+  if (!card || !card.ok) return new Response(JSON.stringify({ ok: true, v: 1, ask: false, ver: ENGINE_VERSION }), { headers: H });
+  card.ask = true; card.ver = ENGINE_VERSION;
+  card.info = { n: pts.length, items: pts.map(function (p) { return { i: p.i, name: p.name }; }) };
   return new Response(JSON.stringify(card), { headers: H });
 }

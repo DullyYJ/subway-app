@@ -134,17 +134,44 @@ function rideStart(opt, r) {
     for (qw = 0; qw < rsp.length; qw++) { var sx = rsp[qw]; if (!sx || sx.trafficType !== 3) continue; var tm = Number(sx.sectionTime); if (!isFinite(tm) || tm < 0) continue; if (qw < fT) wkMin += tm; else if (qw > lT) egMin += tm; }
     wkMin = Math.min(60, Math.round(wkMin)); egMin = Math.min(60, Math.round(egMin));
   } catch (eW) { wkMin = 0; egMin = 0; }
-  var firstSub = pts[0].sty === 1, passes = [];
-  if (etaMs[1] != null && now >= etaMs[1]) passes.push({ idx: 1, ms: etaMs[1], src: 'gps' });      // 첫 정류장 시각이 이미 지났다면 지난 것으로
+  // ★ s511 (YJ: 출발점에서 경유지까지 누군가의 차로 — 이미 계산된 경로 위 정류장 · 역 중에서 고른다): r.car = 경유지 노드 번호. 고를 수 있는 곳이 아니면 거절한다.
+  var carI = (r.car != null && isFinite(Number(r.car))) ? Math.floor(Number(r.car)) : null;
+  if (carI != null && rstCarOk(nodes, stops, carI) == null) return rstFail('car', '그 경유지에서는 이어서 탈 수 없어요');
+  var firstSub = carI != null ? !!nodes[carI].isSub : pts[0].sty === 1, passes = [];
+  if (carI == null && etaMs[1] != null && now >= etaMs[1]) passes.push({ idx: 1, ms: etaMs[1], src: 'gps' });      // 첫 정류장 시각이 이미 지났다면 지난 것으로
   var eta = { nodes: nodes, passes: passes, boarded: true, notDeparted: false, tzOffsetMin: tz };
-  if (firstSub) { eta.timetableFirst = true; eta.boardInfo = { boardIdx: 1, line: String(pts[0].lineNm || ''), from: pts[0].nm, to: pts[1] ? pts[1].nm : '' }; }
+  if (firstSub && carI == null) { eta.timetableFirst = true; eta.boardInfo = { boardIdx: 1, line: String(pts[0].lineNm || ''), from: pts[0].nm, to: pts[1] ? pts[1].nm : '' }; }
+  if (carI != null) {
+    eta.carBd = carI;
+    if (firstSub) { eta.timetableFirst = true; eta.boardInfo = { boardIdx: carI, line: String(nodes[carI].lineName || ''), from: nodes[carI].name, to: nodes[carI + 1] ? nodes[carI + 1].name : '' }; }
+    stops.forEach(function (sq) { sq.pass = sq.i !== carI; });                             // 처음 탈 차 대기는 경유지에서
+    if (firstBl && firstBl.i !== carI) firstBl = null;                                     // 첫 버스 실시간 보정은 그 정류장에서 탈 때만
+  }
   var allowed = (r.allowed && typeof r.allowed === 'object') ? r.allowed : {};
   var sig = rstHash(nodes.map(function (n) { return n.name + '|' + (n.lineName || ''); }).join('>') + '@' + Math.floor(now / 3600000));
   var state = { v: 1, tripSig: sig, eta: eta, stops: stops, trail: [], cfg: { targets: tg.targets, seq: tg.seq, allowed: allowed, destName: dest, waitBoard: r.wait !== false, bl: firstBl, pfLive: r.pf === true }, fired: {}, notYet: {}, etaMs: etaMs, steps: 0, startedAt: now,
     ovl: rstOvl(pts, r.th) };   // 떠 있는 안내(오버레이)가 그릴 칸 틀: 정류장 이름 · 도착 시각
+  if (carI != null) state.dt = { i: carI, name: rstCarName(nodes[carI]), at: now, car: 1 };      // s511: 차로 경유지까지(대기 엔진이 GPS 로 남은 거리 · 도착 예상을 센다)
   var legs = 0; for (i = 1; i < tnodes.length; i++) if (i === 1 || tnodes[i].l !== tnodes[i - 1].l) legs++;
   return { ok: true, v: RST_V, state: state, text: '다음 ' + pts[0].nm + (pts[0].arrT ? ' ' + pts[0].arrT : '') + ' · ' + dest + '까지 ' + (tg.seq.length ? tg.seq.length - 1 : 0) + '정거장',
-    info: { n: nodes.length, first: { name: pts[0].nm, hm: pts[0].arrT || '' }, dest: dest, tab: tab, legs: legs, sig: sig, wk: wkMin, eg: egMin } };
+    info: { n: nodes.length, first: { name: pts[0].nm, hm: pts[0].arrT || '' }, dest: dest, tab: tab, legs: legs, sig: sig, wk: wkMin, eg: egMin, car: carI != null ? { i: carI, name: state.dt.name } : undefined } };
+}
+// ★ s511 경유지 후보: 경로 위 정류장 · 역 중 거기서 같은 노선으로 이어 탈 수 있는 곳(다음 칸이 같은 노선) · 위치를 아는 곳. 맞으면 그 정류장(stops 칸), 아니면 null
+function rstCarOk(nodes, stops, i) {
+  var n = nodes && nodes[i], nx = nodes && nodes[i + 1], k;
+  if (!n || i < 1 || !(n.isSub || n.isBus) || !nx || !!nx.isSub !== !!n.isSub || !!nx.isBus !== !!n.isBus || String(nx.lineName || '') !== String(n.lineName || '')) return null;
+  for (k = 0; k < (stops || []).length; k++) if (stops[k].i === i && isFinite(stops[k].lat) && isFinite(stops[k].lng)) return stops[k];
+  return null;
+}
+function rstCarName(n) { var nm = (n && n.name) || ''; return n && n.isSub && !n.isBus && nm && !/역$/.test(nm) ? nm + '역' : nm; }
+// 경유지 고르기 창의 줄: [{ i, name, line, sub, hm(계획 시각 HH:MM) }] — 경로 순서대로(최대 40)
+function rideCarPoints(opt, r) {
+  var s = rideStart(opt, r);
+  if (!s || !s.ok || !s.state || !s.state.eta) return [];
+  var nodes = s.state.eta.nodes || [], stops = s.state.stops || [], em = s.state.etaMs || [], tz = isFinite(Number(r && r.tz)) ? Number(r.tz) : 540, out = [], i;
+  var hm = function (ms) { if (ms == null || !isFinite(ms)) return ''; var d = new Date(ms + tz * 60000), h = d.getUTCHours(), m = d.getUTCMinutes(); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; };
+  for (i = 1; i < nodes.length && out.length < 40; i++) if (rstCarOk(nodes, stops, i)) out.push({ i: i, name: rstCarName(nodes[i]), line: String(nodes[i].lineName || ''), sub: nodes[i].isSub && !nodes[i].isBus ? 1 : 0, hm: hm(em[i]) });
+  return out;
 }
 
 // ── ★ s200 첫 구간이 버스일 때 '10분 안에 오는 버스' 고르기 ──
@@ -311,4 +338,4 @@ function rideBusLpItems(items, ask, nowMs, leg) {
   return items.filter(function (it) { return it && isFinite(+it.ms) && +it.ms >= floor; }).slice(0, 6);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { rideStart: rideStart, RST_V: RST_V, rideBusAsk: rideBusAsk, rideBusLegAsk: rideBusLegAsk, rideBusLegItems: rideBusLegItems, rideBusItems: rideBusItems, rideBusItemsMulti: rideBusItemsMulti, rideBusTimes: rideBusTimes, RST_RES_MAX_SEC: RST_RES_MAX_SEC, rideBusLpWin: rideBusLpWin, rideBusLpItems: rideBusLpItems };
+if (typeof module !== 'undefined' && module.exports) module.exports = { rideStart: rideStart, RST_V: RST_V, rideBusAsk: rideBusAsk, rideBusLegAsk: rideBusLegAsk, rideBusLegItems: rideBusLegItems, rideBusItems: rideBusItems, rideBusItemsMulti: rideBusItemsMulti, rideBusTimes: rideBusTimes, RST_RES_MAX_SEC: RST_RES_MAX_SEC, rideBusLpWin: rideBusLpWin, rideBusLpItems: rideBusLpItems, rideCarPoints: rideCarPoints, rstCarOk: rstCarOk };

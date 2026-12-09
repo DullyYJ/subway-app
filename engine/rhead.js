@@ -685,12 +685,16 @@ function rheadTrackScreen(inp) {
   //   '내 위치(남은 거리) → 역(도착 예상 시각)' 으로 보인다. 역에 닿아 이어 붙이면 lv.dt 가 없어져 원래 타임라인으로 돌아가 환승 과정이 이어진다.
   var dtv = f.lv && f.lv.dt && typeof f.lv.dt === 'object' ? f.lv.dt : null, dtOn = false;
   if (dtv) {
-    var fi = -1, sawOther = false;
+    var fi = -1, sawOther = false, dtI = rheadTrkNum(dtv.i);
+    if (dtv.c && dtI != null && dtI >= 1) {                       // s511: 차량 이동 — 경유지 노드(1부터 = 지나는 역 · 정류장 순서) 칸까지 접는다
+      var sn = 0; pts.forEach(function (pt, pi) { if (fi >= 0 || !pt || pt.type !== 'stn' || pt.ld) return; sn++; if (sn === Math.floor(dtI)) fi = pi; });
+    } else
     pts.forEach(function (pt, pi) { if (fi >= 0 || !pt) return; if (pt.type === 'stn' && pt.sty === 1 && pt.ni === 0 && sawOther) fi = pi; else if (pt.type === 'stn' && pt.sty !== 1) sawOther = true; });
     var dm = rheadTrkNum(dtv.d), ds = rheadTrkNum(dtv.s);
     if (fi > 0 && cells[fi] && (dm != null || ds != null)) {
       var dd = RTRK_DOT[th] || RTRK_DOT.dark, tcell = cells[fi];
       var me0 = { w: RTRK_W, n: '내 위치', nc: 'text', ns: 10, nb: true, lc: '', rc: RTRK_GREY, dk: 'e', dc: dd.s, t: dm != null ? rheadTrkKm(dm) + ' 남음' : '이동 중', tc: 'gold', ts: 9, tb: true, ti: -1 };
+      if (dtv.c) { me0.g = '차량 이동'; me0.gk = 'p'; me0.gc = '#5e5ce6'; me0.gs = 8; me0.gx = 4; }      // s511: 차로 가는 중임을 알약으로
       tcell.lc = RTRK_GREY;
       if (ds != null && isFinite(Number(facts.now))) { tcell.t = rheadTrkHM(Number(facts.now) + ds * 1000, facts.tz) + ' 도착'; tcell.tc = 'gold'; }
       cells = [me0].concat(cells.slice(fi)); dtOn = true; lv = null;
@@ -702,7 +706,8 @@ function rheadTrackScreen(inp) {
     if (mi >= 0 && cells[mi] && cells[mi].ti >= 0) lv = { p: { f: cells[mi].ti, t: cells[mi].ti, r: 0, sn: 1 }, w: null, ea: ea };
   }
   if (!(f.lv && typeof f.lv === 'object')) {                        // s510 (YJ: 버스를 바꿀 수 있다는 걸 알기 쉽게 — 경로 확정 전에만 잠깐 말풍선): 탑승 안내 전(lv 없음)이면 첫 '꾹 누르기' 칸에 안내 글. 언제 · 얼마나 보일지는 앱이 그린다(경로마다 한 번)
-    for (var li = 0; li < cells.length; li++) if (cells[li].lp) { cells[li].lpt = '꾹 누르면 버스를 교체할 수 있어요'; break; }
+    for (var li = 0; li < cells.length; li++) if (cells[li].lp && /^bp\.lp\./.test(cells[li].lp.v)) { cells[li].lpt = '꾹 누르면 버스를 교체할 수 있어요'; break; }
+    if (cells.length > 1 && pts.some(function (p0) { return p0 && p0.type === 'stn' && (p0.sty === 1 || p0.sty === 2); })) cells[0].lp = { a: 'call', v: 'car.lp' };      // s511: 출발점을 꾹 누르면 [차량 이동(경유지 선택)](출발점이 첫 버스 정류장이면 그 창에 버스 고르기도 함께 나온다)
   }
   var node = { t: 'trk', pad: [14, 6, 14, 6], cells: cells };
   var mk = rheadTrkMark(lv, cells);

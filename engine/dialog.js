@@ -16,7 +16,7 @@
 //        행동 이름: dl.ok · dl.no(perm · exit · report) · dl.copy · dl.clear · dl.close(diag). 흐린 곳을 누르면 dlg.tap(perm 만 dl.no).
 var DLG_CAP = 16;
 var RLOAD_CAP = 19;           // rload(경로 탐색 로딩)는 runner 노드를 아는 앱(CAP 19)부터 — 옛 앱은 kind 를 몰라 그냥 쓰지 않는다
-var DLG_KINDS = { perm: 1, diag: 1, pop: 1, exit: 1, report: 1, walk: 1, rload: 1, bpick: 1, reco: 1, offroute: 1, shopgo: 1 };
+var DLG_KINDS = { perm: 1, diag: 1, pop: 1, exit: 1, report: 1, walk: 1, rload: 1, bpick: 1, reco: 1, offroute: 1, shopgo: 1, wpick: 1 };
 var DLG_MAXLINES = 600, DLG_CHUNK = 1700;
 var DLG_EMOJI = /[☀-➿⬀-⯿️‍]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g;
 
@@ -84,6 +84,14 @@ function dlgBpick(f) {
   ];
   if (f.lp) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스에 맞춰 경로를 다시 정해요', size: 13, lh: 1.5, color: 'sub' });      // s508
   else if (f.res) head.push({ t: 'text', pad: [22, 0, 22, 16], s: '고르면 그 버스로 안내를 시작해요', size: 13, lh: 1.5, color: 'sub' });      // s507: 결과 화면에서 바로 묻는 창
+  if (f.car) {                                                                                       // s511: 출발점을 꾹 눌렀을 때 — 맨 위에 [차량 이동(경유지 선택)]
+    if (items.length) { head[0].s = '어떻게 출발할까요?'; if (head.length > 2) head[2].s = '버스를 고르거나, 차로 경로 중간까지 갈 수 있어요'; }
+    if (!items.length) { head[0].s = '어떻게 출발할까요?'; head[1].s = '경로 위 정류장 · 역까지 차로 가고, 거기서부터 대중교통으로 안내해요'; if (head.length > 2) head.splice(2, head.length - 2); head[1].pad = [22, 0, 22, 16]; }
+    head.push({ t: 'panel', pad: [22, 0, 22, items.length ? 14 : 10], ip: [16, 13, 16, 13], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.car' }, kids: [
+      { t: 'text', pad: [0, 0, 0, 0], s: '차량 이동 (경유지 선택)', size: 17, bold: true, lh: 1.35, color: 'text' },
+      { t: 'text', pad: [0, 6, 0, 0], s: '누군가의 차로 경로 중간까지 가요', size: 13.5, lh: 1.45, color: 'text' }
+    ] });
+  }
   var endNm = dlgClean(f.end, 24);
   items.forEach(function (it2, i) {
     // s509 (YJ: "보기가 어려워 — 블랙/화이트 테마에 맞춰 시인성 좋게"): 버스마다 카드 하나(카드 전체를 누르면 고른다 — 행동은 예전 단추와 같은 dl.bp.N).
@@ -113,6 +121,31 @@ function dlgBpick(f) {
   ] });
   return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: head, body: [{ t: 'spacer', h: 0 }], foot: null,
     info: { items: items.map(function (x) { return { sec: x.sec, ms: x.ms, no: x.no || no }; }) } };
+}
+
+// ★ s511 (YJ: 차량 이동 — 경유지는 이미 계산된 경로 위 정류장 · 역에서 고른다): 경유지 고르기 카드.
+//   f = { items:[{ name, line, sub(1=지하철), hm(계획 시각) }] }. 줄마다 카드(누르면 dl.bp.N) · 아래 [취소]. 글은 본문색(s509 와 같은 모양).
+function dlgWpick(f) {
+  var src = Array.isArray(f.items) ? f.items : [], items = [], k;
+  for (k = 0; k < src.length && items.length < 40; k++) {
+    var it = src[k]; if (!it || typeof it !== 'object') continue;
+    var nm = dlgClean(it.name, 30); if (!nm) continue;
+    var hm = dlgClean(it.hm, 5);
+    items.push({ name: nm, line: dlgClean(it.line, 20), sub: it.sub ? 1 : 0, hm: /^\d{1,2}:\d{2}$/.test(hm) ? hm : '' });
+  }
+  var nope = { a: 'call', v: 'dl.no' };
+  var head = [
+    { t: 'text', pad: [22, 24, 22, 6], s: '어디까지 차로 갈까요?', size: 19, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, 16], s: '고른 곳까지는 차로 안내하고, 거기서부터 대중교통으로 이어 가요', size: 14, lh: 1.5, color: 'text' }
+  ];
+  items.forEach(function (it2, i) {
+    var line = (it2.line ? (it2.sub ? it2.line : (/^[0-9-]+$/.test(it2.line) ? it2.line + '번 버스' : it2.line + ' 버스')) : (it2.sub ? '지하철' : '버스')) + (it2.hm ? ' · 예정 ' + it2.hm : '');
+    var kids = [{ t: 'text', pad: [0, 0, 0, 0], s: it2.name, size: 16, bold: true, lh: 1.35, color: 'text' }, { t: 'text', pad: [0, 4, 0, 0], s: line, size: 13, lh: 1.45, color: 'text' }];
+    if (it2.hm) kids[1].hl = [[line.length - it2.hm.length, line.length]];
+    head.push({ t: 'panel', pad: [22, 0, 22, 8], ip: [16, 11, 16, 11], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
+  });
+  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 14, r: 11, items: [{ label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }] });
+  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: head, body: [{ t: 'spacer', h: 0 }], foot: null, info: { n: items.length } };
 }
 
 // ★ s252 (YJ: "하차추천도 앱을 키고있으면 팝업이 뜨고"): 앱 화면을 보는 중에 하차 7분 전 추천이 오면 알림 대신 뜨는 카드(웹 _showBriefingModal 과 같다).
@@ -299,7 +332,7 @@ function dialogScreen(inp, f) {
   var kind = dlgStr(f.kind, 10);
   if (!DLG_KINDS[kind]) return { ok: false, error: 'kind' };
   if (kind === 'rload' && !(Number(inp.cap) >= RLOAD_CAP)) return { ok: false, error: 'cap' };
-  var d = kind === 'perm' ? dlgPerm() : (kind === 'report' ? dlgReport() : kind === 'exit' ? dlgExit() : (kind === 'diag' ? dlgDiag(f) : (kind === 'walk' ? dlgWalk(f) : (kind === 'rload' ? dlgRload() : (kind === 'bpick' ? dlgBpick(f) : (kind === 'reco' ? dlgReco(f) : (kind === 'shopgo' ? dlgShopgo(f) : kind === 'offroute' ? dlgOff(f) : dlgPop(f))))))));
+  var d = kind === 'perm' ? dlgPerm() : (kind === 'report' ? dlgReport() : kind === 'exit' ? dlgExit() : (kind === 'diag' ? dlgDiag(f) : (kind === 'walk' ? dlgWalk(f) : (kind === 'rload' ? dlgRload() : (kind === 'bpick' ? dlgBpick(f) : kind === 'wpick' ? dlgWpick(f) : (kind === 'reco' ? dlgReco(f) : (kind === 'shopgo' ? dlgShopgo(f) : kind === 'offroute' ? dlgOff(f) : dlgPop(f))))))));
   var out = { ok: true, v: 1, screen: kind === 'walk' ? 'walk' : 'dlg', bg: d.bg, head: d.head, body: d.body, info: d.info };
   if (d.dlg) out.dlg = d.dlg;
   if (d.foot) out.foot = d.foot;

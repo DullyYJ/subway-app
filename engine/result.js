@@ -215,7 +215,7 @@ function resLiveFacts(r) {
     w = { d: wd };
   }
   var dt = null, dq = (L.dt && typeof L.dt === 'object') ? L.dt : null;                  // s320 역까지 이동 중: 남은 거리(m) · 예상 초 · 이름 — 타임라인이 버스 정류장을 접고 '내 위치 → 역'으로 보인다
-  if (dq && (isFinite(Number(dq.d)) || isFinite(Number(dq.s)))) dt = { n: String(dq.n == null ? '' : dq.n).slice(0, 14), d: isFinite(Number(dq.d)) ? Math.max(0, Math.round(Number(dq.d))) : null, s: isFinite(Number(dq.s)) ? Math.max(0, Math.round(Number(dq.s))) : null, a: dq.a ? 1 : 0 };
+  if (dq && (isFinite(Number(dq.d)) || isFinite(Number(dq.s)))) dt = { n: String(dq.n == null ? '' : dq.n).slice(0, 14), d: isFinite(Number(dq.d)) ? Math.max(0, Math.round(Number(dq.d))) : null, s: isFinite(Number(dq.s)) ? Math.max(0, Math.round(Number(dq.s))) : null, a: dq.a ? 1 : 0 , i: isFinite(Number(dq.i)) ? Math.floor(Number(dq.i)) : null, c: dq.c ? 1 : 0 };      // s511: 차량 이동(c) · 경유지 노드(i)
   return { pn: (f != null && f >= 1) ? { f: f, t: t, r: ratio } : null, w: w, na: na.length ? na : null, dt: dt };
 }
 function resMeters(la1, lo1, la2, lo2) {
