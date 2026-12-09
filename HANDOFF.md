@@ -4656,3 +4656,10 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - **앱**: `ShellActivity.carAsk/carAskOpen/carPick/carPickOpen` · `dl.car`(DLG_CAR) · `startRide` 가 carKey(2분 · 같은 경로 · 탭)면 `RideCore.withCar` 로 r.car 를 실어 `rideStartPicked`. 차로 가는 동안 계산 · 글은 엔진.
 - **시험**: ride_car(새 4) · ride_local s511 자바=JS 걸음마다 같은 답(strict) · ride_start_engine +7 · rhead_engine +2 · dialog_engine(wpick) · shell_native +1(149) · ShellJvmTest withCar · 전체 88개 통과.
 - **한계 · 다음**: 경로 확정 전에만(안내 중 차로 바꾸기는 아직). 도착 예상은 거리 추정(카카오 길찾기 키가 있으면 바꿀 수 있다). 경유지가 버스 구간 중간이면 그 정류장의 실시간 도착은 없다(계획 시각). iOS 는 아직.
+
+## 2026-12-09 s512 — 고르기 창 글자 80% · 꾹 누르기 창 바로 · 차량 [탑승] 버튼
+- **YJ**: 버스 고르기 창 스크린샷 + "글자가 너무 커, 현재의 80%로" · "팝업이 너무 늦게 떠, 꾹 누르고 1초로" · "자동차 탑승 버튼이 없어".
+- **글자**(`dialog.js` dlgBpick · dlgWpick, `route-v2-2026-12-09s512`): 글자 크기 · 카드 안쪽 여백 0.8배(제목 15.2 · 줄 13.6/10.8 등). 결과 화면 · 확정 · 꾹 누르기 · 경유지 창 모두.
+- **창 속도**: 꾹 누르기는 이미 1초(TRK_LP_MS) — 늦은 건 누른 뒤 서버(정류장 도착정보) 기다림. 결과가 뜰 때 `rideWarm` 이 `lpWarm` 으로 출발점 창(buspick lp+car)과 첫 버스 다시 고르기 창(lp)을 미리 받아 둔다(25초 · 한 번 쓰면 버림) → 1초에 바로. 낡았으면 예전처럼 받아서(토스트 '출발 방법을 불러오고 있어요').
+- **차량 [탑승]**(대기 엔진 JS + 자바 같은 포팅): 차량 이동 중 탑승 시트 줄(overlay.rs) — 타기 전 `board` '○○까지 차량 이동' · kick '차량 탑승 예정' · [탑승] · mode 'car' · 칩 '차량 이동'(보라). [탑승](act press) → `st.dt.on` · 줄이 `wait` 알약 '차로 이동 중 · 2.3km · 약 7분'(dt.ld · dt.le). 처음 탈 차 대기는 걸지 않는다(500m 안에서 예전대로). 앱 `RsSheetView.carGlyph`(자동차 그림).
+- **시험**: ride_car +1(5) · ride_local s511(+[탑승] 걸음) 자바=JS · dialog_engine · shell_native +1(150).
