@@ -188,6 +188,11 @@ public final class RideCore {
     public static String startBody(int cap, String facts, java.util.List<String> allowedOff, boolean pfLive, long pickMs) { return startBody(cap, facts, allowedOff, pfLive, pickMs, ""); }
 
     /** pickNo: 같은 구간을 가는 버스가 여러 번호일 때 사용자가 팝업에서 고른 번호(없으면 ""). 엔진이 그 번호로 안내하도록 r.pick.no 로 실어 보낸다(번호를 바꿔 계산하는 것은 엔진). */
+    /** s511: 차량 이동 — 시작 본문의 r 에 경유지 노드 번호(car)를 싣는다(엔진이 그 경유지까지 차로 · 거기서부터 대중교통으로 안내). r 이 없으면 그대로. */
+    public static String withCar(String body, int carI) {
+        if (body == null || carI < 1 || !body.endsWith("}}") || body.indexOf("\"r\":null") >= 0) return body;
+        return body.substring(0, body.length() - 2) + ",\"car\":" + carI + "}}";
+    }
     public static String startBody(int cap, String facts, java.util.List<String> allowedOff, boolean pfLive, long pickMs, String pickNo) {
         String f = facts == null || facts.length() < 2 ? "null" : facts;
         if (!"null".equals(f) && allowedOff != null && !allowedOff.isEmpty() && f.endsWith("}")) {

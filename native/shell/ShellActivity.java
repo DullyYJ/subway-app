@@ -1798,7 +1798,8 @@ public class ShellActivity extends Activity {
             if (which != 2) swc.note(a);                          // 칩을 눌러 고른 칸도 적어 둔다 — 그 칸 화면이 오기 전에 밀어도 거기서부터 넘어간다
             if (which == 2 && !deb.gate("tab:" + a.a + ":" + a.v, Debounce.TAP_MS)) return;          // 같은 탭 버튼 연타는 한 번으로
             if ("call".equals(a.a) && ShellCore.RETRY_ACT.equals(a.v)) { if (deb.gate("retry", 600L)) showTab(ShellCore.currentTab(store)); return; }
-            if (which != 2 && "call".equals(a.a) && a.v != null && a.v.startsWith("bp.lp.")) { busRepick(a.v); return; }          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
+            if (which != 2 && "call".equals(a.a) && a.v != null && a.v.startsWith("bp.lp.")) { busRepick(a.v); return; }
+            if (which != 2 && "call".equals(a.a) && "car.lp".equals(a.v)) { carAsk(); return; }          // s511: 출발점을 꾹 눌렀다 — [차량 이동(경유지 선택)](첫 버스 고르기도 함께)          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
             ShellCore.Effect e;
             if (which == 2) e = ShellCore.routeTabs(store, a.a, a.v);
             else if (ShellCore.S_CHAT.equals(screenName())) {
@@ -4698,6 +4699,7 @@ public class ShellActivity extends Activity {
     private android.app.Dialog dlgD;
     private ScreenView dlgV;
     private Runnable dlgOk, dlgNo, dlgAuto;
+    private static final int DLG_CAR = -2;                       // s511: 탈 버스 고르기 카드의 [차량 이동(경유지 선택)]
     private int dlgPick = -1;                                  // 탈 버스 고르기 카드에서 누른 버스 번호(dl.bp.N) — 없으면 -1
     private boolean dlgFetch(String kind) {
         if (dlgJson.containsKey(kind)) return false;
@@ -4785,6 +4787,7 @@ public class ShellActivity extends Activity {
         if (d != dlgD) return;
         if ("dl.keep".equals(v)) return;                                          // s481: 카드 안의 그림을 눌러도 닫지 않는다
         if ("dl.go".equals(v)) v = "dl.ok";                                       // 하차 추천 팝업의 [맛집·쿠팡 보기] → 확인 쪽(열 곳은 그 팝업이 들고 있다)
+        if ("dl.car".equals(v)) { dlgPick = DLG_CAR; v = "dl.ok"; }               // s511: [차량 이동(경유지 선택)]
         if (v != null && v.startsWith("dl.bp.")) {                                 // 탈 버스 고르기: N 번째 버스 → 확인 쪽으로 처리하고 번호는 따로 남긴다
             try { dlgPick = Integer.parseInt(v.substring(6)); } catch (NumberFormatException e) { dlgPick = -1; }
             v = "dl.ok";
@@ -5382,6 +5385,87 @@ public class ShellActivity extends Activity {
         } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
         if (!shown) toast("버스 고르기 창을 띄우지 못했어요");
     }
+    // ── s511 (YJ: "출발점에서 특정 부분까지는 누군가의 차로 이동하고 대중교통을 탈 수도 있으니 — 출발점을 꾹 누르면 버스 선택 창 맨 위에 [차량 이동(경유지 선택)], 누르면 이미 계산된 경로 위
+    //   정류장 · 역에서 경유지를 고르고, 그 부분까지는 네비게이션처럼 GPS 추적 · 도착 반경 500m 에서 대중교통 시각 계산 · 근처에서 탑승/환승 알약"):
+    //   ① 출발점 칸(엔진 lp car.lp)을 꾹 → /ride/buspick view:lp + car:1(첫 구간이 버스면 버스 줄 + 맨 위 [차량 이동], 아니면 [차량 이동] 하나) ② [차량 이동] → /ride/carpick 경유지 카드
+    //   ③ 고르면 r.car 를 실어 경로 확정(startRide → rideStartPicked). 차로 가는 동안의 계산 · 글은 모두 엔진(대기 엔진 차량 이동) — 앱은 그대로 그린다.
+    private boolean carFly;
+    private String carKey = ""; private int carI; private long carAt;
+    static String topAdd(String body, String kv) { return body != null && body.endsWith("}") ? body.substring(0, body.length() - 1) + "," + kv + "}" : ""; }
+    private String carStartBody() { return RideCore.startBody(ShellCore.CAP, home.resultFacts(homeEnv(), ShellCore.theme(store)), RideCore.offKinds(store), "1".equals(store.get(ShellCore.K_PFL, "0"))); }
+    private String carKeyNow() { return rwKeyOf(home.routeId, home.resTab, RideCore.offKinds(store), "1".equals(store.get(ShellCore.K_PFL, "0")), ShellCore.theme(store)); }
+    private void carAsk() {
+        if (!home.hasRoute() || home.riding() || RideService.running || carFly || repickFly || (dlgD != null && dlgD.isShowing())) return;
+        final String body = topAdd(viewBody(carStartBody(), "lp"), "\"car\":1");
+        if (body.length() == 0) return;
+        final int rid = home.routeId; final String key = carKeyNow();
+        carFly = true;
+        Thread t = new Thread(new Runnable() { @Override public void run() {
+            NetPost.Res b = NetPost.post(ShellCore.BASE + "/ride/buspick", body, 7000);
+            final String js = b.status == 200 && b.body != null ? b.body : "";
+            main.post(new Runnable() { @Override public void run() {
+                carFly = false;
+                if (rid != home.routeId || !home.hasRoute() || home.riding() || isFinishing()) return;
+                if (js.indexOf("\"ask\":true") < 0) { toast(js.length() == 0 ? "경로 정보를 받지 못했어요. 잠시 뒤 다시 눌러 주세요" : "이 경로에서는 차로 갈 경유지가 없어요"); return; }
+                carAskOpen(js, key, rid);
+            } });
+        } }, "shell-carask");
+        t.setDaemon(true); t.start();
+    }
+    @SuppressWarnings("unchecked")
+    private void carAskOpen(String js, final String key, final int rid) {
+        final List<Long> ms = new ArrayList<Long>(); final List<String> nos = new ArrayList<String>();
+        try {
+            Object o = ScreenCore.parse(js); Object inf = o instanceof Map ? ((Map<String, Object>) o).get("info") : null;
+            if (inf instanceof Map && ((Map<String, Object>) inf).get("items") instanceof List)
+                for (Object x : (List<Object>) ((Map<String, Object>) inf).get("items")) if (x instanceof Map && ((Map<String, Object>) x).get("ms") instanceof Number) { ms.add(((Number) ((Map<String, Object>) x).get("ms")).longValue()); Object nv = ((Map<String, Object>) x).get("no"); nos.add(nv == null ? "" : String.valueOf(nv)); }
+        } catch (Throwable t) { return; }
+        dlgPick = -1;
+        boolean shown = dlgOpen(js, new Runnable() { @Override public void run() {
+            int ix = dlgPick; dlgPick = -1;
+            if (rid != home.routeId || !home.hasRoute() || home.riding()) return;
+            if (ix == DLG_CAR) { carPick(key, rid); return; }
+            if (ix < 0 || ix >= ms.size()) return;
+            resPickKey = key; resPickMs = ms.get(ix); resPickNo = ix < nos.size() ? nos.get(ix) : ""; resPickAt = System.currentTimeMillis();      // 버스를 골랐다 — s507 처럼 그 버스로 경로 확정
+            startRide();
+        } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
+        if (!shown) toast("창을 띄우지 못했어요");
+    }
+    private void carPick(final String key, final int rid) {
+        if (carFly) return;
+        final String body = carStartBody();
+        carFly = true;
+        Thread t = new Thread(new Runnable() { @Override public void run() {
+            NetPost.Res b = NetPost.post(ShellCore.BASE + "/ride/carpick", body, 8000);
+            final String js = b.status == 200 && b.body != null ? b.body : "";
+            main.post(new Runnable() { @Override public void run() {
+                carFly = false;
+                if (rid != home.routeId || !home.hasRoute() || home.riding() || isFinishing()) return;
+                if (js.indexOf("\"ask\":true") < 0) { toast(js.length() == 0 ? "경유지를 받지 못했어요. 잠시 뒤 다시 눌러 주세요" : "이 경로에서는 차로 갈 경유지가 없어요"); return; }
+                carPickOpen(js, key, rid);
+            } });
+        } }, "shell-carpick");
+        t.setDaemon(true); t.start();
+    }
+    @SuppressWarnings("unchecked")
+    private void carPickOpen(String js, final String key, final int rid) {
+        final List<Integer> idx = new ArrayList<Integer>(); final List<String> nms = new ArrayList<String>();
+        try {
+            Object o = ScreenCore.parse(js); Object inf = o instanceof Map ? ((Map<String, Object>) o).get("info") : null;
+            if (inf instanceof Map && ((Map<String, Object>) inf).get("items") instanceof List)
+                for (Object x : (List<Object>) ((Map<String, Object>) inf).get("items")) if (x instanceof Map && ((Map<String, Object>) x).get("i") instanceof Number) { idx.add(((Number) ((Map<String, Object>) x).get("i")).intValue()); Object nv = ((Map<String, Object>) x).get("name"); nms.add(nv == null ? "" : String.valueOf(nv)); }
+        } catch (Throwable t) { return; }
+        if (idx.isEmpty()) { toast("이 경로에서는 차로 갈 경유지가 없어요"); return; }
+        dlgPick = -1;
+        boolean shown = dlgOpen(js, new Runnable() { @Override public void run() {
+            int ix = dlgPick; dlgPick = -1;
+            if (ix < 0 || ix >= idx.size() || rid != home.routeId || !home.hasRoute() || home.riding()) return;
+            carKey = key; carI = idx.get(ix); carAt = System.currentTimeMillis();
+            if (ix < nms.size() && nms.get(ix).length() > 0) toast(nms.get(ix) + "까지 차로 가는 경로로 확정할게요");
+            startRide();                                                                  // 경로 확정(권한 확인부터 — 확정 쪽이 고른 경유지를 꺼내 쓴다)
+        } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
+        if (!shown) toast("경유지 창을 띄우지 못했어요");
+    }
     /** 확정 전에 꾹 눌러 고른 갈아탈 버스가 있으면 새 안내에 끼운다(같은 경로 · 탭 · 2분 안). */
     private void repickApply(int rid) {
         if (repickKey.length() == 0) return;
@@ -5419,6 +5503,11 @@ public class ShellActivity extends Activity {
         final String body = RideCore.startBody(ShellCore.CAP, facts, off, pfl);
         final int rid = home.routeId;
         final String gxO = home.sendName(HomeCore.START), gxD = home.sendName(HomeCore.DEST);          // 이용 지표용(역 이름만 서버가 받는다)
+        if (carKey.length() > 0) {                                               // s511: 차량 이동 경유지를 골랐다 — 그 경유지를 실어 시작(버스를 다시 묻지 않는다)
+            String ck = carKey; int ci = carI; boolean fresh = System.currentTimeMillis() - carAt < RES_PICK_FRESH_MS;
+            carKey = "";
+            if (fresh && ck.equals(rwKeyOf(rid, home.resTab, off, pfl, ShellCore.theme(store)))) { gxRide(gxO, gxD); rideStartPicked(RideCore.withCar(body, ci), rid, "차량 이동 경로로 안내를 준비하고 있어요"); return; }
+        }
         if (resPickKey.length() > 0) {                                           // s507: 결과 화면 고르기 창에서 버스를 골랐다 — 다시 묻지 않고 그 버스로 시작
             String pk = resPickKey; long pm = resPickMs; String pn = resPickNo; boolean fresh = System.currentTimeMillis() - resPickAt < RES_PICK_FRESH_MS;
             resPickKey = ""; resPickNo = "";
@@ -5485,8 +5574,9 @@ public class ShellActivity extends Activity {
         } }, new Runnable() { @Override public void run() { dlgPick = -1; toast("탑승 안내를 시작하지 않았어요"); } }, 0L);
         if (!shown) rideCommit(txt0, rid);                                                  // 카드를 못 띄우면 예전처럼 바로 시작
     }
-    private void rideStartPicked(final String body, final int rid) {
-        toast("고른 버스로 탑승 안내를 준비하고 있어요");
+    private void rideStartPicked(final String body, final int rid) { rideStartPicked(body, rid, "고른 버스로 탑승 안내를 준비하고 있어요"); }
+    private void rideStartPicked(final String body, final int rid, String msg) {
+        toast(msg);
         new Thread(new Runnable() {
             @Override public void run() {
                 NetPost.Res r = NetPost.post(ShellCore.BASE + "/ride/start", body, 12000);

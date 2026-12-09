@@ -137,6 +137,9 @@ final class RideStandbyJ {
         // s432: 계획한 승차역 대신 같은 노선의 앞 역에서 타기로 옮겼으면(eta.skipBd = {from, to}) 그 구간의 승차 노드를 to 로
         Object sk = eta == null ? null : eta.get("skipBd");
         if (sk != null) for (Leg L : out) if ("sub".equals(L.mode) && L.bi == (int) gn(sk, "from") && gn(sk, "to") > L.bi && gn(sk, "to") < L.ai && at(nodes, (int) gn(sk, "to")) != null) { L.bi = (int) gn(sk, "to"); L.name = or(g(at(nodes, L.bi), "name"), ""); break; }
+        // s511: 차로 간 경유지(eta.carBd)가 어떤 구간의 중간이면 그 구간의 승차 노드를 경유지로
+        Object cb = eta == null ? null : eta.get("carBd");
+        if (cb != null && fin(cb)) { int c = (int) num(cb); for (Leg L : out) if (c > L.bi && c < L.ai && at(nodes, c) != null) { L.bi = c; L.name = or(g(at(nodes, c), "name"), ""); break; } }
         return out;
     }
     static double maxPass(Map<String, Object> eta) {
@@ -477,9 +480,10 @@ final class RideStandbyJ {
     }
     static void xwait(Map<String, Object> st, List<Object> tr, double now, List<Object> notes) {
         Map<String, Object> eta = mm(st.get("eta"));
-        if (st.get("wait") != null || eta == null) { st.remove("xw"); st.remove("xPend"); return; }
+        if (st.get("wait") != null || eta == null || carOn(st)) { st.remove("xw"); st.remove("xPend"); return; }      // s511: 차로 경유지까지 가는 동안은 환승 대기를 걸지 않는다
         List<Leg> legs = legsOf(eta); double pm = maxPass(eta); Leg L = null; int i;
-        for (i = 1; i < legs.size(); i++) { if (pm >= legs.get(i).bi || doneAt(st, legs.get(i).bi)) continue; L = legs.get(i); break; }
+        Object cbo = eta.get("carBd"); double cb = cbo != null && fin(cbo) ? num(cbo) : Double.NaN;
+        for (i = 1; i < legs.size(); i++) { if (pm >= legs.get(i).bi || doneAt(st, legs.get(i).bi)) continue; if (!Double.isNaN(cb) && pm < cb && legs.get(i).bi <= cb) continue; L = legs.get(i); break; }
         if (L == null) { st.remove("xw"); st.remove("xPend"); return; }
         Object etaMs = st.get("etaMs");
         double dep = hasEta(etaMs, L.bi) ? etaAt(etaMs, L.bi) : Double.NaN;
@@ -543,10 +547,11 @@ final class RideStandbyJ {
 
     // ═════════════ s229 역까지 이동 (engine/ride-standby.js rsDt* 의 포팅) ═════════════
     static final double RS_DT_ARRIVE_M = 150, RS_DT_PLATFORM_SEC = 120, RS_DT_TT_WAIT_MS = 10000, RS_DT_FALLBACK_MS = 300000;
-    static final class DtInfo { String name; double distM = Double.NaN, etaSec = Double.NaN; boolean arrived; }
+    static final class DtInfo { String name; double distM = Double.NaN, etaSec = Double.NaN, i = Double.NaN; boolean arrived, car; }
     /** 경로의 첫 지하철 구간 승차 노드(앞에 버스 구간이 있을 때만) — { i, k, name, line, lat, lng } 또는 null */
     static Map<String, Object> dtTarget(Map<String, Object> st) {
         Map<String, Object> eta = st == null ? null : mm(st.get("eta")); if (eta == null) return null;
+        if (carOn(st)) return carTarget(st);
         List<Leg> legs = legsOf(eta); List<Object> nodes = l(eta.get("nodes")); if (nodes == null) nodes = new ArrayList<Object>();
         double pm = maxPass(eta);
         for (int k = 0; k < legs.size(); k++) {
@@ -569,7 +574,8 @@ final class RideStandbyJ {
         Object n = i >= 0 && i < nodes.size() ? nodes.get(i) : null, nx = i + 1 >= 0 && i + 1 < nodes.size() ? nodes.get(i + 1) : null;
         if (!truthy(n) || !truthy(g(n, "isSub")) || truthy(g(n, "isBus")) || !truthy(g(n, "lineName")) || !truthy(g(n, "name"))) return null;
         Object tzo = mm(st.get("eta")).get("tzOffsetMin");
-        double tz = tzo != null && fin(tzo) ? num(tzo) : 540, at0 = num(req.get("nowMs")) + RS_DT_PLATFORM_SEC * 1000;
+        Map<String, Object> dq = mm(st.get("dt")); double base0 = truthy(dq.get("car")) && has(dq.get("eta")) ? Math.max(num(dq.get("eta")), num(req.get("nowMs"))) : num(req.get("nowMs"));      // s511: 차로 가는 중이면 경유지 도착 예상 시각 기준
+        double tz = tzo != null && fin(tzo) ? num(tzo) : 540, at0 = base0 + RS_DT_PLATFORM_SEC * 1000;
         return obj("i", i, "line", g(n, "lineName"), "from", g(n, "name"), "to", truthy(nx) && truthy(g(nx, "name")) ? g(nx, "name") : "", "atMin", Math.floor((((at0 / 60000 + tz) % 1440) + 1440) % 1440), "baseMs", at0);
     }
     static void dtActStart(Map<String, Object> st, double now, List<Object> notes) {
@@ -626,12 +632,63 @@ final class RideStandbyJ {
         st.remove("dt");
         notes.add("역까지 이동 끝 — " + str(tg.get("name")) + " " + ("tt".equals(src) ? "시각표 가장 빠른 열차" : "plan".equals(src) ? "계획 시각표" : "승강장 도착 뒤 5분") + "으로 이어 붙임");
     }
+    // ═════════════ s511 차량 이동(경유지) (engine/ride-standby.js rsCar* 의 포팅) ═════════════
+    static final double RS_CAR_NEAR_M = 500, RS_CAR_ROAD = 1.35, RS_CAR_BUS_LEAD_MS = 60000;
+    static boolean carOn(Map<String, Object> st) { Map<String, Object> dt = st == null ? null : mm(st.get("dt")); return dt != null && truthy(dt.get("car")); }
+    static double carSpeed(double roadM) { return roadM < 1500 ? 5.5 : (roadM < 5000 ? 7.5 : (roadM < 15000 ? 9.7 : 12.5)); }
+    static double carEtaSec(double effM) { double road = Math.max(0, effM) * RS_CAR_ROAD; return round(road / carSpeed(road)); }
+    static Map<String, Object> carTarget(Map<String, Object> st) {
+        Map<String, Object> dt = mm(st.get("dt")), eta = mm(st.get("eta")); int i = (int) num(dt.get("i"));
+        Map<String, Object> s = stopOf(st, i); List<Object> nodes = eta == null ? null : l(eta.get("nodes")); Object n = nodes == null ? null : at(nodes, i);
+        if (!truthy(n) || !(truthy(g(n, "isSub")) || truthy(g(n, "isBus"))) || s == null || !has(s.get("lat")) || !has(s.get("lng"))) return null;
+        String nm = or(g(n, "name"), ""); boolean sub = truthy(g(n, "isSub")) && !truthy(g(n, "isBus"));
+        return obj("i", i, "k", -1, "name", sub && nm.length() > 0 && !nm.endsWith("역") ? nm + "역" : nm, "line", or(g(n, "lineName"), ""), "lat", s.get("lat"), "lng", s.get("lng"), "car", 1, "sub", sub);
+    }
+    static DtInfo carTick(Map<String, Object> st, Map<String, Object> tg, List<Object> tr, double now, Map<String, Object> req, List<Object> notes) {
+        Map<String, Object> dt = mm(st.get("dt")); Object q = tr.isEmpty() ? null : tr.get(tr.size() - 1);
+        DtInfo info = new DtInfo(); info.name = str(tg.get("name")); info.arrived = truthy(dt.get("arr")); info.car = true; info.i = num(tg.get("i"));
+        if (q != null) {
+            double d = rsHav(num(at(q, 1)), num(at(q, 2)), num(tg.get("lat")), num(tg.get("lng")));
+            double acc = at(q, 3) != null && fin(at(q, 3)) ? Math.min(num(at(q, 3)), 50) : 0, eff = Math.max(0, d - acc);
+            info.distM = round(eff); info.etaSec = carEtaSec(eff);
+            if (!truthy(dt.get("arr")) && eff <= RS_CAR_NEAR_M && now - num(at(q, 0)) <= 30000) { dt.put("arr", now); dt.put("eta", now + info.etaSec * 1000); info.arrived = true; notes.add("경유지 500m 안(" + info.name + " " + ns(round(eff)) + "m) — 대중교통 시각 계산"); }
+        }
+        if (truthy(dt.get("arr"))) {
+            Map<String, Object> tq = req == null ? null : mm(req.get("dtTT")), tt = tq != null && num(tq.get("i")) == num(dt.get("i")) ? tq : null;
+            if (!truthy(tg.get("sub")) || tt != null || now - num(dt.get("arr")) >= RS_DT_TT_WAIT_MS) { carEnd(st, tg, now, tt, notes); return null; }
+        }
+        return info;
+    }
+    static void carEnd(Map<String, Object> st, Map<String, Object> tg, double now, Map<String, Object> tt, List<Object> notes) {
+        Map<String, Object> eta = mm(st.get("eta")), dt = mm(st.get("dt")); if (dt == null) dt = obj();
+        List<Object> nodes = l(eta.get("nodes")); if (nodes == null) nodes = new ArrayList<Object>();
+        int bi = (int) num(tg.get("i")), j; Object tzo = eta.get("tzOffsetMin"); boolean sub = truthy(tg.get("sub"));
+        double tz = tzo != null && fin(tzo) ? num(tzo) : 540;
+        double arrMs = has(dt.get("eta")) ? Math.max(num(dt.get("eta")), now) : now, plat = arrMs + (sub ? RS_DT_PLATFORM_SEC * 1000 : RS_CAR_BUS_LEAD_MS);
+        Object etaMs = st.get("etaMs"); double planDep = etaMs != null && hasEta(etaMs, bi) ? etaAt(etaMs, bi) : Double.NaN, dep = Double.NaN; String src = "";
+        if (sub && tt != null && num(tt.get("i")) == bi && has(tt.get("depMin")) && tt.get("nowM") != null) {
+            double dd = num(tt.get("depMin")) - num(tt.get("nowM")); if (dd < -720) dd += 1440; if (dd > 720) dd -= 1440;
+            if (dd >= 0 && dd <= 45) { dep = (plat - (plat % 60000)) + dd * 60000 + 30000; if (dep < plat) dep = plat; src = "tt"; }
+        }
+        if (Double.isNaN(dep)) { if (!Double.isNaN(planDep) && planDep >= plat) { dep = planDep; src = "plan"; } else { dep = plat + (sub ? RS_DT_FALLBACK_MS : 0); src = "wait"; } }
+        Object nb = at(nodes, bi);
+        if (nb != null && has(g(nb, "planMin"))) {
+            double pm0 = gn(nb, "planMin"), delta = dtPlanMin(dep, tz, pm0) - pm0;
+            for (j = bi; j < nodes.size(); j++) { Map<String, Object> nd = mm(nodes.get(j)); if (nd != null && has(nd.get("planMin"))) nd.put("planMin", num(nd.get("planMin")) + delta); }
+            List<Object> em = l(etaMs);
+            if (em != null) for (j = bi; j < em.size(); j++) if (has(em.get(j))) em.set(j, num(em.get(j)) + delta * 60000);
+        }
+        st.remove("dt"); st.remove("waitChk"); st.remove("waitT0");
+        st.put("carDone", obj("at", now, "i", bi, "dep", dep, "src", src)); st.put("offOn", 0.0); st.put("offAlertAt", 0.0); st.put("rsOpen", now + 20000);
+        notes.add("차량 이동 끝 — " + str(tg.get("name")) + " " + ("tt".equals(src) ? "시각표 첫 열차" : "plan".equals(src) ? "계획 시각" : (sub ? "승강장 도착 뒤 5분" : "도착 1분 뒤")) + "으로 맞춤 · 처음 탈 차 대기로");
+    }
     static DtInfo dtTick(Map<String, Object> st, List<Object> tr, double now, Map<String, Object> req, List<Object> notes) {
         Map<String, Object> dt = mm(st.get("dt")); if (dt == null) return null;
         Map<String, Object> tg = dtTarget(st);
         if (tg == null || num(tg.get("i")) != num(dt.get("i"))) { st.remove("dt"); notes.add("역까지 이동 해제(경로가 바뀌었거나 이미 지남)"); return null; }
+        if (truthy(dt.get("car"))) return carTick(st, tg, tr, now, req, notes);
         Object q = tr.isEmpty() ? null : tr.get(tr.size() - 1);
-        DtInfo info = new DtInfo(); info.name = str(tg.get("name")); info.arrived = truthy(dt.get("arr"));
+        DtInfo info = new DtInfo(); info.name = str(tg.get("name")); info.arrived = truthy(dt.get("arr")); info.i = num(tg.get("i"));
         if (q != null) {
             double d = rsHav(num(at(q, 1)), num(at(q, 2)), num(tg.get("lat")), num(tg.get("lng")));
             double acc = at(q, 3) != null && fin(at(q, 3)) ? Math.min(num(at(q, 3)), 50) : 0, eff = Math.max(0, d - acc), mps = 0; Object o = null;
@@ -657,6 +714,7 @@ final class RideStandbyJ {
         if (info == null) return "";
         if (Double.isNaN(info.distM)) return info.name + "까지 이동 중";
         double mins = Math.max(1, round(info.etaSec / 60));
+        if (info.car) return info.arrived ? info.name + " 곧 도착 · 탈 차 시각 맞추는 중" : "차로 " + info.name + "까지 " + dtKm(info.distM) + " · 약 " + ns(mins) + "분";      // s511
         return info.arrived ? info.name + " 도착 · 가장 빠른 열차로 바꾸는 중" : info.name + "까지 " + dtKm(info.distM) + " · 약 " + ns(mins) + "분";
     }
 
@@ -1655,6 +1713,7 @@ final class RideStandbyJ {
     }
     static void wait(Map<String, Object> st, List<Object> tr, double now, List<Object> notes) {
         Map<String, Object> eta = mm(st.get("eta"));
+        if (carOn(st)) return;                                           // s511: 차로 경유지까지 가는 동안은 처음 탈 차 대기를 걸지 않는다
         waitInit(st, tr, now, notes, false);
         Map<String, Object> w = mm(st.get("wait")); if (w == null) return;
         int k; Object q, last = null; double d;
@@ -2110,7 +2169,7 @@ final class RideStandbyJ {
         // 1.7) s229 역까지 이동
         DtInfo dtInfo = null;
         if (st.get("dt") != null) { dtInfo = dtTick(st, tr, now, req, notes); if (st.get("dt") == null && st.get("dtDone") != null && num(mm(st.get("dtDone")).get("at")) == now) xwait(st, tr, now, notes); }
-        boolean dtHold = st.get("dt") != null || (st.get("dtDone") != null && st.get("xw") != null && num(mm(st.get("xw")).get("i")) == num(mm(st.get("dtDone")).get("i")))
+        boolean dtHold = st.get("dt") != null || (st.get("carDone") != null && st.get("wait") == null && now - num(mm(st.get("carDone")).get("at")) < 15000) || (st.get("dtDone") != null && st.get("xw") != null && num(mm(st.get("xw")).get("i")) == num(mm(st.get("dtDone")).get("i")))
             || (st.get("xw") != null && "sub".equals(mm(st.get("xw")).get("mode")) && st.get("xAl") != null && num(st.get("xAl")) == num(mm(st.get("xw")).get("i")) && !(st.get("xFree") != null && num(st.get("xFree")) == num(mm(st.get("xw")).get("i"))));      // s266: 환승역 승강장에서 열차를 기다리는 동안은 위치가 통과(탑승)로 잡히지 않게
         // s471: 환승 대기 중 시각표 다음 차를 못 구하면(xFree) 승차 노드는 영점만으로 통과로 적지 않는다(엔진 xfNode 와 같다)
         Map<String, Object> xwM = mm(st.get("xw"));
@@ -2340,7 +2399,7 @@ final class RideStandbyJ {
         Map<String, Object> result = obj("v", 1, "state", st, "ongoing", obj("title", ongoingTitle, "text", text), "row", row, "alert", al.alert, "off", offActive && !done ? offOut(st, now) : null, "done", done, "quit", quit, "curIdx", showIdx, "overlay", overlay, "reco", reco, "view", view,
             "pos", rpos != null ? posOut(rpos) : null,
             "arr", r.get("arr"), "zero", zero, "nextMs", done ? stepMs : nextMsV, "motion", motion, "ask", askBl != null ? obj("kind", "boardlive", "body", askBl) : (askRt != null ? obj("kind", "boardlive", "body", askRt) : null), "notes", notes);
-        if (dtInfo != null && !done) result.put("dt", obj("n", dtInfo.name, "d", dtInfo.distM, "s", dtInfo.etaSec, "a", dtInfo.arrived ? 1 : 0));
+        if (dtInfo != null && !done) result.put("dt", obj("n", dtInfo.name, "d", dtInfo.distM, "s", dtInfo.etaSec, "a", dtInfo.arrived ? 1 : 0, "i", dtInfo.i, "c", dtInfo.car ? 1 : 0));
         return result;
     }
 }
