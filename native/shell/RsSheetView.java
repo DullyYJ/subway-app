@@ -144,6 +144,17 @@ public final class RsSheetView extends View {
     }
 
     /** 탈것 그림(웹 _RS_ICON 을 단순화): 금색 몸 + 카드 색 창 · 불빛 · 다리. */
+    /** s512: 차량 이동 줄의 자동차(옆모습) — 차체 · 지붕 창 · 바퀴 둘. 버스 · 지하철 그림과 같은 금색. */
+    private void carGlyph(Canvas cv, float cx, float cy) {
+        int gold = col(ScreenView.R_GOLD), bg = col(ScreenView.R_CARD2);
+        p.setStyle(Paint.Style.FILL); p.setColor(gold);
+        rf.set(cx - 6f, cy - 8f, cx + 5f, cy - 1f); cv.drawRoundRect(rf, 3f, 3f, p);           // 지붕
+        rf.set(cx - 11f, cy - 3f, cx + 11f, cy + 5f); cv.drawRoundRect(rf, 3f, 3f, p);         // 차체
+        p.setColor(bg); rf.set(cx - 4.5f, cy - 6.5f, cx - 0.8f, cy - 2.2f); cv.drawRoundRect(rf, 1f, 1f, p);
+        rf.set(cx + 0.8f, cy - 6.5f, cx + 3.6f, cy - 2.2f); cv.drawRoundRect(rf, 1f, 1f, p);   // 창 둘
+        cv.drawCircle(cx - 5.5f, cy + 5.5f, 3.4f, p); cv.drawCircle(cx + 5.5f, cy + 5.5f, 3.4f, p);
+        p.setColor(gold); cv.drawCircle(cx - 5.5f, cy + 5.5f, 2.2f, p); cv.drawCircle(cx + 5.5f, cy + 5.5f, 2.2f, p);   // 바퀴
+    }
     private void glyph(Canvas cv, float cx, float cy, boolean bus) {
         int gold = col(ScreenView.R_GOLD), bg = col(ScreenView.R_CARD2);
         p.setStyle(Paint.Style.FILL); p.setColor(gold);
@@ -194,7 +205,7 @@ public final class RsSheetView extends View {
         rf.set(w / 2f - 18f, 9f, w / 2f + 18f, 13f); cv.drawRoundRect(rf, 2f, 2f, p);        // 손잡이
         p.setColor(col(ScreenView.R_CARD2));
         rf.set(RsCore.PAD, 25f, RsCore.PAD + 42f, 67f); cv.drawRoundRect(rf, 13f, 13f, p);   // 탈것 칸 42 · 둥근 13
-        glyph(cv, RsCore.PAD + 21f, 46f, "bus".equals(v.rsMode));
+        if ("car".equals(v.rsMode)) carGlyph(cv, RsCore.PAD + 21f, 46f); else glyph(cv, RsCore.PAD + 21f, 46f, "bus".equals(v.rsMode));      // s512: 차량 이동 줄은 자동차 그림
         float tx = RsCore.PAD + 42f + 12f, btnX = RsCore.btn(v, w)[0], right = btnX - 12f;
         String kick = v.rsKick.length() > 0 ? v.rsKick : v.rsK;
         text(cv, ell(kick, 12f, true, right - tx), tx, 38f, 12f, true, col(ScreenView.R_GOLD));      // 12px · 700 · 금색

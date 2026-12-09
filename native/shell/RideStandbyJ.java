@@ -650,7 +650,7 @@ final class RideStandbyJ {
         if (q != null) {
             double d = rsHav(num(at(q, 1)), num(at(q, 2)), num(tg.get("lat")), num(tg.get("lng")));
             double acc = at(q, 3) != null && fin(at(q, 3)) ? Math.min(num(at(q, 3)), 50) : 0, eff = Math.max(0, d - acc);
-            info.distM = round(eff); info.etaSec = carEtaSec(eff);
+            info.distM = round(eff); info.etaSec = carEtaSec(eff); dt.put("ld", info.distM); dt.put("le", info.etaSec);      // s512
             if (!truthy(dt.get("arr")) && eff <= RS_CAR_NEAR_M && now - num(at(q, 0)) <= 30000) { dt.put("arr", now); dt.put("eta", now + info.etaSec * 1000); info.arrived = true; notes.add("경유지 500m 안(" + info.name + " " + ns(round(eff)) + "m) — 대중교통 시각 계산"); }
         }
         if (truthy(dt.get("arr"))) {
@@ -732,7 +732,8 @@ final class RideStandbyJ {
         if (fin(req.get("rcDis"))) { double rd = num(req.get("rcDis")); if (rd > 0) st.put("rcDis", rd); else if (rd < 0 && mm(st.get("rcAd")) != null) st.put("rcDis", mm(st.get("rcAd")).get("at")); }      // s258: -1 = 지금 보이는 추천 줄 닫기(JS 와 같다)
         if (fin(req.get("rcRetry")) && num(req.get("rcRetry")) == 1 && truthy(st.get("recoKey"))) { st.put("recoKey", ""); st.put("recoAt", 0.0); }      // s258: 추천을 못 보냈으면 다시 판정(JS 와 같다)
         Object a = req.get("act");
-        if ("press".equals(a) && st.get("wait") == null && st.get("xw") == null && st.get("xPend") == null && !st.containsKey("waitChk")) waitInit(st, trailOf(st), now, notes, true);      // s337
+        if ("press".equals(a) && carOn(st)) { Map<String, Object> cdt = mm(st.get("dt")); if (!truthy(cdt.get("on"))) { cdt.put("on", now); notes.add("차량 탑승(" + str(cdt.get("name")) + "까지)"); } }      // s512
+        else if ("press".equals(a) && st.get("wait") == null && st.get("xw") == null && st.get("xPend") == null && !st.containsKey("waitChk")) waitInit(st, trailOf(st), now, notes, true);      // s337
         Map<String, Object> xw = mm(st.get("xw"));
         if ("detour".equals(a)) dtActStart(st, now, notes);
         else if ("open".equals(a) || "pill".equals(a)) { st.put("rsOpen", now + 20000); if (xw != null) xw.put("shr", Boolean.FALSE); if (st.get("wait") != null) mm(st.get("wait")).put("shr", Boolean.FALSE); }
@@ -1182,6 +1183,13 @@ final class RideStandbyJ {
             Map<String, Object> uo = mk("undo", kk, un, "되돌리기");
             if (truthy(un0)) { rich(uo, nodes, st, r, now, uwi, now, truthy(u0.get("x")), false); uo.put("k", kk); uo.put("bar", -1.0); }
             return uo;
+        }
+        if (carOn(st)) {                                                  // s512: 차량 이동 — 타기 전엔 [탑승] · 누른 뒤엔 남은 거리 · 도착 예상 알약
+            Map<String, Object> cd = mm(st.get("dt")); String cn = or(cd.get("name"), ""); boolean on = truthy(cd.get("on"));
+            Map<String, Object> co = mk(on ? "wait" : "board", cn + "까지 차량 이동", cn, on ? "" : "탑승");
+            co.put("mode", "car"); co.put("chip", "차량 이동"); co.put("cbg", "#5e5ce6"); co.put("cfg", "#ffffff");
+            co.put("kick", on ? (cd.get("ld") != null ? "차로 이동 중 · " + dtKm(num(cd.get("ld"))) + " · 약 " + ns(Math.max(1, round((cd.get("le") != null ? num(cd.get("le")) : 0.0) / 60.0))) + "분" : "차로 이동 중") : "차량 탑승 예정");
+            return co;
         }
         if (st.get("wait") != null) {
             Map<String, Object> w = mm(st.get("wait")); int wi = (int) num(w.get("i")); Object wn = wi >= 0 && wi < nodes.size() ? nodes.get(wi) : null;

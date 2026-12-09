@@ -5274,6 +5274,7 @@ public class ShellActivity extends Activity {
                         resPickWarm(body, key, rid);                                          // s507: 결과 화면에서 바로 탈 버스 고르기(번호가 둘 이상일 때만 · 경로 · 탭마다 한 번)
                     }
                     synchronized (rwLock) { if (key.equals(rwWant)) { rwKey = key; rwStart = txt; rwPick = pick; rwStartAt = t1; rwPickAt = t2; } }
+                    lpWarm(body, key, txt.indexOf("\"bl\":{") >= 0);                       // s512: 꾹 누르기 창(출발점 차량 이동 · 첫 버스 다시 고르기)도 미리 받아 둔다 — 1초 누르면 바로 뜨게
                 } catch (Throwable ignored) {
                 } finally { synchronized (rwLock) { if (key.equals(rwFly)) rwFly = ""; } }
             }
@@ -5319,6 +5320,28 @@ public class ShellActivity extends Activity {
     // ── s508 (YJ: 버스를 잘못 골랐을 때 — 버스 타는 정류장 원을 1~2초 꾹 누르면 버스 고르기 창이 다시 뜨고, 고른 버스로 경로도 다시 맞춘다) ──
     //   엔진 /ride/buspick 에 view:'lp' 를 실어 묻는다(번호 · 대수와 상관없이 · 줄마다 시각). 첫 구간 버스를 확정 전에 고르면 s507 처럼 그 버스로 경로 확정,
     //   갈아타는 버스(또는 안내 중)는 엔진이 번호마다 만든 변경분(leg.patch)을 안내에 끼운다 — 안내 중이면 바로, 확정 전이면 확정할 때.
+    // ── s512 (YJ: "팝업이 너무 늦게 떠 — 꾹 누르고 1초"): 꾹 누르기 창 답을 결과가 뜰 때 미리 받아 둔다(LP_FRESH_MS 안이면 누르는 즉시 그 답으로 띄운다 · 한 번 쓰면 버린다) ──
+    static final long LP_FRESH_MS = 25000L;
+    private String lpCarKey = "", lpCarJs = "", lpBusKey = "", lpBusJs = ""; private long lpCarAt, lpBusAt;
+    /** 뒤 스레드에서 부른다(rideWarm). */
+    private void lpWarm(String body, String key, boolean firstBus) {
+        try {
+            String cb = topAdd(viewBody(body, "lp"), "\"car\":1");
+            NetPost.Res c = cb.length() > 0 ? NetPost.post(ShellCore.BASE + "/ride/buspick", cb, 7000) : null;
+            if (c != null && c.status == 200 && c.body != null && c.body.indexOf("\"ask\":true") >= 0) synchronized (rwLock) { if (key.equals(rwWant)) { lpCarKey = key; lpCarJs = c.body; lpCarAt = System.currentTimeMillis(); } }
+            if (!firstBus) return;
+            String bb = viewBody(body, "lp");
+            NetPost.Res b = bb.length() > 0 ? NetPost.post(ShellCore.BASE + "/ride/buspick", bb, 7000) : null;
+            if (b != null && b.status == 200 && b.body != null && b.body.indexOf("\"ask\":true") >= 0) synchronized (rwLock) { if (key.equals(rwWant)) { lpBusKey = key; lpBusJs = b.body; lpBusAt = System.currentTimeMillis(); } }
+        } catch (Throwable ignored) { }
+    }
+    private String lpTake(boolean car, String key) {
+        synchronized (rwLock) {
+            long now = System.currentTimeMillis();
+            if (car) { if (!key.equals(lpCarKey) || now - lpCarAt > LP_FRESH_MS || lpCarJs.length() == 0) return null; String js = lpCarJs; lpCarJs = ""; lpCarKey = ""; return js; }
+            if (!key.equals(lpBusKey) || now - lpBusAt > LP_FRESH_MS || lpBusJs.length() == 0) return null; String js = lpBusJs; lpBusJs = ""; lpBusKey = ""; return js;
+        }
+    }
     private boolean repickFly;
     private String repickKey = "", repickPatch = ""; private long repickMs, repickAt;
     static String viewBody(String body, String view) { return body != null && body.endsWith("}") ? body.substring(0, body.length() - 1) + ",\"view\":" + ShellCore.q(view) + "}" : ""; }
@@ -5335,6 +5358,7 @@ public class ShellActivity extends Activity {
         final String key = rwKeyOf(rid, home.resTab, off, pfl, th);
         final String body = viewBody((riding || j > 0) ? RideCore.legBody(ShellCore.CAP, facts, j, riding ? RideService.liveArr : null, System.currentTimeMillis()) : RideCore.startBody(ShellCore.CAP, facts, off, pfl), "lp");
         if (body.length() == 0) return;
+        if (!riding && j == 0) { String pre = lpTake(false, key); if (pre != null) { repickOpen(pre, key, rid, false); return; } }      // s512: 미리 받아 둔 답이면 바로
         repickFly = true;
         toast("탈 수 있는 버스를 찾고 있어요");
         Thread t = new Thread(new Runnable() { @Override public void run() {
@@ -5399,6 +5423,8 @@ public class ShellActivity extends Activity {
         final String body = topAdd(viewBody(carStartBody(), "lp"), "\"car\":1");
         if (body.length() == 0) return;
         final int rid = home.routeId; final String key = carKeyNow();
+        { String pre = lpTake(true, key); if (pre != null) { carAskOpen(pre, key, rid); return; } }      // s512: 미리 받아 둔 답이면 바로
+        toast("출발 방법을 불러오고 있어요");
         carFly = true;
         Thread t = new Thread(new Runnable() { @Override public void run() {
             NetPost.Res b = NetPost.post(ShellCore.BASE + "/ride/buspick", body, 7000);
