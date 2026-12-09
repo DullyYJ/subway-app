@@ -701,6 +701,9 @@ function rheadTrackScreen(inp) {
     var mi = rheadTrkMeCell(pts, f.me, f.ra);
     if (mi >= 0 && cells[mi] && cells[mi].ti >= 0) lv = { p: { f: cells[mi].ti, t: cells[mi].ti, r: 0, sn: 1 }, w: null, ea: ea };
   }
+  if (!(f.lv && typeof f.lv === 'object')) {                        // s510 (YJ: 버스를 바꿀 수 있다는 걸 알기 쉽게 — 경로 확정 전에만 잠깐 말풍선): 탑승 안내 전(lv 없음)이면 첫 '꾹 누르기' 칸에 안내 글. 언제 · 얼마나 보일지는 앱이 그린다(경로마다 한 번)
+    for (var li = 0; li < cells.length; li++) if (cells[li].lp) { cells[li].lpt = '꾹 누르면 버스를 교체할 수 있어요'; break; }
+  }
   var node = { t: 'trk', pad: [14, 6, 14, 6], cells: cells };
   var mk = rheadTrkMark(lv, cells);
   if (mk) {

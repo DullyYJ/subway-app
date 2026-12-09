@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-09s509";
+var ENGINE_VERSION = "route-v2-2026-12-09s510";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -21757,6 +21757,9 @@ function rheadTrackScreen(inp) {
   if (!dtOn && !(lv && lv.p)) {                                    // \ud0d1\uc2b9 \ucd94\uc801\uc774 \uc5c6\uc5b4\ub3c4 \uc6f9\ucc98\ub7fc '\ub0b4 \uc704\uce58' \uc810\uc744 \ubcf4\uc5ec \uc900\ub2e4(\ucd9c\ubc1c\uc774 \ub0b4 \uc704\uce58\uba74 \ucc98\uc74c \uce78, \uc544\ub2c8\uba74 \uac00\uae4c\uc6b4 \uc5ed\u00b7\uc815\ub958\uc7a5 \uce78)
     var mi = rheadTrkMeCell(pts, f.me, f.ra);
     if (mi >= 0 && cells[mi] && cells[mi].ti >= 0) lv = { p: { f: cells[mi].ti, t: cells[mi].ti, r: 0, sn: 1 }, w: null, ea: ea };
+  }
+  if (!(f.lv && typeof f.lv === 'object')) {                        // s510 (YJ: \ubc84\uc2a4\ub97c \ubc14\uafc0 \uc218 \uc788\ub2e4\ub294 \uac78 \uc54c\uae30 \uc27d\uac8c \u2014 \uacbd\ub85c \ud655\uc815 \uc804\uc5d0\ub9cc \uc7a0\uae50 \ub9d0\ud48d\uc120): \ud0d1\uc2b9 \uc548\ub0b4 \uc804(lv \uc5c6\uc74c)\uc774\uba74 \uccab '\uafb9 \ub204\ub974\uae30' \uce78\uc5d0 \uc548\ub0b4 \uae00. \uc5b8\uc81c \u00b7 \uc5bc\ub9c8\ub098 \ubcf4\uc77c\uc9c0\ub294 \uc571\uc774 \uadf8\ub9b0\ub2e4(\uacbd\ub85c\ub9c8\ub2e4 \ud55c \ubc88)
+    for (var li = 0; li < cells.length; li++) if (cells[li].lp) { cells[li].lpt = '\uafb9 \ub204\ub974\uba74 \ubc84\uc2a4\ub97c \uad50\uccb4\ud560 \uc218 \uc788\uc5b4\uc694'; break; }
   }
   var node = { t: 'trk', pad: [14, 6, 14, 6], cells: cells };
   var mk = rheadTrkMark(lv, cells);
