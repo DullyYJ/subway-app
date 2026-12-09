@@ -4663,3 +4663,9 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - **창 속도**: 꾹 누르기는 이미 1초(TRK_LP_MS) — 늦은 건 누른 뒤 서버(정류장 도착정보) 기다림. 결과가 뜰 때 `rideWarm` 이 `lpWarm` 으로 출발점 창(buspick lp+car)과 첫 버스 다시 고르기 창(lp)을 미리 받아 둔다(25초 · 한 번 쓰면 버림) → 1초에 바로. 낡았으면 예전처럼 받아서(토스트 '출발 방법을 불러오고 있어요').
 - **차량 [탑승]**(대기 엔진 JS + 자바 같은 포팅): 차량 이동 중 탑승 시트 줄(overlay.rs) — 타기 전 `board` '○○까지 차량 이동' · kick '차량 탑승 예정' · [탑승] · mode 'car' · 칩 '차량 이동'(보라). [탑승](act press) → `st.dt.on` · 줄이 `wait` 알약 '차로 이동 중 · 2.3km · 약 7분'(dt.ld · dt.le). 처음 탈 차 대기는 걸지 않는다(500m 안에서 예전대로). 앱 `RsSheetView.carGlyph`(자동차 그림).
 - **시험**: ride_car +1(5) · ride_local s511(+[탑승] 걸음) 자바=JS · dialog_engine · shell_native +1(150).
+
+## 2026-12-09 s513 — 결과 화면 · 첫 버스 꾹 누르기 창에도 [차량 이동]
+- YJ: "차량이동 버튼이 없어"(결과 화면 버스 창 · 버스 정류장 꾹 누르기 창 스크린샷). s511 은 출발점 칸을 꾹 눌렀을 때만 [차량 이동]을 붙였다.
+- 엔진(`ride-start-worker.js`, `route-v2-2026-12-09s513`): `body.car === 2` = 버스 창 맨 위에 [차량 이동] 칸만 더한다(경유지 후보 `rideCarPoints` 가 있을 때 · 갈아타는 버스 창(legMode)은 제외). `dialog.js` `f.carKeep` 이면 제목 · 안내 글은 버스 창 그대로.
+- 앱(`ShellActivity.java`): 결과 화면 창(`resPickBody`) · 첫 버스 꾹 누르기(`busRepick` j==0 확정 전 · `lpWarm` 미리 받기)에 `car:2`. 두 창 모두 `DLG_CAR` → `carPick`(경유지 카드). 예전 엔진은 car:2 를 모르므로 칸 없이 예전 그대로.
+- 시험: `ride_start_engine` s513 · `shell_native` s513.
