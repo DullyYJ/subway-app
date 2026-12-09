@@ -4615,3 +4615,20 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - 탈 정류장은 경로 엔진이 고른 첫 버스 정류장(출발지에서 가까운 정류장 규칙) 그대로. 출퇴근 [출근하기/퇴근하기]도 같은 결과 화면이라 같이 적용된다.
 - **시험**: ride_start_engine +10(120) · shell_native +1(146) · dialog_engine 111 · CI 목록 63개 통과.
 - **배포**: 엔진 배포(Actions 'Deploy route-v2 (engine)') + 새 APK. 옛 앱은 view 를 보내지 않아 예전처럼(확정 때 창 — 줄마다 시각만 늘어남). 실기기 미확인. iOS 는 아직(같은 엔진 답을 쓰면 됨).
+
+## 2026-12-09 s508 — 버스 타는 정류장 원을 꾹 누르면 탈 버스 다시 고르기 · 경로도 그 버스로 다시 맞춤
+- **YJ**: "버스를 잘못 설정할 경우를 대비해서 버스를 타는 정류장의 원 부분(빨간색 표시)을 1-2초 누르고 있으면 다시 버스 팝업이 발생해서 다른 버스를 선택할 수 있게 해줘. 이에 따라 경로도 재설정되어야 해" (결과 카드 타임라인의 순환43 승차 정류장 '한진' 원 스크린샷).
+- **엔진**(`route-v2-2026-12-09s508`):
+  - `rhead` 타임라인 칸: 버스 구간을 타는 칸에 `lp:{a:'call',v:'bp.lp.<버스 구간 번호(0부터)>'}`. 앞 구간과 같은 이름이라 합쳐진 정류장은 그 앞 칸에(`cut0`). 이미 지난 칸(ps)은 지운다.
+  - `/ride/buspick` `view:'lp'`: 번호 · 대수와 상관없이 묻는다(auto 없음). 볼 시간 `rideBusLpWin` = 20분 ~ 60분(그 정류장 계획 승차 + 15분). 줄은 `rideBusLpItems`(첫 버스는 지금부터 · 갈아타는 버스는 계획 - 1분 반부터, 6줄). 줄마다 시각(`rideBusTimes`) — 갈아타는 버스도(`rideBusLegAsk` 가 endMs · lastMs · toDest · eg · tz 를 함께, 실시간 승차 시각만큼 밀어서).
+  - leg 없이 물었는데 첫 대중교통이 버스가 아니면 첫 버스 구간(leg 0)으로 묻는다. `rideBusLegAsk({lp:true})` 는 대체 번호가 없어도 답한다(같은 번호 다른 차).
+  - `dlgBpick` `lp:1`: '탈 버스를 다시 골라 주세요' · '<정류장> · (같은 곳으로 가는 )N분 안에 오는 버스' · '고르면 그 버스에 맞춰 경로를 다시 정해요' · [취소].
+- **앱**:
+  - `ScreenCore` trk 칸 `lp` → 본문 칸 `Item.act2`(짧게 누르는 행동은 없다). `ScreenView` 본문 타임라인 위 손가락: 그 칸(가로 밀림 bandX 반영)에 act2 가 있으면 1초(`TRK_LP_MS`) 뒤 진동 + `listener.onAction(act2)` — 움직이면(slop) 취소, 꾹 누른 뒤 놓기는 아무것도 안 한다(mode 4).
+  - `ShellActivity.busRepick`: 확정 전 첫 버스면 startBody, 안내 중이거나 갈아타는 버스면 legBody(안내 중이면 liveArr) + `view:'lp'`. 고르면 —
+    - 안내 중: 엔진 변경분(leg.patch[번호]) → `RideService.busSwap`(s320 과 같은 길) '○번 버스로 경로를 다시 맞췄어요'.
+    - 확정 전 · 첫 버스: s507 `resPick*` → `startRide`(그 버스로 경로 확정).
+    - 확정 전 · 갈아타는 버스: `repick*` 에 담고 `startRide` → `rideCommit` 이 저장 전에 `repickApply` → `RideCore.swapNow`(state 에 바로 끼움). 2분 · 같은 경로 · 탭일 때만.
+- **한계**: 타임라인의 노선 이름 글(예: 순환43)은 경로 결과 그대로 — 다른 번호를 골라도 시각 · 하차 정류장은 안내(state)가 따라가지만 칸 글자는 안 바뀐다(s265 와 같음). iOS 는 아직.
+- **시험**: rhead_engine +2 · ride_start_engine +9 · ScreenJvmTest +2 · shell_native +1(147) · 전체 87개 통과.
+- **배포**: 엔진 배포(Actions 'Deploy route-v2 (engine)') + 새 APK. 옛 앱은 lp 를 읽지 않아 그대로.
