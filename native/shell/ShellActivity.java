@@ -5285,7 +5285,7 @@ public class ShellActivity extends Activity {
     private final java.util.HashSet<String> resAsked = new java.util.HashSet<String>();
     private String resPickKey = "", resPickNo = ""; private long resPickMs, resPickAt;
     static final long RES_PICK_FRESH_MS = 120000L;
-    static String resPickBody(String body) { return body != null && body.endsWith("}") ? body.substring(0, body.length() - 1) + ",\"view\":\"res\"}" : ""; }
+    static String resPickBody(String body) { return body != null && body.endsWith("}") ? body.substring(0, body.length() - 1) + ",\"view\":\"res\",\"car\":2}" : ""; }      // s513: car:2 = 맨 위 [차량 이동] 칸도 함께(경유지 후보가 있을 때 · 제목 그대로)
     /** 뒤 스레드에서 부른다. 이 경로 · 탭에서 처음이면 결과 화면용 고르기 창을 받아 와 띄운다. */
     private void resPickWarm(String body, final String key, final int rid) {
         synchronized (rwLock) { if (!resAsked.add(key)) return; }
@@ -5312,6 +5312,7 @@ public class ShellActivity extends Activity {
         dlgPick = -1;
         return dlgOpen(js, new Runnable() { @Override public void run() {
             int ix = dlgPick; dlgPick = -1;
+            if (ix == DLG_CAR && rid == home.routeId && home.hasRoute() && !home.riding()) { carPick(key, rid); return; }      // s513: [차량 이동(경유지 선택)]
             if (ix < 0 || ix >= ms.size() || rid != home.routeId) return;
             resPickKey = key; resPickMs = ms.get(ix); resPickNo = ix < nos.size() ? nos.get(ix) : ""; resPickAt = System.currentTimeMillis();
             startRide();                                                                  // 고른 버스로 경로 확정(권한 확인부터 — 확정 쪽이 고른 버스를 꺼내 쓴다)
@@ -5330,7 +5331,7 @@ public class ShellActivity extends Activity {
             NetPost.Res c = cb.length() > 0 ? NetPost.post(ShellCore.BASE + "/ride/buspick", cb, 7000) : null;
             if (c != null && c.status == 200 && c.body != null && c.body.indexOf("\"ask\":true") >= 0) synchronized (rwLock) { if (key.equals(rwWant)) { lpCarKey = key; lpCarJs = c.body; lpCarAt = System.currentTimeMillis(); } }
             if (!firstBus) return;
-            String bb = viewBody(body, "lp");
+            String bb = topAdd(viewBody(body, "lp"), "\"car\":2");      // s513: 첫 버스 정류장 꾹 누르기 창에도 맨 위 [차량 이동]
             NetPost.Res b = bb.length() > 0 ? NetPost.post(ShellCore.BASE + "/ride/buspick", bb, 7000) : null;
             if (b != null && b.status == 200 && b.body != null && b.body.indexOf("\"ask\":true") >= 0) synchronized (rwLock) { if (key.equals(rwWant)) { lpBusKey = key; lpBusJs = b.body; lpBusAt = System.currentTimeMillis(); } }
         } catch (Throwable ignored) { }
@@ -5356,7 +5357,9 @@ public class ShellActivity extends Activity {
         final boolean pfl = "1".equals(store.get(ShellCore.K_PFL, "0"));
         final int rid = home.routeId;
         final String key = rwKeyOf(rid, home.resTab, off, pfl, th);
-        final String body = viewBody((riding || j > 0) ? RideCore.legBody(ShellCore.CAP, facts, j, riding ? RideService.liveArr : null, System.currentTimeMillis()) : RideCore.startBody(ShellCore.CAP, facts, off, pfl), "lp");
+        final String body0 = viewBody((riding || j > 0) ? RideCore.legBody(ShellCore.CAP, facts, j, riding ? RideService.liveArr : null, System.currentTimeMillis()) : RideCore.startBody(ShellCore.CAP, facts, off, pfl), "lp");
+        if (body0.length() == 0) return;
+        final String body = (!riding && j == 0) ? topAdd(body0, "\"car\":2") : body0;      // s513: 확정 전 첫 버스 — 맨 위 [차량 이동] 칸도 함께
         if (body.length() == 0) return;
         if (!riding && j == 0) { String pre = lpTake(false, key); if (pre != null) { repickOpen(pre, key, rid, false); return; } }      // s512: 미리 받아 둔 답이면 바로
         repickFly = true;
@@ -5390,6 +5393,7 @@ public class ShellActivity extends Activity {
         dlgPick = -1;
         boolean shown = dlgOpen(js, new Runnable() { @Override public void run() {
             int ix = dlgPick; dlgPick = -1;
+            if (ix == DLG_CAR && !riding && rid == home.routeId && home.hasRoute() && !home.riding()) { carPick(key, rid); return; }      // s513: [차량 이동(경유지 선택)]
             if (ix < 0 || ix >= ms.size() || rid != home.routeId || !home.hasRoute() || riding != home.riding()) return;
             String no = ix < nos.size() ? nos.get(ix) : "";
             if (!patches.isEmpty()) {                                                      // 갈아타는 버스 · 안내 중: 엔진이 만든 그 번호의 변경분
