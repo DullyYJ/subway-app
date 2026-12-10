@@ -45,7 +45,7 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
   const pm = C.contentPrompt('snack', { menu: '국밥', dinner: true });
   ok(pm.length === 8 && pm[0].role === 'system' && /이모지/.test(pm[0].content) && /저녁 시간/.test(pm[0].content) && pm[2].role === 'assistant' && pm[7].content === '메뉴: 국밥', 'AI 지시문(예시 세 개 · 메뉴만 · 역 이름 없음)');
   ok(C.contentSnackOk('출출한 퇴근길엔 따끈한 국밥 어때요?', '국밥') === '출출한 퇴근길엔 따끈한 국밥 어때요?' && C.contentSnackOk('출출한 퇴근길엔 따끈한 라멘 어때요?', '국밥') === null, '메뉴 한 줄: 메뉴 이름이 있어야');
-  ok(C.contentSnackOk('피자를 권해 주세요, 좋은 추억이 될 거예요.', '피자') === null && C.contentSnackOk('당신을 위한 치킨이에요.', '치킨') === null && C.contentSnackOk('치킨 한 마리 먹자', '치킨') === null && C.contentSnackOk('계산에 7분 남았는데도 곱창을 사러 가세요, 힘들었던 하루에 작은 위로를 얻어보세요.', '곱창') === null, '메뉴 한 줄: 어색한 말투 · 반말 · 긴 줄 거절'); }
+  ok(C.contentSnackOk('피자를 권해 주세요, 좋은 추억이 될 거예요.', '피자') === null && C.contentSnackOk('당신을 위한 치킨이에요.', '치킨') === null && C.contentSnackOk('치킨 한 마리 먹자', '치킨') === null && C.contentSnackOk('고단한 하루 끝에 비린내나는 회 한 접시가 달콤해요.', '회') === null && C.contentSnackOk('집에 도착했어요, 피자가 맛있는 퇴근길의 끝이에요.', '피자') === null && C.contentSnackOk('계산에 7분 남았는데도 곱창을 사러 가세요, 힘들었던 하루에 작은 위로를 얻어보세요.', '곱창') === null, '메뉴 한 줄: 어색한 말투 · 반말 · 긴 줄 거절'); }
 
 // 워커 연결: /learn/ev · learnRecoStats · /learn/demand · /content/weekly(가짜 D1 · 가짜 Workers AI)
 (async () => {
@@ -67,7 +67,7 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
         return { results: [] }; } }; return st; },
     async batch() { } };
   let aiCalls = 0;
-  const AI = { async run(model, inp) { aiCalls++; if (model.includes('gemma')) return { response: 'Have a nice day!' }; return { response: '이번 주도 무사히 다녀 줘서 고마워요.' }; } };
+  const AI = { async run(model, inp) { aiCalls++; if (/검사해/.test(inp.messages[0].content)) return { response: '예' }; if (model.includes('gemma-4')) return { response: 'Have a nice day!' }; return { response: '이번 주도 무사히 다녀 줘서 고마워요.' }; } };
   const ctx = { ENGINE_VERSION: 'test', Response, URL, Request, Promise, setTimeout, Date, JSON, Math, String, Number, Array, Object, isFinite };
   vm.createContext(ctx); vm.runInContext(src, ctx);
   const ev = (a, lk, ip) => ctx.handleLearnEv(new Request('https://x/learn/ev', { method: 'POST', body: JSON.stringify({ a, lk }), headers: { 'CF-Connecting-IP': ip } }), { DB });
@@ -80,21 +80,23 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
   const dm = await (await ctx.handleLearnDemand(new Request('https://x/learn/demand?stn=' + encodeURIComponent('계산')), { DB })).json();
   ok(dm.ok && dm.days.join() === '2,0,1' && dm.rows[0].perDay === 3, '/learn/demand 하루 평균 ' + JSON.stringify(dm));
   const wk = await (await ctx.handleContentWeekly(new Request('https://x/content/weekly'), { DB, AI })).json();
-  ok(wk.ok && wk.ready && wk.line === '이번 주도 무사히 다녀 줘서 고마워요.' && /llama/.test(wk.ai) && aiCalls === 2, '주간 카드: 첫 모델 답이 영어면 버리고 다음 모델 ' + JSON.stringify(wk).slice(0, 300));
+  ok(wk.ok && wk.ready && wk.line === '이번 주도 무사히 다녀 줘서 고마워요.' && /gemma-3/.test(wk.ai) && aiCalls === 3, '주간 카드: 첫 모델 답이 영어면 버리고 다음 모델 ' + JSON.stringify(wk).slice(0, 300));
   const wk2 = await (await ctx.handleContentWeekly(new Request('https://x/content/weekly'), { DB, AI })).json();
-  ok(wk2.line === wk.line && aiCalls === 2, '같은 주에는 저장해 둔 카드(AI 다시 안 부름)');
+  ok(wk2.line === wk.line && aiCalls === 3, '같은 주에는 저장해 둔 카드(AI 다시 안 부름)');
   const sv = await ctx.handleContentWeekly(new Request('https://x/content/card.svg'), { DB, AI });
   ok(/image\/svg\+xml/.test(sv.headers.get('Content-Type')) && (await sv.text()).includes('75 호반써밋'), '/content/card.svg');
   const noAi = await (await ctx.handleContentWeekly(new Request('https://x/content/weekly?fresh=1'), { DB })).json();
   ok(noAi.ok && noAi.ready && /함께 다녀 줘서 고마워요/.test(noAi.line) && !noAi.ai, 'Workers AI 가 없으면 정해 둔 글');
   ok(await ctx.contentAiLine({}, 'snack', {}) === null, 'AI 바인딩이 없으면 null');
   { const waits = [], ctxW = { waitUntil(p) { waits.push(p); } };
-    const AI2 = { async run() { return { response: '출출한 퇴근길엔 바삭한 치킨 어때요?' }; } };
+    const AI2 = { async run(m, inp) { return { response: /검사해/.test(inp.messages[0].content) ? '예' : '출출한 퇴근길엔 바삭한 치킨 어때요?' }; } };
     ok(await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '치킨', dinner: false, seed: 3 }) === null && waits.length === 1, '메뉴 줄: 처음엔 줄이 없어 바로 null(기다리지 않음) · 뒤에서 하나 만든다');
     await Promise.all(waits);
     const pk = await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '치킨', dinner: false, seed: 3 });
-    ok(pk && pk.text === '출출한 퇴근길엔 바삭한 치킨 어때요?' && JSON.parse(cache['snack:n:치킨'].v).length === 1, '메뉴 줄: 다음부터는 만들어 둔 줄 ' + JSON.stringify(pk));
-    ok(await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '우산', slot: 'shop' }) === null, '쇼핑 시간대는 AI 줄 없음'); }
+    ok(pk && pk.text === '출출한 퇴근길엔 바삭한 치킨 어때요?' && JSON.parse(cache['snack2:n:치킨'].v).length === 1, '메뉴 줄: 다음부터는 만들어 둔 줄 ' + JSON.stringify(pk));
+    ok(await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '우산', slot: 'shop' }) === null, '쇼핑 시간대는 AI 줄 없음');
+    const AI3 = { async run(m, inp) { return { response: /검사해/.test(inp.messages[0].content) ? '아니오' : '출출한 퇴근길엔 바삭한 피자 어때요?' }; } };
+    ok(await ctx.contentAiLine({ AI: AI3 }, 'snack', { menu: '피자' }) === null, '검사에서 아니오면 쓰지 않는다'); }
 
   // 워커 내장 · 길 · 앱 연결
   const ascii = fs.readFileSync(R('engine/route-v2-worker.ascii.js'), 'utf8');
