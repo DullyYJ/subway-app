@@ -989,6 +989,13 @@ public class ShellJvmTest {
                 RideCore rc455 = new RideCore();
                 ok(!ShellCore.rideWaiting(rc455.lvJson()), "s455: 처음 상태(대기 번호 없음)는 대기 아님");
             }
+            {   // s515 지연 학습: 끝난 여정 본문 — 노선 · 이름 · 계획 분 · 지나간 시각만(출발지 이름 · 좌표 · 궤적 없음)
+                RideCore rl = new RideCore();
+                ok(rl.learnBody(23).equals(""), "s515: 상태가 없으면 보내지 않는다");
+                rl.onStart("{\"ok\":true,\"text\":\"t\",\"state\":{\"v\":1,\"stops\":[{\"i\":1,\"lat\":37.5,\"lng\":126.6,\"arrMs\":1}],\"trail\":[[1,37.5,126.6]],\"eta\":{\"tzOffsetMin\":540,\"nodes\":[{\"name\":\"우리집 101동\",\"isOrigin\":true},{\"name\":\"대성베르힐\",\"isBus\":true,\"lineName\":\"75\",\"planMin\":368},{\"name\":\"호반써밋\",\"isBus\":true,\"lineName\":\"75\",\"planMin\":369}],\"passes\":[{\"idx\":1,\"ms\":1765314480000,\"src\":\"board\"},{\"idx\":2,\"ms\":1765314600000,\"src\":\"gps\"}]}}}");
+                String lb = rl.learnBody(23);
+                ok(lb.contains("\"nodes\":[") && lb.contains("\"n\":\"대성베르힐\"") && lb.contains("\"l\":\"75\"") && lb.contains("\"src\":\"gps\"") && lb.contains("\"tz\":540") && !lb.contains("우리집") && !lb.contains("lat") && !lb.contains("trail"), "s515: 학습 본문 " + lb);
+            }
             {   // s456: 홈 브리핑에 줄 도착 예정 시각 = 엔진이 계산해 둔 state.etaMs 의 마지막 유효 칸(분 단위) — 앱은 옮겨 담기만
                 Object em = ScreenCore.parse("[null,1763241682000,1763242082000.5,null]");
                 ok(RideCore.sceneEta(em) == 1763242080000L && RideCore.sceneEta(ScreenCore.parse("[null,null]")) == 0L && RideCore.sceneEta(ScreenCore.parse("[]")) == 0L && RideCore.sceneEta(null) == 0L && RideCore.sceneEta("x") == 0L, "s456: 마지막 유효 칸을 분으로 내림 · 없으면 0");
