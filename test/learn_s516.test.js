@@ -54,6 +54,7 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
   const reco = {}, dem = {}, cache = {};
   const DB = { prepare(sql) { const st = { sql, args: [], bind(...a) { st.args = a; return st; },
       async run() { if (/INSERT INTO learn_reco/.test(sql)) { const [s, sl, it, sh, op] = st.args, k = [s, sl, it].join('|'); const r = reco[k] || (reco[k] = { st: s, slot: sl, item: it, s: 0, o: 0 }); r.s += sh; r.o += op; }
+        if (/INSERT INTO content_cache/.test(sql) && /CAST/.test(sql)) { const k = st.args[0], c = cache[k]; cache[k] = { v: String((c ? +c.v : 0) + 1), ts: st.args[1] }; return {}; }
         if (/INSERT INTO content_cache/.test(sql)) cache[st.args[0]] = { v: st.args[1], ts: st.args[2] }; return {}; },
       async first() { if (/FROM content_cache/.test(sql)) return cache[st.args[0]] || null; if (/SUM\(trips\)/.test(sql)) return { t: 41 }; return null; },
       async all() {
@@ -95,6 +96,12 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
     const pk = await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '치킨', dinner: false, seed: 3 });
     ok(pk && pk.text === '출출한 퇴근길엔 바삭한 치킨 어때요?' && JSON.parse(cache['snack3:n:치킨'].v).length === 1, '메뉴 줄: 다음부터는 만들어 둔 줄 ' + JSON.stringify(pk));
     ok(await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '우산', slot: 'shop' }) === null, '쇼핑 시간대는 AI 줄 없음');
+    { const day = Object.keys(cache).find(k => k.startsWith('aiday:')); ok(day && +cache[day].v >= 1, 's523: 하루 AI 횟수를 센다 ' + day + ' ' + (day && cache[day].v));
+      cache[day].v = '150'; const w2 = []; await ctx.contentSnackPick({ DB, AI: AI2 }, { waitUntil(p) { w2.push(p); } }, { menu: '라멘', seed: 1 }); await Promise.all(w2);
+      ok(!cache['snack3:n:라멘'] && cache[day].v === '151', 's523: 하루 한도(150번)를 넘으면 그날은 더 만들지 않는다');
+      const full = Array.from({ length: 8 }, (_, i) => '바삭한 치킨 ' + i + '번 어때요?'); cache['snack3:n:치킨'] = { v: JSON.stringify(full), ts: Date.now() }; cache[day].v = '0';
+      const w3 = []; const p3 = await ctx.contentSnackPick({ DB, AI: AI2 }, { waitUntil(p) { w3.push(p); } }, { menu: '치킨', seed: 2 });
+      ok(p3 && p3.text === full[2] && w3.length === 0, 's523: 8줄이 차면 더 만들지 않고 쌓인 줄만 돌려 쓴다'); }
     const AI3 = { async run(m, inp) { return { response: /검사해/.test(inp.messages[0].content) ? '아니오' : '출출한 퇴근길엔 바삭한 피자 어때요?' }; } };
     ok(await ctx.contentAiLine({ AI: AI3 }, 'snack', { menu: '피자' }) === null, '검사에서 아니오면 쓰지 않는다'); }
 
