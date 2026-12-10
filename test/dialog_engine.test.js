@@ -199,9 +199,10 @@ function shopgoChecks() {
 
 {   // s514 (YJ: "아래로 스크롤이 안 돼"): 고르기 창은 제목 · 안내 글만 머리(고정), 카드 줄 · 단추는 본문(스크롤)
   const w = G({ kind: 'wpick', items: Array.from({ length: 20 }, (_, i) => ({ name: '역' + i, line: '인천1호선', sub: 1, hm: '06:1' + (i % 10) })) });
-  ok(w.ok && w.head.length === 2 && w.head.every(n => n.t === 'text') && w.body.filter(n => n.t === 'panel').length === 20 && w.body[w.body.length - 1].t === 'btnrow', 's514: 경유지 창 머리 2줄 · 본문 카드 20 + 취소');
+  ok(w.ok && w.head.length === 2 && w.head.every(n => n.t === 'text') && w.body.filter(n => n.t === 'panel').length === 20 && w.body.every(n => n.t !== 'btnrow') && w.foot && w.foot.length === 1 && w.foot[0].t === 'btnrow' && w.foot[0].items[0].label === '취소', 's514/s525: 경유지 창 머리 2줄 · 본문 카드 20 · 취소는 아래 고정(foot)');
   const b = G({ kind: 'bpick', no: '75', stop: 'x', items: [{ sec: 60, ms: 1 }, { sec: 120, ms: 2 }], car: 1, carKeep: 1, res: 1 });
   ok(b.ok && b.head.every(n => n.t === 'text') && b.body[0].act && b.body[0].act.v === 'dl.car' && b.body.some(n => n.act && n.act.v === 'dl.bp.1'), 's514: 버스 창도 같은 나눔(맨 위 차량 이동은 본문 첫 칸)');
+  ok(b.foot && b.foot[0].t === 'btnrow' && b.body.every(n => n.t !== 'btnrow'), 's525: 버스 창도 아래 단추 줄은 고정(foot)');
   const rc = screenCheck([w, b]); ok(!rc.err && rc.out.every(x => /^OK/.test(x)), 's514: 앱 검증기 통과 ' + (rc.err || rc.out.join(' ')));
 }
 

@@ -48,5 +48,17 @@ t('s512 차량 [탑승]: 타기 전엔 시트 줄이 차량 이동 [탑승], 누
   assert.ok(R.outs[3].state.dt.on && post && post.st === 'wait' && post.mode === 'car' && /^차로 이동 중 · [0-9.]+k?m · 약 \d+분$/.test(post.kick) && !post.bt, JSON.stringify(post));
   assert.ok(!R.outs[3].state.wait, '[탑승]을 눌러도 처음 탈 차 대기를 걸지 않는다');
 });
+t('s525 차량 탑승 시트를 아래로 쓸면(close) 알약으로 접히고 다시 올라오지 않는다 · 알약을 누르면(pill) 다시 펼친다', () => {
+  const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5, acts: { 2: 'close', 8: 'pill' } });
+  assert.strictEqual(R.outs[1].overlay.rs.st, 'board');
+  for (let k = 2; k < 8; k++) assert.ok(R.outs[k].overlay.rs.st === 'wait' && R.outs[k].overlay.rs.mode === 'car', k + ' ' + JSON.stringify(R.outs[k].overlay.rs));
+  assert.strictEqual(R.outs[8].overlay.rs.st, 'board'); assert.strictEqual(R.outs[12].overlay.rs.st, 'board');
+});
+t('s525 차량 장면 재료: 달리면 dt.mv=1, 신호 대기로 서 있으면 mv=0, 다시 달리면 1', () => {
+  const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5, pressAt: 1, halt: [6, 12] });
+  assert.strictEqual(R.outs[4].state.dt.mv, 1, JSON.stringify(R.outs[4].state.dt));
+  assert.strictEqual(R.outs[10].state.dt.mv, 0, JSON.stringify(R.outs[10].state.dt));
+  assert.strictEqual(R.outs[15].state.dt.mv, 1, JSON.stringify(R.outs[15].state.dt));
+});
 console.log('ride_car: pass ' + pass + ' fail ' + fail);
 process.exit(fail ? 1 : 0);

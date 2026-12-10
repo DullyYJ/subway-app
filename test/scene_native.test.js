@@ -23,6 +23,8 @@ const { sceneDecide } = require('../engine/scene.js');
     const bus = [{ name: '출발', isOrigin: true }, { name: '정류장A', isBus: true, lineName: '6001' }, { name: '정류장B', isBus: true, lineName: '6001' }, { name: '정류장C', isBus: true, lineName: '6001' }, { name: '도착' }];
     w(sceneDecide({ nowMs: noon, tzOffsetMin: 540, locked: true, here: 1, boarded: false, key: 'k', nodes: bus }, { temp: 12, rain: 80, txt: '비' }), 'scn_wait_bus_rain');
     w(sceneDecide({ nowMs: noon, tzOffsetMin: 540, locked: true, here: 2, boarded: true, key: 'k', nodes: bus }, { temp: 12, rain: 0, txt: '맑음' }), 'scn_ride_bus');
+    w(sceneDecide({ nowMs: noon, tzOffsetMin: 540, locked: true, here: 0, key: 'c', nodes: bus, car: { n: '정류장B', on: true, mv: true } }, { temp: 12, rain: 0, txt: '맑음' }), 'scn_car_drive');      // s525 오픈카(달림)
+    w(sceneDecide({ nowMs: noon, tzOffsetMin: 540, locked: true, here: 0, key: 'c', nodes: bus, car: { n: '정류장B', on: true, mv: false } }, { temp: 12, rain: 80, txt: '비' }), 'scn_car_stop');      // s525 오픈카(신호 대기)
     w(sceneDecide({ nowMs: noon, tzOffsetMin: 540, locked: true, here: 0, boarded: false, key: 's', nodes: [{ name: '출발', isOrigin: true }, { name: '강남', isSub: true, lineName: '2호선' }, { name: '역삼', isSub: true, lineName: '2호선' }, { name: '도착' }] }, null), 'scn_wait_sub');
     {   // s257: 지하철 대기 = 역 안 승강장(실내) — 눈·강풍·한밤 날씨여도 날씨 효과 없이 승강장
       const subw = [{ name: '출발', isOrigin: true }, { name: '강남', isSub: true, lineName: '2호선' }, { name: '역삼', isSub: true, lineName: '2호선' }, { name: '도착' }];
