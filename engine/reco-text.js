@@ -641,7 +641,14 @@ function rtxMenuWeight(m, cx, slot) {
     if ((cx.fri || cx.payday) && slot !== 'lunch' && has(RTX_W_TREAT)) w += 2.5;
     if (cx.mon && has(RTX_W_SOUP)) w += 1;
   }
-  return Math.max(0.2, w);
+  return Math.max(0.2, w) * rtxLearnBoost(m);      // s516 ①: 이 역 · 시간대에서 사람들이 실제로 눌러 본 메뉴는 더 자주(학습값이 없으면 1배 — 예전 그대로)
+}
+// ★ s516 ① 하차역 추천 학습(YJ: "자체 AI 로 마케팅"): /learn/ev 로 모은 '보였다 · 눌렀다'의 클릭률을 표본 수로 다듬어(learnBoost) 메뉴 가중치에 곱한다. 무작위 뽑기는 그대로라 새 메뉴도 계속 시험된다.
+var RTX_LEARN = null;
+function rtxLearnBoost(m) {
+  if (!RTX_LEARN || !RTX_LEARN.items || !(RTX_LEARN.base > 0)) return 1;
+  var f = (typeof learnBoost === 'function') ? learnBoost : (function () { try { return require('./learn').learnBoost; } catch (e) { return null; } })();
+  return f ? f(RTX_LEARN.items[m], RTX_LEARN.base) : 1;
 }
 function rtxPickMenu(list, cx, slot) {
   if (!list || !list.length) return '';
@@ -869,8 +876,11 @@ function recoAlert(b, ext) {
     foodsOut = inp.ext.foods.slice(0, 200);
     inp.food = foodsOut.map(function (x) { return { n: x.n, c: x.c, d: x.d }; });
   }
-  var r = rtxBuild(inp);
+  RTX_LEARN = (inp.ext.learn && typeof inp.ext.learn === 'object' && inp.ext.learn.items) ? inp.ext.learn : null;
+  var r;
+  try { r = rtxBuild(inp); } finally { RTX_LEARN = null; }
   if (r.slot === 'none') return r;
+  try { var lkf = (typeof learnLkOf === 'function') ? learnLkOf : require('./learn').learnLkOf; r.lk = lkf(inp.dest, r.slot, r.kind === 'shop' ? '쇼핑' : (r.menu || '')); } catch (eL) { r.lk = ''; }      // s516 ①: 앱이 '보였다 · 눌렀다'와 함께 돌려줄 열쇠
   if (foodsOut && r.slot !== 'shop') r.foods = foodsOut;
   // ⑦ AI 위로 문구가 왔으면 본문 네 번째 줄을 바꾼다(작은 화면 문구·오버레이 줄은 아래에서 이 본문으로 만든다)
   var aiSub = rtxAiSubject(r, inp);
@@ -923,6 +933,7 @@ function rtxAiClean(d) {
 }
 function rtxLoadAi(q) {
   if (RTX_LOADERS.ai) return Promise.resolve().then(function () { return RTX_LOADERS.ai(q); }).then(rtxAiClean, function () { return null; });
+  if (RTX_ENV && RTX_ENV.AI && typeof contentAiLine === 'function') return contentAiLine(RTX_ENV, 'snack', q).then(rtxAiClean, function () { return null; });      // s516 ④: 우리 서버 안 AI(Workers AI)로 한 줄 — 없으면 아래 예전 길
   if (typeof fetch !== 'function') return Promise.resolve(null);
   var ac = (typeof AbortController === 'function') ? new AbortController() : null;
   var tm = ac ? setTimeout(function () { ac.abort(); }, 2500) : null;
@@ -1038,9 +1049,11 @@ function handleRecoText(request, env, ctx) {
         if (sl !== 'none' && !(body.weather && typeof body.weather === 'object')) wxLoc = rtxLoc(body.loc);
       } catch (e1) { /* 시간대를 못 읽으면 아무것도 안 받는다 */ }
     }
-    return Promise.all([needShop ? rtxLoadShop() : null, loc ? rtxLoadFood(loc) : null, wxLoc ? rtxLoadWx(wxLoc) : null]).then(function (res) {
+    var lrn = null;
+    try { if (!isPip && body && typeof body === 'object') { var sl2 = rtxArrFn('slot')(Number(body.arrMs)); if (sl2 !== 'none' && typeof learnRecoStats === 'function' && RTX_ENV) lrn = learnRecoStats(RTX_ENV, rtxStr(body.dest, 40), sl2).catch(function () { return null; }); } } catch (eLr) { lrn = null; }      // s516 ①
+    return Promise.all([needShop ? rtxLoadShop() : null, loc ? rtxLoadFood(loc) : null, wxLoc ? rtxLoadWx(wxLoc) : null, lrn]).then(function (res) {
       if (res[2] && typeof res[2] === 'object') body.weather = { temp: res[2].temp, feel: res[2].feel, tmin: res[2].tmin, tmax: res[2].tmax, rain: res[2].rain, txt: res[2].txt };
-      var out, ext = { shop: res[0], foods: res[1] };
+      var out, ext = { shop: res[0], foods: res[1], learn: res[3] || null };
       try { out = isPip ? recoPip(body) : recoAlert(body, ext); } catch (e) { return new Response(JSON.stringify({ ok: false, error: String(e && e.message || e) }), { status: 500, headers: H }); }
       // ⑦ AI 위로 문구: 앱이 aiCopy:1 을 보냈고 받을 만한 결과면 AI 서버에서 한 줄 받아 같은 입력으로 다시 만든다(씨앗이 같아 나머지는 그대로)
       var aiQ = null;

@@ -58,4 +58,43 @@ function learnCorr(row) {
   return { n: n, ratio: Math.round(ratio * 1000) / 1000, avgMin: Math.round(((+row.sa - +row.sp) / n) * 10) / 10 };
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { learnExtract: learnExtract, learnCorr: learnCorr, LEARN_MIN_N: LEARN_MIN_N };
+
+// ── s516 ② 역 · 시간대 수요 지도: 끝난 여정에서 '처음 탄 곳(on)'과 '마지막에 내린 곳(off)' — 역/정류장 이름 · 요일 · 시간대만(여정 한 건은 남기지 않고 합계로 더한다).
+//   시각은 그 칸을 지나간 기록(어떤 근거든)을 쓴다 — 없으면 그 칸은 세지 않는다.
+function learnDemandOf(body, now) {
+  if (!body || typeof body !== 'object' || !Array.isArray(body.nodes) || !Array.isArray(body.passes)) return [];
+  var nodes = body.nodes.slice(0, LEARN_MAX_NODES), tz = isFinite(+body.tz) && Math.abs(+body.tz) <= 840 ? +body.tz : 540, nowMs = isFinite(+now) ? +now : Date.now(), at = {}, k;
+  for (k = 0; k < body.passes.length && k < 400; k++) {
+    var p = body.passes[k]; if (!p || typeof p !== 'object') continue;
+    var i = Math.floor(+p.i), ms = +p.ms;
+    if (i >= 0 && i < nodes.length && isFinite(ms) && ms <= nowMs + 600000 && ms >= nowMs - 2 * 86400000 && at[i] == null) at[i] = ms;
+  }
+  var tr = []; for (k = 1; k < nodes.length; k++) { var nd = nodes[k] || {}; if ((nd.b || nd.s) && learnStr(nd.n, 40)) tr.push(k); }
+  if (!tr.length) return [];
+  var out = [], add = function (ix, kind) {
+    if (at[ix] == null) return;
+    var d = new Date(at[ix] + tz * 60000), wd = d.getUTCDay(), nd2 = nodes[ix] || {};
+    out.push({ stn: learnStr(nd2.n, 40), mode: nd2.b ? 'b' : 's', kind: kind, dt: wd === 0 ? 2 : (wd === 6 ? 1 : 0), hr: d.getUTCHours() });
+  };
+  add(tr[0], 'on'); if (tr[tr.length - 1] !== tr[0]) add(tr[tr.length - 1], 'off');
+  return out;
+}
+// ── s516 ① 하차역 추천 학습: 엔진이 /reco-text 답에 실어 준 열쇠(lk = '역|시간대|메뉴')를 앱이 '보였다(show)' · '눌렀다(open)'와 함께 돌려준다.
+var LEARN_SLOTS = { morning: 1, lunch: 1, night: 1, shop: 1 };
+function learnLk(lk) {
+  var a = String(lk == null ? '' : lk).split('|');
+  if (a.length !== 3) return null;
+  var st = learnStr(a[0], 40), slot = learnStr(a[1], 10), item = learnStr(a[2], 40);
+  if (!st || !item || !LEARN_SLOTS[slot]) return null;
+  return { st: st, slot: slot, item: item };
+}
+function learnLkOf(dest, slot, item) { var st = learnStr(dest, 40).replace(/\|/g, ' '), it = learnStr(item, 40).replace(/\|/g, ' '); return st && it && LEARN_SLOTS[slot] ? st + '|' + slot + '|' + it : ''; }
+// 학습한 클릭률로 메뉴 가중치를 몇 배 할지 — 표본이 적으면 전체 평균(base)에 끌어당긴다(K=10). 0.5 ~ 3배.
+function learnBoost(st, base) {
+  if (!st || !(base > 0)) return 1;
+  var s = Math.max(0, +st.s || 0), o = Math.max(0, Math.min(s, +st.o || 0)), K = 10;
+  var ctr = (o + base * K) / (s + K);
+  return Math.max(0.5, Math.min(3, ctr / base));
+}
+
+if (typeof module !== 'undefined' && module.exports) module.exports = { learnExtract: learnExtract, learnCorr: learnCorr, learnDemandOf: learnDemandOf, learnLk: learnLk, learnLkOf: learnLkOf, learnBoost: learnBoost, LEARN_MIN_N: LEARN_MIN_N };
