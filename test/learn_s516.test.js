@@ -94,14 +94,19 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
     ok(await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '치킨', dinner: false, seed: 3 }) === null && waits.length === 1, '메뉴 줄: 처음엔 줄이 없어 바로 null(기다리지 않음) · 뒤에서 하나 만든다');
     await Promise.all(waits);
     const pk = await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '치킨', dinner: false, seed: 3 });
-    ok(pk && pk.text === '출출한 퇴근길엔 바삭한 치킨 어때요?' && JSON.parse(cache['snack3:n:치킨'].v).length === 1, '메뉴 줄: 다음부터는 만들어 둔 줄 ' + JSON.stringify(pk));
+    ok(pk && pk.text === '출출한 퇴근길엔 바삭한 치킨 어때요?' && JSON.parse(cache[Object.keys(cache).find(k => k.startsWith('snack4:') && k.endsWith(':n:치킨'))].v).length === 1, '메뉴 줄: 다음부터는 만들어 둔 줄 ' + JSON.stringify(pk));
     ok(await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '우산', slot: 'shop' }) === null, '쇼핑 시간대는 AI 줄 없음');
-    { const day = Object.keys(cache).find(k => k.startsWith('aiday:')); ok(day && +cache[day].v >= 1, 's523: 하루 AI 횟수를 센다 ' + day + ' ' + (day && cache[day].v));
-      cache[day].v = '150'; const w2 = []; await ctx.contentSnackPick({ DB, AI: AI2 }, { waitUntil(p) { w2.push(p); } }, { menu: '라멘', seed: 1 }); await Promise.all(w2);
-      ok(!cache['snack3:n:라멘'] && cache[day].v === '151', 's523: 하루 한도(150번)를 넘으면 그날은 더 만들지 않는다');
-      const full = Array.from({ length: 8 }, (_, i) => '바삭한 치킨 ' + i + '번 어때요?'); cache['snack3:n:치킨'] = { v: JSON.stringify(full), ts: Date.now() }; cache[day].v = '0';
+    { const day = Object.keys(cache).find(k => k.startsWith('aiday:')); ok(day && +cache[day].v >= 1, 's524: 하루 AI 횟수를 센다 ' + day + ' ' + (day && cache[day].v));
+      const wk = Object.keys(cache).find(k => k.startsWith('snack4:') && k.endsWith(':n:치킨')); ok(!!wk && /^snack4:\d{4}-\d{2}-\d{2}:n:치킨$/.test(wk), 's524: 주마다 새 묶음 열쇠 ' + wk);
+      cache[day].v = '450'; const w2 = []; await ctx.contentSnackPick({ DB, AI: AI2 }, { waitUntil(p) { w2.push(p); } }, { menu: '라멘', seed: 1 }); await Promise.all(w2);
+      ok(!Object.keys(cache).some(k => k.endsWith(':n:라멘')) && cache[day].v === '451', 's524: 하루 몫(450번 ≈ 9,000 뉴런)을 다 쓰면 그날은 더 만들지 않는다 — 새 메뉴는 다음 날');
+      const full = Array.from({ length: 20 }, (_, i) => '바삭한 치킨 ' + i + '번 어때요?'); cache[wk] = { v: JSON.stringify(full), ts: Date.now() }; cache[day].v = '0';
       const w3 = []; const p3 = await ctx.contentSnackPick({ DB, AI: AI2 }, { waitUntil(p) { w3.push(p); } }, { menu: '치킨', seed: 2 });
-      ok(p3 && p3.text === full[2] && w3.length === 0, 's523: 8줄이 차면 더 만들지 않고 쌓인 줄만 돌려 쓴다'); }
+      ok(p3 && p3.text === full[2] && w3.length === 0, 's524: 20줄이 차면 더 만들지 않고 쌓인 줄만 돌려 쓴다');
+      const lastWk = wk.replace(/\d{4}-\d{2}-\d{2}/, d => new Date(Date.parse(d) - 7 * 86400000).toISOString().slice(0, 10)).replace(':n:치킨', ':n:족발');
+      cache[lastWk] = { v: JSON.stringify(['지난주 족발 한 접시 어때요?']), ts: Date.now() };
+      const w4 = []; const p4 = await ctx.contentSnackPick({ DB, AI: AI2 }, { waitUntil(p) { w4.push(p); } }, { menu: '족발', seed: 5 });
+      ok(p4 && p4.text === '지난주 족발 한 접시 어때요?' && w4.length === 1, 's524: 새 주 묶음이 비어 있으면 지난주 줄을 쓰면서 새로 쌓는다(리셋은 주마다)'); }
     const AI3 = { async run(m, inp) { return { response: /검사해/.test(inp.messages[0].content) ? '아니오' : '출출한 퇴근길엔 바삭한 피자 어때요?' }; } };
     ok(await ctx.contentAiLine({ AI: AI3 }, 'snack', { menu: '피자' }) === null, '검사에서 아니오면 쓰지 않는다'); }
 
