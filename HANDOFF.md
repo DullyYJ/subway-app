@@ -4689,3 +4689,8 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - ④ 콘텐츠: `content.js` · `content-worker.js`(CONTENT 블록). `GET /content/weekly`(주간 카드 JSON — 가장 늦은 구간 · 빨랐던 구간 · 많이 내린 역 · 여정 수, D1 content_cache 주마다) · `GET /content/card.svg`(1080×1350 인스타 카드). 첫 줄은 Workers AI(env.AI · gemma-3-12b → llama-3.1-8b-fp8-fast, 4초) — `contentClean`(한글 60% · 60자 · 영어/이모지/해시태그/금지어 없음) 통과한 것만. 하차 추천 'AI 위로 문구'(rtxLoadAi)도 env.AI 가 있으면 우리 AI 로. 바인딩이 없으면 정해 둔 글(앱 · 추천은 그대로).
 - Workers AI 바인딩(AI)은 대시보드 route-v2 → 설정 → 바인딩에서 더한다(무료 하루 10,000 뉴런 · 무료 요금제는 넘으면 막힘).
 - 시험: `learn_s516`(새) · `reco_text`(워커 사본에 학습 함수 넘김).
+
+## 2026-12-10 s517 — 우리 AI 한 줄: 예시로 말투 잡기 · 기다리지 않게
+- s516 배포 뒤 route-v2 에 Workers AI 바인딩(AI)을 더하고 실제로 불러 봤다: 한 줄에 약 6초 · 말투가 어색한 줄이 많았다("곱창을 사러 가세요", "당신").
+- `contentPrompt`: 예시 세 개(few-shot) · 메뉴만(역 · 남은 분 없음 — 여러 번 다시 쓸 수 있게). `contentSnackOk`: 메뉴 이름 포함 · 40자 · '~요'로 끝 · 어색한 말(당신 · 내가 · 사러 가 · 권해 주세요 …) 거절.
+- `contentSnackPick`(rtxLoadAi): 요청은 기다리지 않는다 — D1 content_cache 'snack:d|n:메뉴'(최대 8줄)에서 씨앗으로 고르고, 6줄 미만 · 3일 지나면 waitUntil 로 한 줄 더. 줄이 없으면 AI 줄 없이(예전과 같다). 쇼핑 시간대는 없음. 주간 카드 AI 는 8초까지.
