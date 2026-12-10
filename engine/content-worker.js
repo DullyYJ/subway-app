@@ -76,3 +76,21 @@ async function handleContentWeekly(request, env) {
     return new Response(JSON.stringify(card), { headers: contentH() });
   } catch (e) { return new Response(JSON.stringify({ ok: false, error: "content" }), { status: 500, headers: contentH() }); }
 }
+
+// ── s519 GET /content/try?menu=치킨&d=1 — 우리 AI 한 줄 진단(모델마다 날 답 · 검사 결과 · 걸린 시간). 같은 기기 20초에 한 번.
+var CONTENT_TRY_IP = {};
+async function handleContentTry(request, env) {
+  var H = contentH(); H["Cache-Control"] = "no-store";
+  if (!env || !env.AI) return new Response(JSON.stringify({ ok: false, error: "no-ai" }), { status: 503, headers: H });
+  var ip = request.headers.get("CF-Connecting-IP") || "", now = Date.now();
+  if (ip && now - (CONTENT_TRY_IP[ip] || 0) < 20000) return new Response(JSON.stringify({ ok: false, error: "slow-down" }), { status: 429, headers: H });
+  if (ip) CONTENT_TRY_IP[ip] = now;
+  var u = new URL(request.url), menu = contentStr(u.searchParams.get("menu"), 20) || '치킨', q = { menu: menu, dinner: u.searchParams.get("d") === "1" }, msgs = contentPrompt('snack', q), out = [], i;
+  for (i = 0; i < CONTENT_MODELS.length; i++) {
+    var t0 = Date.now(), raw = null, err = '';
+    try { raw = await env.AI.run(CONTENT_MODELS[i], { messages: msgs, max_tokens: 80, temperature: 0.7 }); } catch (e) { err = String(e && e.message || e).slice(0, 200); }
+    var txt = raw && raw.response != null ? String(raw.response) : (typeof raw === 'string' ? raw : JSON.stringify(raw)).slice(0, 300), ok = contentSnackOk(raw, menu), judge = ok ? await contentAiJudge(env, CONTENT_MODELS[i], ok, menu, 15000) : null;
+    out.push({ model: CONTENT_MODELS[i], ms: Date.now() - t0, raw: txt, err: err, ok: ok, judge: judge });
+  }
+  return new Response(JSON.stringify({ ok: true, ver: ENGINE_VERSION, menu: menu, tries: out }), { headers: H });
+}

@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-10s518";
+var ENGINE_VERSION = "route-v2-2026-12-10s519";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -28231,6 +28231,24 @@ async function handleContentWeekly(request, env) {
     return new Response(JSON.stringify(card), { headers: contentH() });
   } catch (e) { return new Response(JSON.stringify({ ok: false, error: "content" }), { status: 500, headers: contentH() }); }
 }
+
+// \u2500\u2500 s519 GET /content/try?menu=\uce58\ud0a8&d=1 \u2014 \uc6b0\ub9ac AI \ud55c \uc904 \uc9c4\ub2e8(\ubaa8\ub378\ub9c8\ub2e4 \ub0a0 \ub2f5 \u00b7 \uac80\uc0ac \uacb0\uacfc \u00b7 \uac78\ub9b0 \uc2dc\uac04). \uac19\uc740 \uae30\uae30 20\ucd08\uc5d0 \ud55c \ubc88.
+var CONTENT_TRY_IP = {};
+async function handleContentTry(request, env) {
+  var H = contentH(); H["Cache-Control"] = "no-store";
+  if (!env || !env.AI) return new Response(JSON.stringify({ ok: false, error: "no-ai" }), { status: 503, headers: H });
+  var ip = request.headers.get("CF-Connecting-IP") || "", now = Date.now();
+  if (ip && now - (CONTENT_TRY_IP[ip] || 0) < 20000) return new Response(JSON.stringify({ ok: false, error: "slow-down" }), { status: 429, headers: H });
+  if (ip) CONTENT_TRY_IP[ip] = now;
+  var u = new URL(request.url), menu = contentStr(u.searchParams.get("menu"), 20) || '\uce58\ud0a8', q = { menu: menu, dinner: u.searchParams.get("d") === "1" }, msgs = contentPrompt('snack', q), out = [], i;
+  for (i = 0; i < CONTENT_MODELS.length; i++) {
+    var t0 = Date.now(), raw = null, err = '';
+    try { raw = await env.AI.run(CONTENT_MODELS[i], { messages: msgs, max_tokens: 80, temperature: 0.7 }); } catch (e) { err = String(e && e.message || e).slice(0, 200); }
+    var txt = raw && raw.response != null ? String(raw.response) : (typeof raw === 'string' ? raw : JSON.stringify(raw)).slice(0, 300), ok = contentSnackOk(raw, menu), judge = ok ? await contentAiJudge(env, CONTENT_MODELS[i], ok, menu, 15000) : null;
+    out.push({ model: CONTENT_MODELS[i], ms: Date.now() - t0, raw: txt, err: err, ok: ok, judge: judge });
+  }
+  return new Response(JSON.stringify({ ok: true, ver: ENGINE_VERSION, menu: menu, tries: out }), { headers: H });
+}
 // ===== CONTENT ENGINE END =====
 // ===== app-ad (\uc2dc\uc791 \ud654\uba74 \uc9c1\uc811 \uad11\uace0 \uc5d4\uc9c4) \uc2dc\uc791 =====
 // \uc2dc\uc791 \ud654\uba74 \uc9c1\uc811 \uad11\uace0(s501) \u2014 GET /app-ad?app=gdm. \uc571\uc744 \ucf24 \ub54c \uc624\ud504\ub2dd(\uce5c\uad6c\ub4e4 \uc778\uc0ac) \uc544\ub798\uce78\uc5d0 \uad11\uace0 \uadf8\ub9bc \ud55c \uc7a5\uc744 \ubcf4\uc5ec \uc900\ub2e4.
@@ -28342,6 +28360,7 @@ async function handleFetch(request, env, ctx) {
   if (url.pathname === "/learn/ev") return handleLearnEv(request, env);      // s516
   if (url.pathname === "/learn/demand") return handleLearnDemand(request, env);
   if (url.pathname === "/content/weekly" || url.pathname === "/content/card.svg") return handleContentWeekly(request, env);
+  if (url.pathname === "/content/try") return handleContentTry(request, env);      // s519 \uc9c4\ub2e8
   if (url.pathname === "/rules") return handleRules(request);
   if (url.pathname === "/commute-brief") return handleCommuteBrief(request);
   if (url.pathname === "/commute-brief") return handleCommuteBrief(request, env, ctx);
