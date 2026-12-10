@@ -70,8 +70,9 @@ function dlgBpickLabel(sec) {
 //   카드 줄 · 단추는 본문으로 — 창 높이(화면 85%)를 넘으면 본문이 스크롤된다(앱은 그대로 · 예전 앱도 된다).
 function dlgSplit(all) {
   var k = 0; while (k < all.length && all[k] && all[k].t === 'text') k++;
-  var body = all.slice(k);
-  return { head: all.slice(0, k), body: body.length ? body : [{ t: 'spacer', h: 0 }] };
+  var body = all.slice(k), foot = null;
+  if (body.length > 1 && body[body.length - 1].t === 'btnrow') { foot = [body.pop()]; foot[0].pad = [22, 10, 22, 22]; }      // s525 (YJ: 취소 버튼은 아래에 고정 · 정류장만 스크롤): 맨 아래 버튼 줄은 고정(foot)
+  return { head: all.slice(0, k), body: body.length ? body : [{ t: 'spacer', h: 0 }], foot: foot };
 }
 function dlgBpick(f) {      // s512 (YJ: "글자가 너무 커 — 현재의 80%로"): 글자 크기 · 카드 안쪽 여백을 0.8배로
   var src = Array.isArray(f.items) ? f.items : [], items = [], k;
@@ -127,7 +128,7 @@ function dlgBpick(f) {      // s512 (YJ: "글자가 너무 커 — 현재의 80%
     { label: '고르지 않고 시작', fill: 'card2', line: 'border', tc: 'sub', act: { a: 'call', v: 'dl.ok' } }
   ] });
   var sp = dlgSplit(head);
-  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: null,
+  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: sp.foot,
     info: { items: items.map(function (x) { return { sec: x.sec, ms: x.ms, no: x.no || no }; }) } };
 }
 
@@ -154,7 +155,7 @@ function dlgWpick(f) {
   });
   head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 11.2, r: 11, items: [{ label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }] });
   var sp = dlgSplit(head);
-  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: null, info: { n: items.length } };
+  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: sp.foot, info: { n: items.length } };
 }
 
 // ★ s252 (YJ: "하차추천도 앱을 키고있으면 팝업이 뜨고"): 앱 화면을 보는 중에 하차 7분 전 추천이 오면 알림 대신 뜨는 카드(웹 _showBriefingModal 과 같다).

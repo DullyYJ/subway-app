@@ -192,6 +192,18 @@ function sceneDecide(inp, wx) {
   // fill: 경로가 없고(경로 결과도 안 나온 때) 홈 화면을 한 화면에 꽉 채워 보일 때만 true. 경로 결과가 나오기 시작하면(확정 전이라도) false → 앱은 평소 크기로 돌린다
   if (!locked) { out.mode = "idle"; look.place = scenePlace(look, seedStr, nowMs); look.placeKo = SCENE_PLACE_KO[look.place]; look.pdir = scenePanDir(seedStr, nowMs); out.tag = ""; out.fill = inp.routeShown !== true; return out; }                     // (YJ 10-29) 평소엔 안내 글(지하철을 타면…)을 달지 않는다
   if (!nodes.length) return out;
+  // ★ s525 (YJ: "자동차 탑승 시 애니메이션도 자동차 전용으로 — 오픈카를 탄 길동무 캐릭터 · GPS 따라 차가 멈추면 멈추고 움직이면 움직인다"):
+  //   차량 이동(경유지까지 차) 중이면 길 위를 달리는 오픈카 장면. 탔는지(on) · 달리는지(mv)는 탑승 엔진이 위치로 정해 앱이 옮겨 준 값이다.
+  if (inp.car && typeof inp.car === "object") {
+    var seedC = seedStr + "/car", cto = String(inp.car.n || "").slice(0, 20);
+    out.hero = SCENE_CHARS[(sceneHash(seedC) >>> 8) % SCENE_CHARS.length];
+    out.cast = sceneShuffle(SCENE_CHARS, sceneHash(seedC + "/" + Math.floor(nowMs / 6e5)));
+    out.mode = "car"; out.venue = "car";
+    out.car = { on: inp.car.on === true, mv: inp.car.on === true && inp.car.mv === true, to: cto };
+    out.tag = !out.car.on ? "\uD83D\uDE97 " + (cto ? cto + "\uAE4C\uC9C0 " : "") + "\uCC28 \uD0C0\uAE30 \uC804"
+            : out.car.mv ? "\uD83D\uDE97 " + (cto ? cto + "\uAE4C\uC9C0 " : "") + "\uCC28 \uD0C0\uACE0 \uAC00\uB294 \uC911" : "\uD83D\uDE97 \uC7A0\uAE50 \uBA48\uCDC4\uC5B4\uC694";
+    return out;
+  }
   var here = Math.max(0, Math.min(isFinite(inp.here) ? inp.here | 0 : 0, nodes.length - 1)), leg = sceneLegNode(nodes, here), j;
   // ★ s500 (YJ: "아라역 도착하면 대기는 역에서 해야지 계속 버스 라인에서 하고있어"): 환승 대기(탑승 엔진 state.xw — 앱이 xw 로 옮겨 준다) 중이면
   //   내린 버스 구간(here)이 아니라 다음에 탈 구간을 기다리는 장면 — 지하철이면 역 안 승강장, 버스면 정류장.

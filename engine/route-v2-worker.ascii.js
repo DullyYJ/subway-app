@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-10s524";
+var ENGINE_VERSION = "route-v2-2026-12-11s525";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -11220,8 +11220,20 @@ function rsCarTarget(st) {
   var nm = n.name || '', sub = !!n.isSub && !n.isBus;
   return { i: i, k: -1, name: sub && nm && !/\uc5ed$/.test(nm) ? nm + '\uc5ed' : nm, line: n.lineName || '', lat: s.lat, lng: s.lng, car: 1, sub: sub };
 }
+// s525 (YJ: \ucc28\ub7c9 \uc560\ub2c8\uba54\uc774\uc158 \u2014 GPS \ub530\ub77c \ucc28\uac00 \uba48\ucd94\uba74 \uba48\ucd94\uace0 \uc6c0\uc9c1\uc774\uba74 \uc6c0\uc9c1\uc778\ub2e4): \ucd5c\uadfc \uc704\uce58 \ub450 \uc810(4~30\ucd08 \uac04\uaca9)\uc73c\ub85c \uc18d\ub3c4\ub97c \uc7b0\ub2e4.
+//   \uc815\ud655\ub3c4 \ubc18\uacbd\uc758 \uc808\ubc18\uc740 \ube7c\uace0 \uc7b0\ub2e4(\uc11c \uc788\uc744 \ub54c GPS \ud754\ub4e4\ub9bc\uc744 \ub2ec\ub9ac\ub294 \uac83\uc73c\ub85c \ubcf4\uc9c0 \uc54a\uac8c) \u00b7 \ub2ec\ub9ac\ub358 \uc911\uc774\uba74 1.2m/s \uc544\ub798, \uc11c \uc788\ub358 \uc911\uc774\uba74 2.2m/s \ub118\uc5b4\uc57c \ubc14\ub010\ub2e4.
+function rsCarMove(dt, tr, now) {
+  var q = tr.length ? tr[tr.length - 1] : null, p = null, k;
+  if (!q || now - q[0] > 15000) { dt.mv = 0; dt.sp = 0; return; }
+  for (k = tr.length - 2; k >= 0; k--) { var gap = q[0] - tr[k][0]; if (gap >= 4000) { if (gap <= 30000) p = tr[k]; break; } }
+  if (!p) return;
+  var ac = function (x) { return x[3] != null && isFinite(x[3]) ? Math.min(+x[3], 20) : 0; };
+  var d = Math.max(0, rsHav(p[1], p[2], q[1], q[2]) - (ac(p) + ac(q)) * 0.5), sp = d / ((q[0] - p[0]) / 1000);
+  dt.sp = Math.round(sp * 10) / 10; dt.mv = sp >= (dt.mv ? 1.2 : 2.2) ? 1 : 0;
+}
 function rsCarTick(st, tg, tr, now, req, notes) {
   var dt = st.dt, q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr, car: 1, i: tg.i };
+  rsCarMove(dt, tr, now);
   if (q) {
     var d = rsHav(q[1], q[2], tg.lat, tg.lng), acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0, eff = Math.max(0, d - acc);
     info.distM = Math.round(eff); info.etaSec = rsCarEtaSec(eff); dt.ld = info.distM; dt.le = info.etaSec;      // s512: \ud0d1\uc2b9 \uc2dc\ud2b8 \uc904\uc774 \uc4f4\ub2e4
@@ -11302,8 +11314,9 @@ function rsActs(st, req, now, notes) {
   if (a === 'press' && st.dt && st.dt.car) { if (!st.dt.on) { st.dt.on = now; notes.push('\ucc28\ub7c9 \ud0d1\uc2b9(' + st.dt.name + '\uae4c\uc9c0)'); } }      // s512 (YJ: \uc790\ub3d9\ucc28 \ud0d1\uc2b9 \ubc84\ud2bc): \ucc28\uc5d0 \ud0d4\ub2e4 \u2014 \uc2dc\ud2b8 \uc904\uc774 '\ucc28\ub85c \uc774\ub3d9 \uc911'\uc73c\ub85c
   else if (a === 'press' && !st.wait && !st.xw && !st.xPend && st.waitChk === undefined) rsWaitInit(st, st.trail || [], now, RIDE_STANDBY_DEFAULTS, notes, true);      // s337: \uc704\uce58\ub97c \ud55c \ubc88\ub3c4 \ubabb \ubc1b\uc544 \ub300\uae30\uac00 \uc544\uc9c1 \uc548 \uac78\ub838\uc5b4\ub3c4 [\ud0d1\uc2b9]\uc740 \ubc1b\ub294\ub2e4
   if (a === 'detour') rsDtActStart(st, now, notes);
-  else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.xw) st.xw.shr = false; if (st.wait) st.wait.shr = false; }
-  else if (a === 'close') { st.rsOpen = 0; if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true; }   // \ub3c4\ucc29 2\ubd84 \uc548\uc5d0 \ub2eb\uc740 \ucc28\ub7c9\uc740 \ub300\uae30 \uc54c\uc57d\uc73c\ub85c(\ub2e4\uc2dc \uc62c\ub9ac\uc9c0 \uc54a\uc74c) \u00b7 2\ubd84\ubcf4\ub2e4 \uba3c \ub54c \ub2eb\uc740 \uac83\uc740 2\ubd84 \uc548\uc774 \ub418\uba74 \uc790\ub3d9\uc73c\ub85c \ub2e4\uc2dc \uc62c\ub77c\uc628\ub2e4
+  else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.dt && st.dt.car) delete st.dt.shr; if (st.xw) st.xw.shr = false; if (st.wait) st.wait.shr = false; }
+  else if (a === 'close') { st.rsOpen = 0; if (st.dt && st.dt.car) st.dt.shr = 1;      // s525 (YJ: \uc790\ub3d9\ucc28 \uc120\ud0dd \ub54c \uc54c\uc57d \uc228\uae40\uc774 \uc548 \ub3fc): \ucc28\ub7c9 \ud0d1\uc2b9 \uc2dc\ud2b8\ub3c4 \uc544\ub798\ub85c \uc4f8\uba74 \uc54c\uc57d\uc73c\ub85c \uc811\ud78c\ub2e4(\ub204\ub974\uba74 \ub2e4\uc2dc \uc5f4\ub9bc)
+    if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true; }   // \ub3c4\ucc29 2\ubd84 \uc548\uc5d0 \ub2eb\uc740 \ucc28\ub7c9\uc740 \ub300\uae30 \uc54c\uc57d\uc73c\ub85c(\ub2e4\uc2dc \uc62c\ub9ac\uc9c0 \uc54a\uc74c) \u00b7 2\ubd84\ubcf4\ub2e4 \uba3c \ub54c \ub2eb\uc740 \uac83\uc740 2\ubd84 \uc548\uc774 \ub418\uba74 \uc790\ub3d9\uc73c\ub85c \ub2e4\uc2dc \uc62c\ub77c\uc628\ub2e4
   else if (a === 'press' && !st.wait && st.xw && !st.xPend) {
     var x = st.xw, tt = req.pressTT && req.pressTT.i === x.i ? req.pressTT : null, dN = rsDistToStop(st, st.trail || [], x.i);
     var lateHit = !!(tt && tt.late != null && (tt.rode || !(dN != null && dN > RS_NEAR_M)));      // \ubc29\uae08 \ub5a0\ub09c \ucc28\uac00 \uc788\uc73c\uba74 \uc608\uc57d\ud558\uc9c0 \uc54a\uace0 \ubc14\ub85c \ud655\uc815
@@ -11672,7 +11685,7 @@ function rsRsState0(st, r, now) {
   }
   if (st.dt && st.dt.car) {                                        // s512 (YJ: "\uc790\ub3d9\ucc28 \ud0d1\uc2b9 \ubc84\ud2bc\uc774 \uc5c6\uc5b4"): \ucc28\ub7c9 \uc774\ub3d9 \u2014 \ud0c0\uae30 \uc804\uc5d4 [\ud0d1\uc2b9](\ucc28\ub7c9 \uc774\ub3d9 \uc54c\uc57d) \u00b7 \ub204\ub978 \ub4a4\uc5d4 \ub0a8\uc740 \uac70\ub9ac \u00b7 \ub3c4\ucc29 \uc608\uc0c1 \uc54c\uc57d
     var cd = st.dt, cn = cd.name || '', on = !!cd.on;
-    var co = mk(on ? 'wait' : 'board', cn + '\uae4c\uc9c0 \ucc28\ub7c9 \uc774\ub3d9', cn, on ? '' : '\ud0d1\uc2b9');
+    var co = mk(on || (cd.shr && !((st.rsOpen || 0) > now)) ? 'wait' : 'board', cn + '\uae4c\uc9c0 \ucc28\ub7c9 \uc774\ub3d9', cn, on ? '' : '\ud0d1\uc2b9');
     co.mode = 'car'; co.chip = '\ucc28\ub7c9 \uc774\ub3d9'; co.cbg = '#5e5ce6'; co.cfg = '#ffffff';
     co.kick = on ? (cd.ld != null ? '\ucc28\ub85c \uc774\ub3d9 \uc911 \u00b7 ' + rsDtKm(cd.ld) + ' \u00b7 \uc57d ' + Math.max(1, Math.round((cd.le || 0) / 60)) + '\ubd84' : '\ucc28\ub85c \uc774\ub3d9 \uc911') : '\ucc28\ub7c9 \ud0d1\uc2b9 \uc608\uc815';
     return co;
@@ -14670,6 +14683,18 @@ function sceneDecide(inp, wx) {
   // fill: \uacbd\ub85c\uac00 \uc5c6\uace0(\uacbd\ub85c \uacb0\uacfc\ub3c4 \uc548 \ub098\uc628 \ub54c) \ud648 \ud654\uba74\uc744 \ud55c \ud654\uba74\uc5d0 \uaf49 \ucc44\uc6cc \ubcf4\uc77c \ub54c\ub9cc true. \uacbd\ub85c \uacb0\uacfc\uac00 \ub098\uc624\uae30 \uc2dc\uc791\ud558\uba74(\ud655\uc815 \uc804\uc774\ub77c\ub3c4) false \u2192 \uc571\uc740 \ud3c9\uc18c \ud06c\uae30\ub85c \ub3cc\ub9b0\ub2e4
   if (!locked) { out.mode = "idle"; look.place = scenePlace(look, seedStr, nowMs); look.placeKo = SCENE_PLACE_KO[look.place]; look.pdir = scenePanDir(seedStr, nowMs); out.tag = ""; out.fill = inp.routeShown !== true; return out; }                     // (YJ 10-29) \ud3c9\uc18c\uc5d4 \uc548\ub0b4 \uae00(\uc9c0\ud558\ucca0\uc744 \ud0c0\uba74\u2026)\uc744 \ub2ec\uc9c0 \uc54a\ub294\ub2e4
   if (!nodes.length) return out;
+  // \u2605 s525 (YJ: "\uc790\ub3d9\ucc28 \ud0d1\uc2b9 \uc2dc \uc560\ub2c8\uba54\uc774\uc158\ub3c4 \uc790\ub3d9\ucc28 \uc804\uc6a9\uc73c\ub85c \u2014 \uc624\ud508\uce74\ub97c \ud0c4 \uae38\ub3d9\ubb34 \uce90\ub9ad\ud130 \u00b7 GPS \ub530\ub77c \ucc28\uac00 \uba48\ucd94\uba74 \uba48\ucd94\uace0 \uc6c0\uc9c1\uc774\uba74 \uc6c0\uc9c1\uc778\ub2e4"):
+  //   \ucc28\ub7c9 \uc774\ub3d9(\uacbd\uc720\uc9c0\uae4c\uc9c0 \ucc28) \uc911\uc774\uba74 \uae38 \uc704\ub97c \ub2ec\ub9ac\ub294 \uc624\ud508\uce74 \uc7a5\uba74. \ud0d4\ub294\uc9c0(on) \u00b7 \ub2ec\ub9ac\ub294\uc9c0(mv)\ub294 \ud0d1\uc2b9 \uc5d4\uc9c4\uc774 \uc704\uce58\ub85c \uc815\ud574 \uc571\uc774 \uc62e\uaca8 \uc900 \uac12\uc774\ub2e4.
+  if (inp.car && typeof inp.car === "object") {
+    var seedC = seedStr + "/car", cto = String(inp.car.n || "").slice(0, 20);
+    out.hero = SCENE_CHARS[(sceneHash(seedC) >>> 8) % SCENE_CHARS.length];
+    out.cast = sceneShuffle(SCENE_CHARS, sceneHash(seedC + "/" + Math.floor(nowMs / 6e5)));
+    out.mode = "car"; out.venue = "car";
+    out.car = { on: inp.car.on === true, mv: inp.car.on === true && inp.car.mv === true, to: cto };
+    out.tag = !out.car.on ? "\uD83D\uDE97 " + (cto ? cto + "\uAE4C\uC9C0 " : "") + "\uCC28 \uD0C0\uAE30 \uC804"
+            : out.car.mv ? "\uD83D\uDE97 " + (cto ? cto + "\uAE4C\uC9C0 " : "") + "\uCC28 \uD0C0\uACE0 \uAC00\uB294 \uC911" : "\uD83D\uDE97 \uC7A0\uAE50 \uBA48\uCDC4\uC5B4\uC694";
+    return out;
+  }
   var here = Math.max(0, Math.min(isFinite(inp.here) ? inp.here | 0 : 0, nodes.length - 1)), leg = sceneLegNode(nodes, here), j;
   // s500: transfer wait (xw) -> wait for the next leg (station platform) instead of the bus we just left
   var xw = (inp.xw != null && isFinite(inp.xw)) ? inp.xw | 0 : -1;
@@ -22476,8 +22501,9 @@ function dlgBpickLabel(sec) {
 //   \uce74\ub4dc \uc904 \u00b7 \ub2e8\ucd94\ub294 \ubcf8\ubb38\uc73c\ub85c \u2014 \ucc3d \ub192\uc774(\ud654\uba74 85%)\ub97c \ub118\uc73c\uba74 \ubcf8\ubb38\uc774 \uc2a4\ud06c\ub864\ub41c\ub2e4(\uc571\uc740 \uadf8\ub300\ub85c \u00b7 \uc608\uc804 \uc571\ub3c4 \ub41c\ub2e4).
 function dlgSplit(all) {
   var k = 0; while (k < all.length && all[k] && all[k].t === 'text') k++;
-  var body = all.slice(k);
-  return { head: all.slice(0, k), body: body.length ? body : [{ t: 'spacer', h: 0 }] };
+  var body = all.slice(k), foot = null;
+  if (body.length > 1 && body[body.length - 1].t === 'btnrow') { foot = [body.pop()]; foot[0].pad = [22, 10, 22, 22]; }      // s525 (YJ: \ucde8\uc18c \ubc84\ud2bc\uc740 \uc544\ub798\uc5d0 \uace0\uc815 \u00b7 \uc815\ub958\uc7a5\ub9cc \uc2a4\ud06c\ub864): \ub9e8 \uc544\ub798 \ubc84\ud2bc \uc904\uc740 \uace0\uc815(foot)
+  return { head: all.slice(0, k), body: body.length ? body : [{ t: 'spacer', h: 0 }], foot: foot };
 }
 function dlgBpick(f) {      // s512 (YJ: "\uae00\uc790\uac00 \ub108\ubb34 \ucee4 \u2014 \ud604\uc7ac\uc758 80%\ub85c"): \uae00\uc790 \ud06c\uae30 \u00b7 \uce74\ub4dc \uc548\ucabd \uc5ec\ubc31\uc744 0.8\ubc30\ub85c
   var src = Array.isArray(f.items) ? f.items : [], items = [], k;
@@ -22533,7 +22559,7 @@ function dlgBpick(f) {      // s512 (YJ: "\uae00\uc790\uac00 \ub108\ubb34 \ucee4
     { label: '\uace0\ub974\uc9c0 \uc54a\uace0 \uc2dc\uc791', fill: 'card2', line: 'border', tc: 'sub', act: { a: 'call', v: 'dl.ok' } }
   ] });
   var sp = dlgSplit(head);
-  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: null,
+  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: sp.foot,
     info: { items: items.map(function (x) { return { sec: x.sec, ms: x.ms, no: x.no || no }; }) } };
 }
 
@@ -22560,7 +22586,7 @@ function dlgWpick(f) {
   });
   head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 11.2, r: 11, items: [{ label: '\ucde8\uc18c', fill: 'card2', line: 'border', tc: 'sub', act: nope }] });
   var sp = dlgSplit(head);
-  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: null, info: { n: items.length } };
+  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: sp.foot, info: { n: items.length } };
 }
 
 // \u2605 s252 (YJ: "\ud558\ucc28\ucd94\ucc9c\ub3c4 \uc571\uc744 \ud0a4\uace0\uc788\uc73c\uba74 \ud31d\uc5c5\uc774 \ub728\uace0"): \uc571 \ud654\uba74\uc744 \ubcf4\ub294 \uc911\uc5d0 \ud558\ucc28 7\ubd84 \uc804 \ucd94\ucc9c\uc774 \uc624\uba74 \uc54c\ub9bc \ub300\uc2e0 \ub728\ub294 \uce74\ub4dc(\uc6f9 _showBriefingModal \uacfc \uac19\ub2e4).
@@ -26204,7 +26230,8 @@ function hcRideNodes(rd) {                                  // \uc571\uc774 \ubc
     return { name: hcStr(n.name, 24), isOrigin: n.isOrigin === true, isSub: n.isSub === true, isBus: n.isBus === true, lineName: hcStr(n.lineName, 16) };
   });
   var xw = rd.xw != null && isFinite(Number(rd.xw)) ? Math.floor(Number(rd.xw)) : -1;          // s500: \ud658\uc2b9 \ub300\uae30 \uc911\uc778 \ud0d1\uc2b9 \ub178\ub4dc(\uc5c6\uc73c\uba74 -1)
-  return { nodes: nodes, here: Math.max(0, Math.min(nodes.length - 1, Math.floor(hcNum(rd.here, 0)))), boarded: rd.boarded === true, key: hcStr(rd.key, 40), xw: xw >= 1 && xw < nodes.length ? xw : -1 };
+  var car = rd.car && typeof rd.car === 'object' ? { n: hcStr(rd.car.n, 20), on: rd.car.on === true, mv: rd.car.mv === true } : null;      // s525: \ucc28\ub7c9 \uc774\ub3d9 \uc911(\ucc28 \uc7a5\uba74)
+  return { nodes: nodes, here: Math.max(0, Math.min(nodes.length - 1, Math.floor(hcNum(rd.here, 0)))), boarded: rd.boarded === true, key: hcStr(rd.key, 40), xw: xw >= 1 && xw < nodes.length ? xw : -1, car: car };
 }
 // \uce90\ub9ad\ud130 \uc7a5\uba74: \uc5b4\ub5a4 \uc7a5\uba74(\uc2dc\uac04\ub300\u00b7\ub0a0\uc528\u00b7\uacc4\uc808\u00b7\ub300\ud45c \uce90\ub9ad\ud130\u00b7\ub3d9\uc791 \ub300\ubcf8)\uc778\uc9c0\ub294 \uc7a5\uba74 \uc5d4\uc9c4(sceneDecide)\uc774 \uc815\ud558\uace0, \uc571\uc740 \uadf8 \uac12(JSON \uae00)\ub300\ub85c \uadf8\ub9ac\uae30\ub9cc \ud55c\ub2e4.
 // \ud0d1\uc2b9 \uc911(rd \uac00 \uc788\uc744 \ub54c)\uc774\uba74 \uae30\ub2e4\ub9ac\ub294 \uc911(wait) \u00b7 \ud0c0\uace0 \uac00\ub294 \uc911(ride \u00b7 \ubc84\uc2a4) \u00b7 \ub0b4\ub838\uc5b4\uc694(alight) \uc7a5\uba74\uc744 \ubcf4\ub0b8\ub2e4. \uc9c0\ud558\ucca0\uc744 \ud0c0\uace0 \uac00\ub294 \ub3d9\uc548\uc740 \uc7a5\uba74 \ub300\uc2e0 \ud63c\uc7a1\ub3c4 \uce74\ub4dc\ub97c \ubcf4\uc774\ubbc0\ub85c \uc7a5\uba74 \ub178\ub4dc\uac00 \uc5c6\ub2e4(sceneDecide \uc758 mode \uac00 null).
@@ -26212,7 +26239,7 @@ function hcSceneNode(now, tz, routeShown, wx, stn, rd) {
   if (!hcScene) return null;
   var sc, rn = hcRideNodes(rd);
   try {
-    sc = rn ? hcScene({ nowMs: now, tzOffsetMin: tz, locked: true, here: rn.here, boarded: rn.boarded, key: rn.key, nodes: rn.nodes, routeShown: true, xw: rn.xw }, wx || null)
+    sc = rn ? hcScene({ nowMs: now, tzOffsetMin: tz, locked: true, here: rn.here, boarded: rn.boarded, key: rn.key, nodes: rn.nodes, routeShown: true, xw: rn.xw, car: rn.car }, wx || null)
             : hcScene({ nowMs: now, tzOffsetMin: tz, locked: false, routeShown: routeShown === true, key: stn || '' }, wx || null);
   } catch (e) { return null; }
   if (!sc || sc.ok !== true || !sc.mode) return null;

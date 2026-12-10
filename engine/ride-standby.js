@@ -940,8 +940,20 @@ function rsCarTarget(st) {
   var nm = n.name || '', sub = !!n.isSub && !n.isBus;
   return { i: i, k: -1, name: sub && nm && !/역$/.test(nm) ? nm + '역' : nm, line: n.lineName || '', lat: s.lat, lng: s.lng, car: 1, sub: sub };
 }
+// s525 (YJ: 차량 애니메이션 — GPS 따라 차가 멈추면 멈추고 움직이면 움직인다): 최근 위치 두 점(4~30초 간격)으로 속도를 잰다.
+//   정확도 반경의 절반은 빼고 잰다(서 있을 때 GPS 흔들림을 달리는 것으로 보지 않게) · 달리던 중이면 1.2m/s 아래, 서 있던 중이면 2.2m/s 넘어야 바뀐다.
+function rsCarMove(dt, tr, now) {
+  var q = tr.length ? tr[tr.length - 1] : null, p = null, k;
+  if (!q || now - q[0] > 15000) { dt.mv = 0; dt.sp = 0; return; }
+  for (k = tr.length - 2; k >= 0; k--) { var gap = q[0] - tr[k][0]; if (gap >= 4000) { if (gap <= 30000) p = tr[k]; break; } }
+  if (!p) return;
+  var ac = function (x) { return x[3] != null && isFinite(x[3]) ? Math.min(+x[3], 20) : 0; };
+  var d = Math.max(0, rsHav(p[1], p[2], q[1], q[2]) - (ac(p) + ac(q)) * 0.5), sp = d / ((q[0] - p[0]) / 1000);
+  dt.sp = Math.round(sp * 10) / 10; dt.mv = sp >= (dt.mv ? 1.2 : 2.2) ? 1 : 0;
+}
 function rsCarTick(st, tg, tr, now, req, notes) {
   var dt = st.dt, q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr, car: 1, i: tg.i };
+  rsCarMove(dt, tr, now);
   if (q) {
     var d = rsHav(q[1], q[2], tg.lat, tg.lng), acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0, eff = Math.max(0, d - acc);
     info.distM = Math.round(eff); info.etaSec = rsCarEtaSec(eff); dt.ld = info.distM; dt.le = info.etaSec;      // s512: 탑승 시트 줄이 쓴다
@@ -1022,8 +1034,9 @@ function rsActs(st, req, now, notes) {
   if (a === 'press' && st.dt && st.dt.car) { if (!st.dt.on) { st.dt.on = now; notes.push('차량 탑승(' + st.dt.name + '까지)'); } }      // s512 (YJ: 자동차 탑승 버튼): 차에 탔다 — 시트 줄이 '차로 이동 중'으로
   else if (a === 'press' && !st.wait && !st.xw && !st.xPend && st.waitChk === undefined) rsWaitInit(st, st.trail || [], now, RIDE_STANDBY_DEFAULTS, notes, true);      // s337: 위치를 한 번도 못 받아 대기가 아직 안 걸렸어도 [탑승]은 받는다
   if (a === 'detour') rsDtActStart(st, now, notes);
-  else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.xw) st.xw.shr = false; if (st.wait) st.wait.shr = false; }
-  else if (a === 'close') { st.rsOpen = 0; if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true; }   // 도착 2분 안에 닫은 차량은 대기 알약으로(다시 올리지 않음) · 2분보다 먼 때 닫은 것은 2분 안이 되면 자동으로 다시 올라온다
+  else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.dt && st.dt.car) delete st.dt.shr; if (st.xw) st.xw.shr = false; if (st.wait) st.wait.shr = false; }
+  else if (a === 'close') { st.rsOpen = 0; if (st.dt && st.dt.car) st.dt.shr = 1;      // s525 (YJ: 자동차 선택 때 알약 숨김이 안 돼): 차량 탑승 시트도 아래로 쓸면 알약으로 접힌다(누르면 다시 열림)
+    if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true; }   // 도착 2분 안에 닫은 차량은 대기 알약으로(다시 올리지 않음) · 2분보다 먼 때 닫은 것은 2분 안이 되면 자동으로 다시 올라온다
   else if (a === 'press' && !st.wait && st.xw && !st.xPend) {
     var x = st.xw, tt = req.pressTT && req.pressTT.i === x.i ? req.pressTT : null, dN = rsDistToStop(st, st.trail || [], x.i);
     var lateHit = !!(tt && tt.late != null && (tt.rode || !(dN != null && dN > RS_NEAR_M)));      // 방금 떠난 차가 있으면 예약하지 않고 바로 확정
@@ -1392,7 +1405,7 @@ function rsRsState0(st, r, now) {
   }
   if (st.dt && st.dt.car) {                                        // s512 (YJ: "자동차 탑승 버튼이 없어"): 차량 이동 — 타기 전엔 [탑승](차량 이동 알약) · 누른 뒤엔 남은 거리 · 도착 예상 알약
     var cd = st.dt, cn = cd.name || '', on = !!cd.on;
-    var co = mk(on ? 'wait' : 'board', cn + '까지 차량 이동', cn, on ? '' : '탑승');
+    var co = mk(on || (cd.shr && !((st.rsOpen || 0) > now)) ? 'wait' : 'board', cn + '까지 차량 이동', cn, on ? '' : '탑승');
     co.mode = 'car'; co.chip = '차량 이동'; co.cbg = '#5e5ce6'; co.cfg = '#ffffff';
     co.kick = on ? (cd.ld != null ? '차로 이동 중 · ' + rsDtKm(cd.ld) + ' · 약 ' + Math.max(1, Math.round((cd.le || 0) / 60)) + '분' : '차로 이동 중') : '차량 탑승 예정';
     return co;
