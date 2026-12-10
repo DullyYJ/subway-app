@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-10s517";
+var ENGINE_VERSION = "route-v2-2026-12-10s518";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -28139,7 +28139,7 @@ function contentPrompt(kind, q) {
 function contentSnackOk(t, menu) {
   var s = contentClean(t); menu = contentStr(menu, 20);
   if (!s || !menu || s.indexOf(menu) < 0 || s.length > 40) return null;
-  if (!/\uc694[.?!~]?$/.test(s) || /(\ub2f9\uc2e0|\ub0b4\uac00|^\ub124[,\s]|\uc0ac\ub7ec \uac00|\uad8c\ud574 \uc8fc\uc138\uc694|\ub4dc\ub9b4\uac8c\uc694)/.test(s)) return null;
+  if (!/\uc694[.?!~]?$/.test(s) || /(\ub2f9\uc2e0|\ub0b4\uac00|^\ub124[,\s]|\uc0ac\ub7ec \uac00|\uad8c\ud574 \uc8fc\uc138\uc694|\ub4dc\ub9b4\uac8c\uc694|\ub3c4\ucc29\ud588|\ube44\ub9b0|\ube44\ub9b0\ub0b4|\ub0c4\uc0c8|\ub290\ub07c|\uc2eb|\uc544\ud30c|\ubcc4\ub85c|\uc5b4\ub5bb\uac8c \uc9c0\ub0b4)/.test(s)) return null;      // s518: \uc2e4\uc81c\ub85c \ub098\uc628 \uc5b4\uc0c9\ud55c \uc904\ub4e4
   return s;
 }
 
@@ -28156,7 +28156,17 @@ function contentClean(t) {
 // \u2605 s516 \u2463 \ucf58\ud150\uce20 Worker \uc5f0\uacb0\ubd80 \u2014 GET /content/weekly(\uc8fc\uac04 \ub370\uc774\ud130 \uce74\ub4dc JSON) \u00b7 GET /content/card.svg(\uadf8 \uce74\ub4dc \uadf8\ub9bc) \u00b7 contentAiLine(\uc6b0\ub9ac \uc11c\ubc84 \uc548 AI \ud55c \uc904).
 //   AI \ub294 Cloudflare Workers AI(\ubc14\uc778\ub529 env.AI)\ub9cc \uc4f4\ub2e4 \u2014 \ubc14\uc778\ub529\uc774 \uc5c6\uac70\ub098 \uc2e4\ud328\ud558\uba74 \uc815\ud574 \ub454 \uae00\ub85c \ub300\uc2e0\ud55c\ub2e4(\uc571 \u00b7 \ucd94\ucc9c\uc740 \uadf8\ub300\ub85c \ub3c8\ub2e4).
 //   \uc8fc\uac04 \uce74\ub4dc\ub294 D1 content_cache \uc5d0 \uc8fc\ub9c8\ub2e4 \ud55c \ubc88 \ub9cc\ub4e4\uc5b4 \ub454\ub2e4(AI \ub97c \ub9e4\ubc88 \ubd80\ub974\uc9c0 \uc54a\ub294\ub2e4).
-var CONTENT_MODELS = ['@cf/google/gemma-3-12b-it', '@cf/meta/llama-3.1-8b-instruct-fp8-fast'];
+var CONTENT_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/google/gemma-3-12b-it'];      // s518: \uc2e4\uc81c\ub85c \ubd88\ub7ec \ubcf8 \uacb0\uacfc \uc791\uc740 \ubaa8\ub378\uc740 \uc5b4\uc0c9\ud55c \uc904\uc774 \ub9ce\uc544 \ub354 \ud070 \ubaa8\ub378\ubd80\ud130
+// s518: \ub9cc\ub4e0 \uc904\uc744 \uac19\uc740 \ubaa8\ub378\uc5d0\uac8c \ud55c \ubc88 \ub354 \ubb3b\ub294\ub2e4(\uc790\uc5f0\uc2a4\ub7ec\uc6b4\uc9c0 \u00b7 \uc74c\uc2dd\uc744 \uc88b\uac8c \uad8c\ud558\ub294\uc9c0 \u00b7 \uc774\ub984 \u00b7 \uc7a5\uc18c \u00b7 \uc0ac\uc2e4\uc744 \uc9c0\uc5b4\ub0b4\uc9c0 \uc54a\uc558\ub294\uc9c0) \u2014 '\uc608'\uc77c \ub54c\ub9cc \uc4f4\ub2e4.
+async function contentAiJudge(env, model, text, menu, ms) {
+  var q = '\ub2e4\uc74c \ubb38\uc7a5\uc744 \uac80\uc0ac\ud574. \u2460 \uc790\uc5f0\uc2a4\ub7ec\uc6b4 \ud55c\uad6d\uc5b4 \u2461 ' + (menu ? '"' + menu + '"\uc744(\ub97c) \uc88b\uac8c \uad8c\ud568(\ub9db \u00b7 \ub0c4\uc0c8\ub97c \ub098\uc058\uac8c \ub9d0\ud558\uc9c0 \uc54a\uc74c) \u2462 ' : '') + '\uc0ac\ub78c \uc774\ub984 \u00b7 \uc7a5\uc18c \u00b7 \uc0ac\uc2e4\uc744 \uc9c0\uc5b4\ub0b4\uc9c0 \uc54a\uc74c. \ubaa8\ub450 \ub9de\uc73c\uba74 "\uc608", \ud558\ub098\ub77c\ub3c4 \uc544\ub2c8\uba74 "\uc544\ub2c8\uc624"\ub9cc \ub2f5\ud574.\n\ubb38\uc7a5: ' + text;
+  try {
+    var guard = new Promise(function (res) { setTimeout(function () { res(null); }, ms); });
+    var r = await Promise.race([env.AI.run(model, { messages: [{ role: 'user', content: q }], max_tokens: 5, temperature: 0 }), guard]);
+    var a = String(r && (r.response != null ? r.response : r) || '').trim();
+    return /^\uc608/.test(a);
+  } catch (e) { return false; }
+}
 async function contentAiLine(env, kind, q, waitMs) {
   if (!env || !env.AI || typeof env.AI.run !== 'function') return null;
   var msgs = contentPrompt(kind, q), i, ms = waitMs || 15000;
@@ -28165,7 +28175,7 @@ async function contentAiLine(env, kind, q, waitMs) {
       var guard = new Promise(function (res) { setTimeout(function () { res(null); }, ms); });
       var r = await Promise.race([env.AI.run(CONTENT_MODELS[i], { messages: msgs, max_tokens: 80, temperature: 0.7 }), guard]);
       var t = kind === 'snack' ? contentSnackOk(r, q && q.menu) : contentClean(r);
-      if (t) return { text: t, model: CONTENT_MODELS[i] };
+      if (t && await contentAiJudge(env, CONTENT_MODELS[i], t, kind === 'snack' ? contentStr(q && q.menu, 20) : '', ms)) return { text: t, model: CONTENT_MODELS[i] };
     } catch (e) { /* \ub2e4\uc74c \ubaa8\ub378 */ }
   }
   return null;
@@ -28175,7 +28185,8 @@ async function contentAiLine(env, kind, q, waitMs) {
 async function contentSnackPick(env, ctx, q) {
   var menu = contentStr(q && q.menu, 20);
   if (!env || !env.DB || !env.AI || !menu || (q && q.slot === 'shop')) return null;
-  var key = 'snack:' + (q.dinner ? 'd' : 'n') + ':' + menu, now = Date.now(), pool = [], ts = 0;
+  var key = 'snack2:' + (q.dinner ? 'd' : 'n') + ':' + menu,      // s518: \uac80\uc0ac\ub97c \uac70\uce5c \uc904\ub9cc \ubaa8\uc73c\ub824\uace0 \uc0c8 \uc5f4\uc1e0(\uc608\uc804 \uc904\uc740 \ubc84\ub9b0\ub2e4)
+    now = Date.now(), pool = [], ts = 0;
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS content_cache (k TEXT PRIMARY KEY, v TEXT, ts INTEGER)").run();
     var row = await env.DB.prepare("SELECT v, ts FROM content_cache WHERE k = ?").bind(key).first();

@@ -86,7 +86,7 @@ function contentPrompt(kind, q) {
 function contentSnackOk(t, menu) {
   var s = contentClean(t); menu = contentStr(menu, 20);
   if (!s || !menu || s.indexOf(menu) < 0 || s.length > 40) return null;
-  if (!/요[.?!~]?$/.test(s) || /(당신|내가|^네[,\s]|사러 가|권해 주세요|드릴게요)/.test(s)) return null;
+  if (!/요[.?!~]?$/.test(s) || /(당신|내가|^네[,\s]|사러 가|권해 주세요|드릴게요|도착했|비린|비린내|냄새|느끼|싫|아파|별로|어떻게 지내)/.test(s)) return null;      // s518: 실제로 나온 어색한 줄들
   return s;
 }
 

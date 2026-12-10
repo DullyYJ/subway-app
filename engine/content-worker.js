@@ -1,7 +1,17 @@
 // ★ s516 ④ 콘텐츠 Worker 연결부 — GET /content/weekly(주간 데이터 카드 JSON) · GET /content/card.svg(그 카드 그림) · contentAiLine(우리 서버 안 AI 한 줄).
 //   AI 는 Cloudflare Workers AI(바인딩 env.AI)만 쓴다 — 바인딩이 없거나 실패하면 정해 둔 글로 대신한다(앱 · 추천은 그대로 돈다).
 //   주간 카드는 D1 content_cache 에 주마다 한 번 만들어 둔다(AI 를 매번 부르지 않는다).
-var CONTENT_MODELS = ['@cf/google/gemma-3-12b-it', '@cf/meta/llama-3.1-8b-instruct-fp8-fast'];
+var CONTENT_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/google/gemma-3-12b-it'];      // s518: 실제로 불러 본 결과 작은 모델은 어색한 줄이 많아 더 큰 모델부터
+// s518: 만든 줄을 같은 모델에게 한 번 더 묻는다(자연스러운지 · 음식을 좋게 권하는지 · 이름 · 장소 · 사실을 지어내지 않았는지) — '예'일 때만 쓴다.
+async function contentAiJudge(env, model, text, menu, ms) {
+  var q = '다음 문장을 검사해. ① 자연스러운 한국어 ② ' + (menu ? '"' + menu + '"을(를) 좋게 권함(맛 · 냄새를 나쁘게 말하지 않음) ③ ' : '') + '사람 이름 · 장소 · 사실을 지어내지 않음. 모두 맞으면 "예", 하나라도 아니면 "아니오"만 답해.\n문장: ' + text;
+  try {
+    var guard = new Promise(function (res) { setTimeout(function () { res(null); }, ms); });
+    var r = await Promise.race([env.AI.run(model, { messages: [{ role: 'user', content: q }], max_tokens: 5, temperature: 0 }), guard]);
+    var a = String(r && (r.response != null ? r.response : r) || '').trim();
+    return /^예/.test(a);
+  } catch (e) { return false; }
+}
 async function contentAiLine(env, kind, q, waitMs) {
   if (!env || !env.AI || typeof env.AI.run !== 'function') return null;
   var msgs = contentPrompt(kind, q), i, ms = waitMs || 15000;
@@ -10,7 +20,7 @@ async function contentAiLine(env, kind, q, waitMs) {
       var guard = new Promise(function (res) { setTimeout(function () { res(null); }, ms); });
       var r = await Promise.race([env.AI.run(CONTENT_MODELS[i], { messages: msgs, max_tokens: 80, temperature: 0.7 }), guard]);
       var t = kind === 'snack' ? contentSnackOk(r, q && q.menu) : contentClean(r);
-      if (t) return { text: t, model: CONTENT_MODELS[i] };
+      if (t && await contentAiJudge(env, CONTENT_MODELS[i], t, kind === 'snack' ? contentStr(q && q.menu, 20) : '', ms)) return { text: t, model: CONTENT_MODELS[i] };
     } catch (e) { /* 다음 모델 */ }
   }
   return null;
@@ -20,7 +30,8 @@ async function contentAiLine(env, kind, q, waitMs) {
 async function contentSnackPick(env, ctx, q) {
   var menu = contentStr(q && q.menu, 20);
   if (!env || !env.DB || !env.AI || !menu || (q && q.slot === 'shop')) return null;
-  var key = 'snack:' + (q.dinner ? 'd' : 'n') + ':' + menu, now = Date.now(), pool = [], ts = 0;
+  var key = 'snack2:' + (q.dinner ? 'd' : 'n') + ':' + menu,      // s518: 검사를 거친 줄만 모으려고 새 열쇠(예전 줄은 버린다)
+    now = Date.now(), pool = [], ts = 0;
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS content_cache (k TEXT PRIMARY KEY, v TEXT, ts INTEGER)").run();
     var row = await env.DB.prepare("SELECT v, ts FROM content_cache WHERE k = ?").bind(key).first();
