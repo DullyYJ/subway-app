@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-10s521";
+var ENGINE_VERSION = "route-v2-2026-12-10s522";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -28159,6 +28159,7 @@ function contentClean(t) {
   var han = (s.match(/[\uac00-\ud7a3]/g) || []).length, lat = (s.match(/[A-Za-z]/g) || []).length;
   if (han < s.replace(/[\s.,!?~\u00b7]/g, '').length * 0.6 || lat > 0) return null;
   if (CONTENT_BAN.test(s) || /#/.test(s)) return null;
+  if (!/^[\uac00-\ud7a3\u3131-\u318e0-9\s.,!?~\u00b7:%()\-]+$/.test(s)) return null;      // s522: \ud55c\uae00 \u00b7 \uc22b\uc790 \u00b7 \ubb38\uc7a5\ubd80\ud638\ub9cc(\uc2e4\uc81c\ub85c '\u4eca\u65e5\uc758' \u00b7 '\u0437\u0430\u043a\u0430\u0437' \uac19\uc740 \ub2e4\ub978 \uae00\uc790\uac00 \uc11e\uc5ec \ub098\uc654\ub2e4)
   return s;
 }
 // \u2605 s516 \u2463 \ucf58\ud150\uce20 Worker \uc5f0\uacb0\ubd80 \u2014 GET /content/weekly(\uc8fc\uac04 \ub370\uc774\ud130 \uce74\ub4dc JSON) \u00b7 GET /content/card.svg(\uadf8 \uce74\ub4dc \uadf8\ub9bc) \u00b7 contentAiLine(\uc6b0\ub9ac \uc11c\ubc84 \uc548 AI \ud55c \uc904).
@@ -28193,7 +28194,7 @@ async function contentAiLine(env, kind, q, waitMs) {
 async function contentSnackPick(env, ctx, q) {
   var menu = contentStr(q && q.menu, 20);
   if (!env || !env.DB || !env.AI || !menu || (q && q.slot === 'shop')) return null;
-  var key = 'snack2:' + (q.dinner ? 'd' : 'n') + ':' + menu,      // s518: \uac80\uc0ac\ub97c \uac70\uce5c \uc904\ub9cc \ubaa8\uc73c\ub824\uace0 \uc0c8 \uc5f4\uc1e0(\uc608\uc804 \uc904\uc740 \ubc84\ub9b0\ub2e4)
+  var key = 'snack3:' + (q.dinner ? 'd' : 'n') + ':' + menu,      // s518: \uac80\uc0ac\ub97c \uac70\uce5c \uc904\ub9cc \ubaa8\uc73c\ub824\uace0 \uc0c8 \uc5f4\uc1e0(\uc608\uc804 \uc904\uc740 \ubc84\ub9b0\ub2e4)
     now = Date.now(), pool = [], ts = 0;
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS content_cache (k TEXT PRIMARY KEY, v TEXT, ts INTEGER)").run();

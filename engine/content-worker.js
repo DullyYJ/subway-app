@@ -30,7 +30,7 @@ async function contentAiLine(env, kind, q, waitMs) {
 async function contentSnackPick(env, ctx, q) {
   var menu = contentStr(q && q.menu, 20);
   if (!env || !env.DB || !env.AI || !menu || (q && q.slot === 'shop')) return null;
-  var key = 'snack2:' + (q.dinner ? 'd' : 'n') + ':' + menu,      // s518: 검사를 거친 줄만 모으려고 새 열쇠(예전 줄은 버린다)
+  var key = 'snack3:' + (q.dinner ? 'd' : 'n') + ':' + menu,      // s518: 검사를 거친 줄만 모으려고 새 열쇠(예전 줄은 버린다)
     now = Date.now(), pool = [], ts = 0;
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS content_cache (k TEXT PRIMARY KEY, v TEXT, ts INTEGER)").run();

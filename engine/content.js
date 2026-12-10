@@ -106,6 +106,7 @@ function contentClean(t) {
   var han = (s.match(/[가-힣]/g) || []).length, lat = (s.match(/[A-Za-z]/g) || []).length;
   if (han < s.replace(/[\s.,!?~·]/g, '').length * 0.6 || lat > 0) return null;
   if (CONTENT_BAN.test(s) || /#/.test(s)) return null;
+  if (!/^[\uac00-\ud7a3\u3131-\u318e0-9\s.,!?~·:%()\-]+$/.test(s)) return null;      // s522: 한글 · 숫자 · 문장부호만(실제로 '今日의' · 'заказ' 같은 다른 글자가 섞여 나왔다)
   return s;
 }
 
