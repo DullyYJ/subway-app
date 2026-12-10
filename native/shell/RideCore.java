@@ -141,7 +141,12 @@ public final class RideCore {
     public boolean quit;
 
     /** 하차 추천 줄(/reco-text 의 ad) — 오버레이 [보기]가 열 곳. url 이 있으면 그 주소(쿠팡 상품), 없으면 가게 이름으로 찾는다. */
-    public static final class RecoAd { public String a = "", b = "", m = "", go = "맛집 보기", url = "", q = "", pn = ""; public boolean n; }      // n = 가게·상품 없이 글만 있는 추천(s295)
+    public static final class RecoAd { public String a = "", b = "", m = "", go = "맛집 보기", url = "", q = "", pn = "", lk = ""; public boolean n; }      // lk = s516 추천 학습 열쇠(엔진 값 그대로)
+    /** s516 ① /reco-text 답의 추천 학습 열쇠(lk) — 없으면 "". 앱은 해석하지 않고 보였다 · 눌렀다와 함께 돌려준다. */
+    @SuppressWarnings("unchecked")
+    public static String recoLk(String resp) {
+        try { Object o = ScreenCore.parse(resp); if (!(o instanceof Map)) return ""; Object v = ((Map<String, Object>) o).get("lk"); return v instanceof String ? BoardCore.s(v, 140) : ""; } catch (Throwable t) { return ""; }
+    }      // n = 가게·상품 없이 글만 있는 추천(s295)
     /** s295 (YJ: 알림만 오고 오버레이·앱에 안 떴다): 서버가 가게·상품(ad)을 못 골라 글만 보낸 추천도 오버레이 줄·팝업으로 보이게 글(제목·본문)에서 한 줄을 만든다. [보기] 없이 [확인]만. */
     public static RecoAd textAd(String title, String text) {
         String t = title == null ? "" : title.replace('\n', ' ').trim();

@@ -42,6 +42,7 @@ final class RecoNotify {
                 if (t == null) return false;
                 RideCore.RecoAd ad = RideCore.recoAd(r.body);
                 if (ad == null) ad = RideCore.textAd(t[0], t[1]);          // s295: 가게·상품이 없는 글만 추천도 오버레이 줄·팝업으로
+                if (ad != null) ad.lk = RideCore.recoLk(r.body);           // s516 ①
                 if (core != null) core.setRecoAd(ad);
                 deliver(c, t[0], t[1], ad, core);
                 remember(c, r.body);
@@ -60,6 +61,7 @@ final class RecoNotify {
             if (t == null) return false;
             RideCore.RecoAd ad = RideCore.recoAd(resp);
             if (ad == null) ad = RideCore.textAd(t[0], t[1]);          // s295
+            if (ad != null) ad.lk = RideCore.recoLk(resp);             // s516 ①
             if (core != null) core.setRecoAd(ad);
             deliver(c, t[0], t[1], ad, core);
             remember(c, resp);
@@ -75,6 +77,7 @@ final class RecoNotify {
         return 2;
     }
     private static void deliver(Context c, String title, String text, RideCore.RecoAd ad, RideCore core) {
+        LearnEv.send(c, "show", ad == null ? "" : ad.lk);                                // s516 ①: 추천이 보였다(팝업 · 오버레이 줄 · 알림 어느 쪽이든)
         final boolean front = RideService.appFront, ovl = RideService.overlayReady(c), hasAd = ad != null && ad.a.length() > 0;
         int r = route(front, true, ovl, hasAd);
         RideService.recoRoute = (r == 0 ? "팝업" : r == 1 ? "오버레이 줄" : "알림") + "(앱 앞=" + front + " 오버레이 가능=" + ovl + " 추천 줄=" + hasAd + ")";      // s295: 왜 그쪽으로 보냈는지 남긴다

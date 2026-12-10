@@ -20,6 +20,7 @@ final class RecoGo {
     }
 
     static void open(Context c, RideCore.RecoAd ad, double[] loc, OvCore.Row r) {
+        LearnEv.send(c, "open", ad == null ? "" : ad.lk);                                // s516 ①: [맛집 보기]/[쿠팡 보기]를 눌렀다
         String q = RideCore.recoQuery(ad);
         if (q.length() == 0 && (ad == null || ad.url == null || ad.url.length() == 0)) {
             try { c.startActivity(LaunchKey.tag(c, new Intent(c, ShellActivity.class)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP)); } catch (Throwable ignored) { }
