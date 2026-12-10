@@ -190,7 +190,8 @@ t('Worker 내장본 결과가 모듈과 같다', () => {
   const m = worker.match(/\/\/ ===== reco-text \([^\n]*\n([\s\S]*?)\/\/ ===== reco-text \\ub05d =====/); assert.ok(m);
   const arr = require(path.join(root, 'engine/arrive-reco.js')), shop = require(path.join(root, 'engine/shop.js'));
   const body = m[1].replace(/^\s*if \(typeof module[^\n]*\n/m, '');
-  const mod = new Function('Response', 'arrSlot', 'arrIsDinner', 'arrRemainMin', 'SHOP_SEASON_KW', 'SHOP_NOWX', body + '; return { recoAlert: recoAlert };')(Response, arr.arrSlot, arr.arrIsDinner, arr.arrRemainMin, shop.SHOP_SEASON_KW, shop.SHOP_NOWX);
+  const lrn = require(path.join(root, 'engine/learn.js'));      // s516: 워커에서는 같은 범위의 학습 함수(learnLkOf · learnBoost)를 쓴다
+  const mod = new Function('Response', 'arrSlot', 'arrIsDinner', 'arrRemainMin', 'SHOP_SEASON_KW', 'SHOP_NOWX', 'learnLkOf', 'learnBoost', body + '; return { recoAlert: recoAlert };')(Response, arr.arrSlot, arr.arrIsDinner, arr.arrRemainMin, shop.SHOP_SEASON_KW, shop.SHOP_NOWX, lrn.learnLkOf, lrn.learnBoost);
   for (const h of [3, 8, 12, 18, 20, 22]) for (let s = 1; s < 25; s++) {
     const a = { arrMs: kst(h, 5), nowMs: kst(h, 0), dest: '강남', weather: WX, food: FOOD, recent: ['카페C'], shop: { n: '우산', _t: '우천대비' }, seed: s };
     assert.deepStrictEqual(mod.recoAlert(a), R.recoAlert(a));
