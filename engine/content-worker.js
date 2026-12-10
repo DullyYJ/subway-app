@@ -8,7 +8,7 @@ async function contentAiJudge(env, model, text, menu, ms) {
   try {
     var guard = new Promise(function (res) { setTimeout(function () { res(null); }, ms); });
     var r = await Promise.race([env.AI.run(model, { messages: [{ role: 'user', content: q }], max_tokens: 5, temperature: 0 }), guard]);
-    var a = String(r && (r.response != null ? r.response : r) || '').trim();
+    var a = String(contentAiText(r) || '').trim();
     return /^예/.test(a);
   } catch (e) { return false; }
 }
@@ -86,11 +86,14 @@ async function handleContentTry(request, env) {
   if (ip && now - (CONTENT_TRY_IP[ip] || 0) < 20000) return new Response(JSON.stringify({ ok: false, error: "slow-down" }), { status: 429, headers: H });
   if (ip) CONTENT_TRY_IP[ip] = now;
   var u = new URL(request.url), menu = contentStr(u.searchParams.get("menu"), 20) || '치킨', q = { menu: menu, dinner: u.searchParams.get("d") === "1" }, msgs = contentPrompt('snack', q), out = [], i;
-  for (i = 0; i < CONTENT_MODELS.length; i++) {
+  var ms0 = (u.searchParams.get("m") || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return /^@cf\/[\w.\/-]{3,80}$/.test(x); }).slice(0, 3);
+  var models = ms0.length ? ms0 : CONTENT_MODELS, mt = Math.max(20, Math.min(1500, +u.searchParams.get("mt") || 80)), extra = {};
+  try { var xj = JSON.parse(u.searchParams.get("x") || '{}'); if (xj && typeof xj === 'object') extra = xj; } catch (eX) { extra = {}; }
+  for (i = 0; i < models.length; i++) {
     var t0 = Date.now(), raw = null, err = '';
-    try { raw = await env.AI.run(CONTENT_MODELS[i], { messages: msgs, max_tokens: 80, temperature: 0.7 }); } catch (e) { err = String(e && e.message || e).slice(0, 200); }
-    var txt = raw && raw.response != null ? String(raw.response) : (typeof raw === 'string' ? raw : JSON.stringify(raw)).slice(0, 300), ok = contentSnackOk(raw, menu), judge = ok ? await contentAiJudge(env, CONTENT_MODELS[i], ok, menu, 15000) : null;
-    out.push({ model: CONTENT_MODELS[i], ms: Date.now() - t0, raw: txt, err: err, ok: ok, judge: judge });
+    try { raw = await env.AI.run(models[i], Object.assign({ messages: msgs, max_tokens: mt, temperature: 0.7 }, extra)); } catch (e) { err = String(e && e.message || e).slice(0, 200); }
+    var txt = contentAiText(raw) || JSON.stringify(raw).slice(0, 300), ok = contentSnackOk(raw, menu), judge = ok ? await contentAiJudge(env, models[i], ok, menu, 15000) : null;
+    out.push({ model: models[i], ms: Date.now() - t0, raw: txt, err: err, ok: ok, judge: judge });
   }
   return new Response(JSON.stringify({ ok: true, ver: ENGINE_VERSION, menu: menu, tries: out }), { headers: H });
 }

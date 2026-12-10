@@ -90,8 +90,16 @@ function contentSnackOk(t, menu) {
   return s;
 }
 
+// Workers AI 답에서 글만 — { response } 모양과 OpenAI 모양({ choices:[{ message:{ content } }] }) 둘 다
+function contentAiText(t) {
+  if (typeof t === 'string') return t;
+  if (!t || typeof t !== 'object') return '';
+  if (typeof t.response === 'string') return t.response;
+  var c = Array.isArray(t.choices) && t.choices[0], m = c && (c.message || c.delta);
+  return m && typeof m.content === 'string' ? m.content : (c && typeof c.text === 'string' ? c.text : '');
+}
 function contentClean(t) {
-  var s = typeof t === 'string' ? t : (t && typeof t.response === 'string' ? t.response : '');
+  var s = contentAiText(t);
   s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '');
   s = s.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^["'“”‘’「]+|["'“”‘’」]+$/g, '').trim();
   if (!s || s.length > 60 || s.length < 6) return null;
@@ -101,4 +109,4 @@ function contentClean(t) {
   return s;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { contentWeekly: contentWeekly, contentSvg: contentSvg, contentPrompt: contentPrompt, contentClean: contentClean, contentSnackOk: contentSnackOk, contentWeekKey: contentWeekKey };
+if (typeof module !== 'undefined' && module.exports) module.exports = { contentAiText: contentAiText, contentWeekly: contentWeekly, contentSvg: contentSvg, contentPrompt: contentPrompt, contentClean: contentClean, contentSnackOk: contentSnackOk, contentWeekKey: contentWeekKey };

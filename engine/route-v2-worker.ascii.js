@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-10s519";
+var ENGINE_VERSION = "route-v2-2026-12-10s520";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -28143,8 +28143,16 @@ function contentSnackOk(t, menu) {
   return s;
 }
 
+// Workers AI \ub2f5\uc5d0\uc11c \uae00\ub9cc \u2014 { response } \ubaa8\uc591\uacfc OpenAI \ubaa8\uc591({ choices:[{ message:{ content } }] }) \ub458 \ub2e4
+function contentAiText(t) {
+  if (typeof t === 'string') return t;
+  if (!t || typeof t !== 'object') return '';
+  if (typeof t.response === 'string') return t.response;
+  var c = Array.isArray(t.choices) && t.choices[0], m = c && (c.message || c.delta);
+  return m && typeof m.content === 'string' ? m.content : (c && typeof c.text === 'string' ? c.text : '');
+}
 function contentClean(t) {
-  var s = typeof t === 'string' ? t : (t && typeof t.response === 'string' ? t.response : '');
+  var s = contentAiText(t);
   s = s.replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\u{FE0F}]/gu, '');
   s = s.replace(/[\r\n]+/g, ' ').replace(/\s+/g, ' ').trim().replace(/^["'\u201c\u201d\u2018\u2019\u300c]+|["'\u201c\u201d\u2018\u2019\u300d]+$/g, '').trim();
   if (!s || s.length > 60 || s.length < 6) return null;
@@ -28163,7 +28171,7 @@ async function contentAiJudge(env, model, text, menu, ms) {
   try {
     var guard = new Promise(function (res) { setTimeout(function () { res(null); }, ms); });
     var r = await Promise.race([env.AI.run(model, { messages: [{ role: 'user', content: q }], max_tokens: 5, temperature: 0 }), guard]);
-    var a = String(r && (r.response != null ? r.response : r) || '').trim();
+    var a = String(contentAiText(r) || '').trim();
     return /^\uc608/.test(a);
   } catch (e) { return false; }
 }
@@ -28241,11 +28249,14 @@ async function handleContentTry(request, env) {
   if (ip && now - (CONTENT_TRY_IP[ip] || 0) < 20000) return new Response(JSON.stringify({ ok: false, error: "slow-down" }), { status: 429, headers: H });
   if (ip) CONTENT_TRY_IP[ip] = now;
   var u = new URL(request.url), menu = contentStr(u.searchParams.get("menu"), 20) || '\uce58\ud0a8', q = { menu: menu, dinner: u.searchParams.get("d") === "1" }, msgs = contentPrompt('snack', q), out = [], i;
-  for (i = 0; i < CONTENT_MODELS.length; i++) {
+  var ms0 = (u.searchParams.get("m") || '').split(',').map(function (x) { return x.trim(); }).filter(function (x) { return /^@cf\/[\w.\/-]{3,80}$/.test(x); }).slice(0, 3);
+  var models = ms0.length ? ms0 : CONTENT_MODELS, mt = Math.max(20, Math.min(1500, +u.searchParams.get("mt") || 80)), extra = {};
+  try { var xj = JSON.parse(u.searchParams.get("x") || '{}'); if (xj && typeof xj === 'object') extra = xj; } catch (eX) { extra = {}; }
+  for (i = 0; i < models.length; i++) {
     var t0 = Date.now(), raw = null, err = '';
-    try { raw = await env.AI.run(CONTENT_MODELS[i], { messages: msgs, max_tokens: 80, temperature: 0.7 }); } catch (e) { err = String(e && e.message || e).slice(0, 200); }
-    var txt = raw && raw.response != null ? String(raw.response) : (typeof raw === 'string' ? raw : JSON.stringify(raw)).slice(0, 300), ok = contentSnackOk(raw, menu), judge = ok ? await contentAiJudge(env, CONTENT_MODELS[i], ok, menu, 15000) : null;
-    out.push({ model: CONTENT_MODELS[i], ms: Date.now() - t0, raw: txt, err: err, ok: ok, judge: judge });
+    try { raw = await env.AI.run(models[i], Object.assign({ messages: msgs, max_tokens: mt, temperature: 0.7 }, extra)); } catch (e) { err = String(e && e.message || e).slice(0, 200); }
+    var txt = contentAiText(raw) || JSON.stringify(raw).slice(0, 300), ok = contentSnackOk(raw, menu), judge = ok ? await contentAiJudge(env, models[i], ok, menu, 15000) : null;
+    out.push({ model: models[i], ms: Date.now() - t0, raw: txt, err: err, ok: ok, judge: judge });
   }
   return new Response(JSON.stringify({ ok: true, ver: ENGINE_VERSION, menu: menu, tries: out }), { headers: H });
 }
