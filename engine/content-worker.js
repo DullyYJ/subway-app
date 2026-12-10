@@ -25,41 +25,52 @@ async function contentAiLine(env, kind, q, waitMs) {
   }
   return null;
 }
-// ★ 하차 추천의 위로 한 줄: 요청을 기다리게 하지 않는다 — 메뉴마다 미리 만들어 둔 줄(D1 content_cache 'snack3:d|n:메뉴', 최대 8줄)에서 씨앗으로 고르고,
-//   모자라면(8줄 미만) 또는 30일에 한 번 답을 준 뒤 뒤에서(waitUntil) 한 줄 더 만든다. 처음에는 줄이 없어 AI 문구 없이 나간다(예전과 같다).
-var CONTENT_DAY_MAX = 150;      // 하루 AI 줄 만들기 횟수 한도(한 번에 생성 + 검사 약 20 뉴런 → 150번 ≈ 3,000 뉴런)
+// ★ 하차 추천의 위로 한 줄: 요청을 기다리게 하지 않는다 — 만들어 둔 줄에서 씨앗으로 고르고, 모자라면 답을 준 뒤 뒤에서(waitUntil) 한 줄 더 만든다.
+// ★ s524 (YJ: "하루 10,000 뉴런을 다 쓰고 저장해 두고, 같은 종류면 저장한 걸 돌려 쓰고, 새로운 거면 다음 날 다시 저장 · 리셋은 일주일에 한 번"):
+//   · 주마다 새 묶음(열쇠 'snack4:<그 주 월요일>:d|n:메뉴', 메뉴마다 최대 CONTENT_POOL 줄) — 월요일에 새로 쌓기 시작한다(리셋).
+//     새 주 묶음이 비어 있는 동안은 지난주 묶음을 그대로 쓴다(문구가 끊기지 않게).
+//   · 하루 무료 한도(10,000 뉴런)를 거의 다 쓴다: 한 줄(만들기 + 검사) 약 20 뉴런 → 하루 CONTENT_DAY_MAX 번(약 9,000 뉴런 · 주간 카드 몫을 남긴다).
+//     그날 몫을 다 쓰면 쌓인 줄만 쓰고, 처음 보는 메뉴는 다음 날 쌓인다. 2주 지난 묶음은 지운다.
+var CONTENT_DAY_MAX = 450, CONTENT_POOL = 20;
 async function contentDayTake(env) {
   try {
     var day = 'aiday:' + new Date(Date.now() + 540 * 60000).toISOString().slice(0, 10);
     await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, '1', ?) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT), ts = excluded.ts").bind(day, Date.now()).run();
     var r = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(day).first();
-    return !!r && (+r.v || 0) <= CONTENT_DAY_MAX;
+    var n = r ? (+r.v || 0) : 0;
+    if (n === 1) { try { await env.DB.prepare("DELETE FROM content_cache WHERE (k LIKE 'snack%' OR k LIKE 'aiday:%') AND ts < ?").bind(Date.now() - 14 * 86400000).run(); } catch (eD) { /* 다음 날 */ } }      // 하루 첫 번에 2주 지난 것 정리
+    return n > 0 && n <= CONTENT_DAY_MAX;
   } catch (e) { return false; }
 }
 async function contentSnackPick(env, ctx, q) {
   var menu = contentStr(q && q.menu, 20);
   if (!env || !env.DB || !env.AI || !menu || (q && q.slot === 'shop')) return null;
-  var key = 'snack3:' + (q.dinner ? 'd' : 'n') + ':' + menu,      // s518: 검사를 거친 줄만 모으려고 새 열쇠(예전 줄은 버린다)
-    now = Date.now(), pool = [], ts = 0;
+  var now = Date.now(), wk = contentWeekKey(now), dn = (q.dinner ? 'd' : 'n') + ':' + menu, key = 'snack4:' + wk + ':' + dn,
+    prevKey = 'snack4:' + contentWeekKey(now - 7 * 86400000) + ':' + dn, pool = [], prev = [];
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS content_cache (k TEXT PRIMARY KEY, v TEXT, ts INTEGER)").run();
-    var row = await env.DB.prepare("SELECT v, ts FROM content_cache WHERE k = ?").bind(key).first();
-    if (row) { try { pool = JSON.parse(row.v) || []; } catch (e) { pool = []; } ts = +row.ts || 0; }
+    var row = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(key).first();
+    if (row) { try { pool = JSON.parse(row.v) || []; } catch (e) { pool = []; } }
+    if (!pool.length) { var pr = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(prevKey).first(); if (pr) { try { prev = JSON.parse(pr.v) || []; } catch (e1) { prev = []; } } }
   } catch (e2) { return null; }
-  // s523 (YJ: "일정 부분 쌓으면 그것만 계속 돌려도 되잖아"): 8줄이 차면 더 만들지 않고 그 줄만 돌려 쓴다 — 30일에 한 줄만 새로 바꿔 넣는다(가장 오래된 줄이 빠진다).
-  //   하루 AI 호출도 CONTENT_DAY_MAX 번까지만(무료 한도 하루 10,000 뉴런 안에서 넉넉히 — 넘으면 그날은 쌓인 줄만 쓴다).
-  if ((pool.length < 8 || now - ts > 30 * 86400000) && ctx && typeof ctx.waitUntil === 'function') {
+  if (pool.length < CONTENT_POOL && ctx && typeof ctx.waitUntil === 'function') {
     ctx.waitUntil((async function () {
       if (!(await contentDayTake(env))) return;
       var ai = await contentAiLine(env, 'snack', { menu: menu, dinner: !!q.dinner });
-      if (!ai || pool.indexOf(ai.text) >= 0) return;
-      var np = pool.concat([ai.text]).slice(-8);
-      try { await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, ts = excluded.ts").bind(key, JSON.stringify(np), Date.now()).run(); } catch (e3) { /* 다음에 */ }
+      if (!ai) return;
+      try {
+        var cur = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(key).first(), lines = [];
+        if (cur) { try { lines = JSON.parse(cur.v) || []; } catch (e4) { lines = []; } }
+        if (lines.indexOf(ai.text) >= 0 || lines.length >= CONTENT_POOL) return;
+        lines.push(ai.text);
+        await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, ts = excluded.ts").bind(key, JSON.stringify(lines), Date.now()).run();
+      } catch (e3) { /* 다음에 */ }
     })());
   }
-  if (!pool.length) return null;
-  var sd = Math.abs(Math.floor(+(q && q.seed) || now)) % pool.length;
-  return { text: pool[sd] };
+  var use = pool.length ? pool : prev;
+  if (!use.length) return null;
+  var sd = Math.abs(Math.floor(+(q && q.seed) || now)) % use.length;
+  return { text: use[sd] };
 }
 function contentH(ct) { return { "Content-Type": ct || "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=600" }; }
 async function contentWeeklyBuild(env, fresh) {

@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-10s523";
+var ENGINE_VERSION = "route-v2-2026-12-10s524";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -28189,41 +28189,52 @@ async function contentAiLine(env, kind, q, waitMs) {
   }
   return null;
 }
-// \u2605 \ud558\ucc28 \ucd94\ucc9c\uc758 \uc704\ub85c \ud55c \uc904: \uc694\uccad\uc744 \uae30\ub2e4\ub9ac\uac8c \ud558\uc9c0 \uc54a\ub294\ub2e4 \u2014 \uba54\ub274\ub9c8\ub2e4 \ubbf8\ub9ac \ub9cc\ub4e4\uc5b4 \ub454 \uc904(D1 content_cache 'snack3:d|n:\uba54\ub274', \ucd5c\ub300 8\uc904)\uc5d0\uc11c \uc528\uc557\uc73c\ub85c \uace0\ub974\uace0,
-//   \ubaa8\uc790\ub77c\uba74(8\uc904 \ubbf8\ub9cc) \ub610\ub294 30\uc77c\uc5d0 \ud55c \ubc88 \ub2f5\uc744 \uc900 \ub4a4 \ub4a4\uc5d0\uc11c(waitUntil) \ud55c \uc904 \ub354 \ub9cc\ub4e0\ub2e4. \ucc98\uc74c\uc5d0\ub294 \uc904\uc774 \uc5c6\uc5b4 AI \ubb38\uad6c \uc5c6\uc774 \ub098\uac04\ub2e4(\uc608\uc804\uacfc \uac19\ub2e4).
-var CONTENT_DAY_MAX = 150;      // \ud558\ub8e8 AI \uc904 \ub9cc\ub4e4\uae30 \ud69f\uc218 \ud55c\ub3c4(\ud55c \ubc88\uc5d0 \uc0dd\uc131 + \uac80\uc0ac \uc57d 20 \ub274\ub7f0 \u2192 150\ubc88 \u2248 3,000 \ub274\ub7f0)
+// \u2605 \ud558\ucc28 \ucd94\ucc9c\uc758 \uc704\ub85c \ud55c \uc904: \uc694\uccad\uc744 \uae30\ub2e4\ub9ac\uac8c \ud558\uc9c0 \uc54a\ub294\ub2e4 \u2014 \ub9cc\ub4e4\uc5b4 \ub454 \uc904\uc5d0\uc11c \uc528\uc557\uc73c\ub85c \uace0\ub974\uace0, \ubaa8\uc790\ub77c\uba74 \ub2f5\uc744 \uc900 \ub4a4 \ub4a4\uc5d0\uc11c(waitUntil) \ud55c \uc904 \ub354 \ub9cc\ub4e0\ub2e4.
+// \u2605 s524 (YJ: "\ud558\ub8e8 10,000 \ub274\ub7f0\uc744 \ub2e4 \uc4f0\uace0 \uc800\uc7a5\ud574 \ub450\uace0, \uac19\uc740 \uc885\ub958\uba74 \uc800\uc7a5\ud55c \uac78 \ub3cc\ub824 \uc4f0\uace0, \uc0c8\ub85c\uc6b4 \uac70\uba74 \ub2e4\uc74c \ub0a0 \ub2e4\uc2dc \uc800\uc7a5 \u00b7 \ub9ac\uc14b\uc740 \uc77c\uc8fc\uc77c\uc5d0 \ud55c \ubc88"):
+//   \u00b7 \uc8fc\ub9c8\ub2e4 \uc0c8 \ubb36\uc74c(\uc5f4\uc1e0 'snack4:<\uadf8 \uc8fc \uc6d4\uc694\uc77c>:d|n:\uba54\ub274', \uba54\ub274\ub9c8\ub2e4 \ucd5c\ub300 CONTENT_POOL \uc904) \u2014 \uc6d4\uc694\uc77c\uc5d0 \uc0c8\ub85c \uc313\uae30 \uc2dc\uc791\ud55c\ub2e4(\ub9ac\uc14b).
+//     \uc0c8 \uc8fc \ubb36\uc74c\uc774 \ube44\uc5b4 \uc788\ub294 \ub3d9\uc548\uc740 \uc9c0\ub09c\uc8fc \ubb36\uc74c\uc744 \uadf8\ub300\ub85c \uc4f4\ub2e4(\ubb38\uad6c\uac00 \ub04a\uae30\uc9c0 \uc54a\uac8c).
+//   \u00b7 \ud558\ub8e8 \ubb34\ub8cc \ud55c\ub3c4(10,000 \ub274\ub7f0)\ub97c \uac70\uc758 \ub2e4 \uc4f4\ub2e4: \ud55c \uc904(\ub9cc\ub4e4\uae30 + \uac80\uc0ac) \uc57d 20 \ub274\ub7f0 \u2192 \ud558\ub8e8 CONTENT_DAY_MAX \ubc88(\uc57d 9,000 \ub274\ub7f0 \u00b7 \uc8fc\uac04 \uce74\ub4dc \ubaab\uc744 \ub0a8\uae34\ub2e4).
+//     \uadf8\ub0a0 \ubaab\uc744 \ub2e4 \uc4f0\uba74 \uc313\uc778 \uc904\ub9cc \uc4f0\uace0, \ucc98\uc74c \ubcf4\ub294 \uba54\ub274\ub294 \ub2e4\uc74c \ub0a0 \uc313\uc778\ub2e4. 2\uc8fc \uc9c0\ub09c \ubb36\uc74c\uc740 \uc9c0\uc6b4\ub2e4.
+var CONTENT_DAY_MAX = 450, CONTENT_POOL = 20;
 async function contentDayTake(env) {
   try {
     var day = 'aiday:' + new Date(Date.now() + 540 * 60000).toISOString().slice(0, 10);
     await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, '1', ?) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT), ts = excluded.ts").bind(day, Date.now()).run();
     var r = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(day).first();
-    return !!r && (+r.v || 0) <= CONTENT_DAY_MAX;
+    var n = r ? (+r.v || 0) : 0;
+    if (n === 1) { try { await env.DB.prepare("DELETE FROM content_cache WHERE (k LIKE 'snack%' OR k LIKE 'aiday:%') AND ts < ?").bind(Date.now() - 14 * 86400000).run(); } catch (eD) { /* \ub2e4\uc74c \ub0a0 */ } }      // \ud558\ub8e8 \uccab \ubc88\uc5d0 2\uc8fc \uc9c0\ub09c \uac83 \uc815\ub9ac
+    return n > 0 && n <= CONTENT_DAY_MAX;
   } catch (e) { return false; }
 }
 async function contentSnackPick(env, ctx, q) {
   var menu = contentStr(q && q.menu, 20);
   if (!env || !env.DB || !env.AI || !menu || (q && q.slot === 'shop')) return null;
-  var key = 'snack3:' + (q.dinner ? 'd' : 'n') + ':' + menu,      // s518: \uac80\uc0ac\ub97c \uac70\uce5c \uc904\ub9cc \ubaa8\uc73c\ub824\uace0 \uc0c8 \uc5f4\uc1e0(\uc608\uc804 \uc904\uc740 \ubc84\ub9b0\ub2e4)
-    now = Date.now(), pool = [], ts = 0;
+  var now = Date.now(), wk = contentWeekKey(now), dn = (q.dinner ? 'd' : 'n') + ':' + menu, key = 'snack4:' + wk + ':' + dn,
+    prevKey = 'snack4:' + contentWeekKey(now - 7 * 86400000) + ':' + dn, pool = [], prev = [];
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS content_cache (k TEXT PRIMARY KEY, v TEXT, ts INTEGER)").run();
-    var row = await env.DB.prepare("SELECT v, ts FROM content_cache WHERE k = ?").bind(key).first();
-    if (row) { try { pool = JSON.parse(row.v) || []; } catch (e) { pool = []; } ts = +row.ts || 0; }
+    var row = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(key).first();
+    if (row) { try { pool = JSON.parse(row.v) || []; } catch (e) { pool = []; } }
+    if (!pool.length) { var pr = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(prevKey).first(); if (pr) { try { prev = JSON.parse(pr.v) || []; } catch (e1) { prev = []; } } }
   } catch (e2) { return null; }
-  // s523 (YJ: "\uc77c\uc815 \ubd80\ubd84 \uc313\uc73c\uba74 \uadf8\uac83\ub9cc \uacc4\uc18d \ub3cc\ub824\ub3c4 \ub418\uc796\uc544"): 8\uc904\uc774 \ucc28\uba74 \ub354 \ub9cc\ub4e4\uc9c0 \uc54a\uace0 \uadf8 \uc904\ub9cc \ub3cc\ub824 \uc4f4\ub2e4 \u2014 30\uc77c\uc5d0 \ud55c \uc904\ub9cc \uc0c8\ub85c \ubc14\uafd4 \ub123\ub294\ub2e4(\uac00\uc7a5 \uc624\ub798\ub41c \uc904\uc774 \ube60\uc9c4\ub2e4).
-  //   \ud558\ub8e8 AI \ud638\ucd9c\ub3c4 CONTENT_DAY_MAX \ubc88\uae4c\uc9c0\ub9cc(\ubb34\ub8cc \ud55c\ub3c4 \ud558\ub8e8 10,000 \ub274\ub7f0 \uc548\uc5d0\uc11c \ub109\ub109\ud788 \u2014 \ub118\uc73c\uba74 \uadf8\ub0a0\uc740 \uc313\uc778 \uc904\ub9cc \uc4f4\ub2e4).
-  if ((pool.length < 8 || now - ts > 30 * 86400000) && ctx && typeof ctx.waitUntil === 'function') {
+  if (pool.length < CONTENT_POOL && ctx && typeof ctx.waitUntil === 'function') {
     ctx.waitUntil((async function () {
       if (!(await contentDayTake(env))) return;
       var ai = await contentAiLine(env, 'snack', { menu: menu, dinner: !!q.dinner });
-      if (!ai || pool.indexOf(ai.text) >= 0) return;
-      var np = pool.concat([ai.text]).slice(-8);
-      try { await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, ts = excluded.ts").bind(key, JSON.stringify(np), Date.now()).run(); } catch (e3) { /* \ub2e4\uc74c\uc5d0 */ }
+      if (!ai) return;
+      try {
+        var cur = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(key).first(), lines = [];
+        if (cur) { try { lines = JSON.parse(cur.v) || []; } catch (e4) { lines = []; } }
+        if (lines.indexOf(ai.text) >= 0 || lines.length >= CONTENT_POOL) return;
+        lines.push(ai.text);
+        await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, ts = excluded.ts").bind(key, JSON.stringify(lines), Date.now()).run();
+      } catch (e3) { /* \ub2e4\uc74c\uc5d0 */ }
     })());
   }
-  if (!pool.length) return null;
-  var sd = Math.abs(Math.floor(+(q && q.seed) || now)) % pool.length;
-  return { text: pool[sd] };
+  var use = pool.length ? pool : prev;
+  if (!use.length) return null;
+  var sd = Math.abs(Math.floor(+(q && q.seed) || now)) % use.length;
+  return { text: use[sd] };
 }
 function contentH(ct) { return { "Content-Type": ct || "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=600" }; }
 async function contentWeeklyBuild(env, fresh) {
