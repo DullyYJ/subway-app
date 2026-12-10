@@ -1,7 +1,7 @@
 // ★ s516 ④ 콘텐츠 Worker 연결부 — GET /content/weekly(주간 데이터 카드 JSON) · GET /content/card.svg(그 카드 그림) · contentAiLine(우리 서버 안 AI 한 줄).
 //   AI 는 Cloudflare Workers AI(바인딩 env.AI)만 쓴다 — 바인딩이 없거나 실패하면 정해 둔 글로 대신한다(앱 · 추천은 그대로 돈다).
 //   주간 카드는 D1 content_cache 에 주마다 한 번 만들어 둔다(AI 를 매번 부르지 않는다).
-var CONTENT_MODELS = ['@cf/google/gemma-4-26b-a4b-it', '@cf/google/gemma-3-12b-it'];      // s518: 실제로 불러 본 결과 작은 모델은 어색한 줄이 많아 더 큰 모델부터
+var CONTENT_MODELS = ['@cf/meta/llama-3.3-70b-instruct-fp8-fast', '@cf/meta/llama-4-scout-17b-16e-instruct'];      // s521: /content/try 로 실제 비교 — gemma-3 은 이 계정에서 막혀 있고(5018) gemma-4 는 생각만 하다 13초, 이 둘이 1~3초에 자연스러웠다
 // s518: 만든 줄을 같은 모델에게 한 번 더 묻는다(자연스러운지 · 음식을 좋게 권하는지 · 이름 · 장소 · 사실을 지어내지 않았는지) — '예'일 때만 쓴다.
 async function contentAiJudge(env, model, text, menu, ms) {
   var q = '다음 문장을 검사해. ① 자연스러운 한국어 ② ' + (menu ? '"' + menu + '"을(를) 좋게 권함(맛 · 냄새를 나쁘게 말하지 않음) ③ ' : '') + '사람 이름 · 장소 · 사실을 지어내지 않음. 모두 맞으면 "예", 하나라도 아니면 "아니오"만 답해.\n문장: ' + text;
