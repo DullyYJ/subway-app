@@ -644,8 +644,19 @@ final class RideStandbyJ {
         String nm = or(g(n, "name"), ""); boolean sub = truthy(g(n, "isSub")) && !truthy(g(n, "isBus"));
         return obj("i", i, "k", -1, "name", sub && nm.length() > 0 && !nm.endsWith("역") ? nm + "역" : nm, "line", or(g(n, "lineName"), ""), "lat", s.get("lat"), "lng", s.get("lng"), "car", 1, "sub", sub);
     }
+    /** s525: 최근 위치 두 점(4~30초 간격)으로 잰 속도 — 차량 장면이 멈춤/달림을 따라간다(엔진 rsCarMove 와 같다). */
+    static void carMove(Map<String, Object> dt, List<Object> tr, double now) {
+        Object q = tr.isEmpty() ? null : tr.get(tr.size() - 1), p = null;
+        if (q == null || now - num(at(q, 0)) > 15000) { dt.put("mv", 0.0); dt.put("sp", 0.0); return; }
+        for (int k = tr.size() - 2; k >= 0; k--) { double gap = num(at(q, 0)) - num(at(tr.get(k), 0)); if (gap >= 4000) { if (gap <= 30000) p = tr.get(k); break; } }
+        if (p == null) return;
+        double ap = at(p, 3) != null && fin(at(p, 3)) ? Math.min(num(at(p, 3)), 20) : 0, aq = at(q, 3) != null && fin(at(q, 3)) ? Math.min(num(at(q, 3)), 20) : 0;
+        double d = Math.max(0, rsHav(num(at(p, 1)), num(at(p, 2)), num(at(q, 1)), num(at(q, 2))) - (ap + aq) * 0.5), sp = d / ((num(at(q, 0)) - num(at(p, 0))) / 1000);
+        dt.put("sp", Math.round(sp * 10) / 10.0); dt.put("mv", sp >= (truthy(dt.get("mv")) ? 1.2 : 2.2) ? 1.0 : 0.0);
+    }
     static DtInfo carTick(Map<String, Object> st, Map<String, Object> tg, List<Object> tr, double now, Map<String, Object> req, List<Object> notes) {
         Map<String, Object> dt = mm(st.get("dt")); Object q = tr.isEmpty() ? null : tr.get(tr.size() - 1);
+        carMove(dt, tr, now);
         DtInfo info = new DtInfo(); info.name = str(tg.get("name")); info.arrived = truthy(dt.get("arr")); info.car = true; info.i = num(tg.get("i"));
         if (q != null) {
             double d = rsHav(num(at(q, 1)), num(at(q, 2)), num(tg.get("lat")), num(tg.get("lng")));
@@ -736,9 +747,10 @@ final class RideStandbyJ {
         else if ("press".equals(a) && st.get("wait") == null && st.get("xw") == null && st.get("xPend") == null && !st.containsKey("waitChk")) waitInit(st, trailOf(st), now, notes, true);      // s337
         Map<String, Object> xw = mm(st.get("xw"));
         if ("detour".equals(a)) dtActStart(st, now, notes);
-        else if ("open".equals(a) || "pill".equals(a)) { st.put("rsOpen", now + 20000); if (xw != null) xw.put("shr", Boolean.FALSE); if (st.get("wait") != null) mm(st.get("wait")).put("shr", Boolean.FALSE); }
+        else if ("open".equals(a) || "pill".equals(a)) { st.put("rsOpen", now + 20000); if (carOn(st)) mm(st.get("dt")).remove("shr"); if (xw != null) xw.put("shr", Boolean.FALSE); if (st.get("wait") != null) mm(st.get("wait")).put("shr", Boolean.FALSE); }
         else if ("close".equals(a)) {
             st.put("rsOpen", 0.0);
+            if (carOn(st)) mm(st.get("dt")).put("shr", 1.0);      // s525: 차량 탑승 시트도 아래로 쓸면 알약으로 접힌다
             { Map<String, Object> wM = mm(st.get("wait")); if (wM != null && wM.get("arrMs") != null && num(wM.get("arrMs")) - now > RS_LEAD_MS) wM.put("shr", Boolean.TRUE); }      // s256: 10분 전에 열린 시트를 접으면 2분 전까지 알약
             if (xw != null && xw.get("arrMs") != null && num(xw.get("arrMs")) - now <= RS_LEAD_MS) xw.put("shr", Boolean.TRUE);
         }
@@ -1186,7 +1198,7 @@ final class RideStandbyJ {
         }
         if (carOn(st)) {                                                  // s512: 차량 이동 — 타기 전엔 [탑승] · 누른 뒤엔 남은 거리 · 도착 예상 알약
             Map<String, Object> cd = mm(st.get("dt")); String cn = or(cd.get("name"), ""); boolean on = truthy(cd.get("on"));
-            Map<String, Object> co = mk(on ? "wait" : "board", cn + "까지 차량 이동", cn, on ? "" : "탑승");
+            Map<String, Object> co = mk(on || (truthy(cd.get("shr")) && !(st.get("rsOpen") != null && num(st.get("rsOpen")) > now)) ? "wait" : "board", cn + "까지 차량 이동", cn, on ? "" : "탑승");
             co.put("mode", "car"); co.put("chip", "차량 이동"); co.put("cbg", "#5e5ce6"); co.put("cfg", "#ffffff");
             co.put("kick", on ? (cd.get("ld") != null ? "차로 이동 중 · " + dtKm(num(cd.get("ld"))) + " · 약 " + ns(Math.max(1, round((cd.get("le") != null ? num(cd.get("le")) : 0.0) / 60.0))) + "분" : "차로 이동 중") : "차량 탑승 예정");
             return co;

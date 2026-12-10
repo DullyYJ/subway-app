@@ -61,6 +61,7 @@ public final class SceneModel {
     public static final class Res {
         public Train train;
         public boolean ok; public String mode, venue = "", hero, hint = "", tag = "", line = "";
+        public boolean carOn, carMv; public String carTo = "";      // s525: 차량 이동 장면(mode car) — 탔는지 · 달리는지(엔진이 위치로 정한 값)
         public boolean nearEnd, inside; public String sta = ""; public Look look = new Look(); public List<String> cast = new ArrayList<>();
         public Map<String, Traits> traits = new HashMap<>();
         public String raw;
@@ -89,6 +90,8 @@ public final class SceneModel {
             Object wd = l.get("wind"); k.wind = wd instanceof Number ? Math.max(0, Math.min(2, ((Number) wd).intValue())) : 0;
             Object pd = l.get("pdir"); k.pdir = pd instanceof Number && ((Number) pd).intValue() < 0 ? -1 : 1;
         }
+        Object cro = m.get("car");
+        if (cro instanceof Map) { Map<String, Object> cm = (Map<String, Object>) cro; r.carOn = Json.bool(cm.get("on")); r.carMv = r.carOn && Json.bool(cm.get("mv")); r.carTo = Json.strOr(cm.get("to"), ""); }
         Object tro = m.get("train");
         if (tro instanceof Map) {
             Map<String, Object> tm = (Map<String, Object>) tro; Train tr = new Train();

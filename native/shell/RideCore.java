@@ -626,12 +626,19 @@ public final class RideCore {
             res.put("here", Integer.valueOf(Math.max(0, cur))); res.put("boarded", Boolean.valueOf(boarded)); res.put("key", BoardCore.s(m.get("tripSig"), 40)); res.put("nodes", out);
             Object xo = m.get("xw");                                                    // s500: 환승 대기 중이면 기다리는 탑승 노드 — 장면이 내린 버스 정류장이 아니라 다음 탈것(역 승강장)에서 기다린다(정하는 것은 엔진)
             if (xo instanceof Map && ((Map<String, Object>) xo).get("i") instanceof Number) res.put("xw", Integer.valueOf(((Number) ((Map<String, Object>) xo).get("i")).intValue()));
+            Object dto = m.get("dt");                                                   // s525: 차량 이동 중이면 차 장면(탔는지 · 달리는지는 탑승 엔진이 위치로 정한 값을 옮길 뿐)
+            if (dto instanceof Map && truthyN(((Map<String, Object>) dto).get("car"))) {
+                Map<String, Object> dm = (Map<String, Object>) dto, car = new LinkedHashMap<String, Object>();
+                car.put("n", BoardCore.s(dm.get("name"), 20)); car.put("on", Boolean.valueOf(truthyN(dm.get("on")))); car.put("mv", Boolean.valueOf(truthyN(dm.get("mv"))));
+                res.put("car", car);
+            }
             // s456: 도착지 도착 예정 시각(엔진이 계산해 state.etaMs 에 둔 값의 마지막 칸, 분 단위) — 홈 브리핑이 '지금 + 소요시간' 대신 이 값을 그대로 쓴다. 앱은 옮겨 담기만 한다.
             long etaEnd = sceneEta(m.get("etaMs"));
             if (etaEnd > 0L) res.put("eta", Long.valueOf(etaEnd));
             return HomeSearchCore.toJson(res);
         } catch (ScreenCore.ParseError e) { return ""; }
     }
+    private static boolean truthyN(Object o) { return o instanceof Boolean ? (Boolean) o : o instanceof Number && ((Number) o).doubleValue() != 0.0; }
     /** state.etaMs 의 마지막 유효 칸(도착지 도착 예정, ms) → 분 단위로 내림. 없으면 0. (값을 만들지 않는다 — 엔진이 계산한 것을 옮길 뿐) */
     public static long sceneEta(Object etaMs) {
         if (!(etaMs instanceof List)) return 0L;

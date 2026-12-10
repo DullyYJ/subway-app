@@ -119,7 +119,7 @@ public final class SceneCore {
     String mode; SceneModel.Res res, LAST; SceneArt.Pal L; SceneArt.Bg bg; SceneCv.Layer prev;
     List<Actor> actors = new ArrayList<>(); List<Traffic> traffic = new ArrayList<>(); List<Pt> pt = new ArrayList<>(); List<Gfx> gfx = new ArrayList<>(); List<Ripple> ripples = new ArrayList<>(); List<Bam> bams = new ArrayList<>();
     Actor hero; Seq seq; Ride ride; double nextCar, spawnAt, waitNext, bellAt; int castI;
-    double stopX, entX; boolean inside; String sta = "", vk = ""; String venue = "bus"; int baseDir = -1; int busColor; String busNo; String bgKey = "";
+    double stopX, entX; boolean inside; String sta = "", vk = ""; String venue = "bus"; int baseDir = -1; int busColor; int carColor; double carV; boolean carMvPrev; String busNo; String bgKey = "";
     SceneTrain.St tr;
     double dtLast; Drag DRAG; Pend PEND; boolean rideBell;
     P wxP;
@@ -364,6 +364,10 @@ public final class SceneCore {
         } else if (m.equals("ride")) {
             Actor h3 = mkActor(heroId, W * .46, 1, 1); h3.hero = true; h3.st = "stand"; h3.ph = R.next() * 6; hero = h3;
             ride = new Ride(); ride.cyc = rnd(0, 20); ride.nextBump = t + rnd(1.5, 3.5);
+        } else if (m.equals("car")) {                                                                 // s525: 오픈카를 탄 대표 캐릭터 — 달리는지는 엔진(res.carMv)
+            Actor h4 = mkActor(heroId, W * .5, 1, 1); h4.hero = true; h4.st = "stand"; h4.ph = R.next() * 6; hero = h4;
+            ride = new Ride(); ride.nextBump = t + rnd(1.5, 3.5); carColor = css(pickOf(CAR_COLORS));
+            carMvPrev = res.carOn && res.carMv; carV = carMvPrev ? 1 : 0; ride.vPrev = carV; ride.speed = carV;
         }
     }
     void idleManage() {
@@ -445,7 +449,7 @@ public final class SceneCore {
     }
     /** 손가락이 캐릭터 위에 닿았다. 캐릭터가 있으면 true(길게 누르기 대기 시작) */
     public boolean down(double xdp, double ydp) {
-        if (!running || "ride".equals(mode) || "train".equals(mode) || DRAG != null || tv >= 0) return false;      // TV 전환 중에는 집지 못한다
+        if (!running || rideLike() || "train".equals(mode) || DRAG != null || tv >= 0) return false;      // TV 전환 중에는 집지 못한다
         Actor a = hitActor(xdp / k, ydp / k); if (a == null) return false;
         Pend p = new Pend(); p.a = a; p.t0 = t; p.sxdp = xdp; p.sydp = ydp; PEND = p; return true;
     }
@@ -466,7 +470,7 @@ public final class SceneCore {
     }
     public boolean isPending() { return PEND != null; }
     void grab() {
-        Pend P = PEND; PEND = null; if (P == null || P.a == null || P.a.dead || !actors.contains(P.a) || "ride".equals(mode)) return;
+        Pend P = PEND; PEND = null; if (P == null || P.a == null || P.a.dead || !actors.contains(P.a) || rideLike()) return;
         Actor a = P.a; double zc = zy(a.z);
         DRAG = new Drag(); DRAG.a = a; DRAG.fx = a.x; DRAG.fy = zc; DRAG.px = a.x; DRAG.py = zc;
         a.prevSt = a.st; a.act = null; a.pr = null; a.cut = Double.NaN; a.stk = null; a.cell = -1; a.sk = null; a.chain = null; dropBams(a); a.sx = a.sy = 1; a.ox = 0; a.pvx = a.pvy = 0; a.afterEmerge = null; a.feetScale = false; a.heart = 0; a.sl = 0; a.fade = 1; a.held = true; a.st = "held"; a.altSave = Math.min(a.alt, 24); a.alt = 0; a.bub = ""; a.vis = true; a.vy = 0;
@@ -635,6 +639,91 @@ public final class SceneCore {
         Rd.stopped = v < .02;
         if (res.nearEnd) { if (t >= bellAt) { bellAt = t + 3.2; h.bub = "띵동!"; h.bubUntil = t + 1.5; Rd.bellT = t; } }
         if (!h.bub.isEmpty() && t > h.bubUntil) h.bub = "";
+    }
+
+    // ═══ 오픈카(차량 이동 중) — s525 ═══
+    boolean rideLike() { return "ride".equals(mode) || "car".equals(mode); }
+    void carStep(double dt) {
+        Ride Rd = ride; Actor h = hero;
+        boolean mv = res.carOn && res.carMv; double tg = mv ? 1 : 0;
+        carV = tg > carV ? Math.min(tg, carV + dt * .45) : Math.max(tg, carV - dt * .7);          // 천천히 출발 · 조금 더 빨리 선다
+        double v = ease(carV);
+        Rd.acc = (v - Rd.vPrev) / Math.max(dt, .001); Rd.vPrev = v; Rd.speed = v; Rd.scroll += v * dt * 110; Rd.rot += v * dt * 14;
+        if (v > .2 && t > Rd.nextBump) { Rd.bump = t; Rd.nextBump = t + rnd(2, 4.5); }
+        Rd.stopped = v < .02;
+        if (mv != carMvPrev) { carMvPrev = mv; if (res.carOn) { h.bub = mv ? "출발!" : "잠깐 멈춤"; h.bubUntil = t + 1.4; } }
+        if (!h.bub.isEmpty() && t > h.bubUntil) h.bub = "";
+    }
+    void drawCar(SceneCv c) {
+        Ride Rd = ride; Actor h = hero; SceneModel.Spec D = h.D; SceneArt.Pal Lk = L; int col = carColor;
+        double v = Rd.speed, s = Rd.scroll, roadTop = H - 30;
+        // 하늘 · 먼 경치 · 가까운 경치 — 달릴 때만 흐른다(GPS 로 멈추면 같이 멈춘다)
+        c.drawImage(bg.sky, 0, 0, W, H);
+        drawSkyFx(c, t);
+        int tw = bg.tw; double fo = (s * .22) % tw, mo = (s * .65) % tw;
+        c.drawImage(bg.far, -fo, 0, tw, H); c.drawImage(bg.far, tw - fo, 0, tw, H);
+        c.drawImage(bg.mid, -mo, 0, tw, H); c.drawImage(bg.mid, tw - mo, 0, tw, H);
+        c.fillStyle(mix("#a59d8e", "#171b2c", clamp(1 - Lk.lum, 0, .9) * .7)); c.fillRect(0, g.hy + 3, W, roadTop - g.hy - 3);          // 인도
+        double lp = s % 96;
+        for (double lx = -lp + 24; lx < W + 10; lx += 96) {                                          // 가로등
+            c.fillStyle("#39404f"); c.fillRect(lx, g.hy - 22, 2.2, roadTop - g.hy + 18);
+            if (Lk.lit) { SceneCv.Grad lg = c.radial(lx + 1, g.hy - 23, 0, lx + 1, g.hy - 23, 18).stop(0, rgba(255, 224, 140, .8)).stop(1, rgba(255, 224, 140, 0)); c.fillGrad(lg); c.fillRect(lx - 18, g.hy - 41, 38, 38); }
+            c.fillStyle(Lk.lit ? "#fff0b0" : "#9aa3b2"); c.beginPath(); c.arc(lx + 1, g.hy - 23, 2.4, 0, PI2); c.fill();
+        }
+        c.fillStyle(mix("#6c7078", "#0d1018", clamp(1 - Lk.lum, 0, .9) * .75)); c.fillRect(0, roadTop, W, H - roadTop + stretch);       // 길
+        c.fillStyle(mix("#c9c4b8", "#3a3d48", clamp(1 - Lk.lum, 0, .9) * .7)); c.fillRect(0, roadTop - 2, W, 3);                     // 연석
+        c.fillStyle("rgba(255,255,255,.6)"); double dOff = (s * 1.35) % 34; for (double dx = -dOff; dx < W; dx += 34) c.fillRect(dx, roadTop + 6, 17, 1.8);
+        if (Lk.night) { c.fillStyle("rgba(6,10,30,.22)"); c.fillRect(0, 0, W, H + stretch); }
+        // 차 — 길이 · 바퀴 · 몸체
+        double Lc = clamp(W * .5, 120, 190), cx = W * .5, gy = H - 4, wr = Lc * .075, x0 = cx - Lc / 2, x1 = cx + Lc / 2;
+        double bodyBot = gy - wr * .55, belt = bodyBot - Lc * .17;
+        boolean idle = res.carOn && v < .05;
+        double bob = (v > .05 ? Math.sin(t * 15) * .55 * v : (idle ? Math.sin(t * 38) * .25 : 0)) - (t - Rd.bump < .25 ? Math.sin((t - Rd.bump) / .25 * PI) * 1.8 : 0);
+        c.fillStyle("rgba(0,0,0,.28)"); c.beginPath(); c.ellipse(cx, gy + 1, Lc * .5, Lc * .045, 0, 0, PI2); c.fill();
+        if (v > .25) {                                                                               // 달릴 때: 뒤로 흘러가는 바람 줄
+            c.strokeStyle(rgba(255, 255, 255, .45 * v)); c.lineWidth(1.4);
+            for (int k = 0; k < 4; k++) { double ly = belt - Lc * .06 + k * Lc * .07, ph = (s * 2.2 + k * 37) % 70, lx = x0 - 8 - ph; c.beginPath(); c.moveTo(lx, ly); c.lineTo(lx - 16 * v, ly); c.stroke(); }
+        }
+        if (idle) for (int k = 0; k < 3; k++) {                                                      // 서 있을 때: 배기 연기
+            double ph = (t * .8 + k / 3.0) % 1; c.fillStyle(rgba(200, 204, 212, .35 * (1 - ph))); c.beginPath(); c.arc(x0 - 2 - ph * 16, bodyBot - 3 - ph * 9, 2 + ph * 4, 0, PI2); c.fill();
+        }
+        c.save(); c.translate(0, bob);
+        // 뒤 좌석 등받이
+        c.fillStyle(shade(col, -.45)); rr(c, cx - Lc * .1, belt - Lc * .12, Lc * .15, Lc * .14, 4); c.fill();
+        c.fillStyle(shade(col, -.35)); rr(c, cx - Lc * .36, belt - Lc * .08, Lc * .14, Lc * .1, 4); c.fill();
+        // 대표 캐릭터(앉아 있다 — 문 위로 윗몸만) · 출발하면 뒤로, 서면 앞으로 살짝 쏠린다
+        double kk = Math.min(1.1, 60 / ((D.base - 8) / 256 * D.cell + D.lift * .6)), sc = D.cell / 256 * kk; int idx = SceneModel.stand(h.id); SceneCv.Img sheet = host.sheet(h.id);
+        double lean = clamp(-Rd.acc * .07, -.15, .15) + Math.sin(t * 1.6) * .015, hb = v > .05 ? Math.sin(t * 15 + 1) * .5 * v : 0;
+        double hx = cx + Lc * .02, hy = belt + 15;
+        if (sheet != null) {
+            c.save(); c.beginPath(); c.rect(0, -20, W, belt + 3 + 20); c.clip();
+            c.translate(hx, hy); c.rotate(lean); c.drawImage(sheet, (idx % 4) * 256, Math.floor(idx / 4) * 256, 256, 256, -D.ox * sc, -D.base * sc - D.lift * .6 * kk + hb, D.cell * kk, D.cell * kk);
+            c.restore();
+        }
+        // 몸체
+        SceneCv.Grad bg4 = c.linear(0, belt, 0, bodyBot).stop(0, shade(col, .25)).stop(.5, col).stop(1, shade(col, -.3));
+        c.fillGrad(bg4); c.beginPath();
+        c.moveTo(x0 + 7, belt); c.lineTo(x1 - Lc * .2, belt); c.lineTo(x1 - Lc * .05, belt + Lc * .03);
+        c.quadTo(x1 + 1, belt + Lc * .045, x1, bodyBot - Lc * .045); c.quadTo(x1, bodyBot, x1 - 7, bodyBot);
+        c.lineTo(x0 + 7, bodyBot); c.quadTo(x0, bodyBot, x0, bodyBot - 7); c.lineTo(x0, belt + 7); c.quadTo(x0, belt, x0 + 7, belt); c.closePath(); c.fill();
+        c.fillStyle("rgba(255,255,255,.55)"); c.fillRect(x0 + 5, belt + 1, Lc * .72, 1.6);                                    // 크롬 띠
+        c.strokeStyle(shade(col, -.35)); c.lineWidth(1.2);
+        c.beginPath(); c.moveTo(cx - Lc * .05, belt + 3); c.lineTo(cx - Lc * .05, bodyBot - 4); c.stroke();                      // 문 틈
+        c.beginPath(); c.moveTo(cx + Lc * .22, belt + 3); c.lineTo(cx + Lc * .22, bodyBot - 4); c.stroke();
+        c.fillStyle(shade(col, -.4)); rr(c, cx + Lc * .12, belt + 5, Lc * .06, 2.2, 1); c.fill();                                 // 손잡이
+        for (double f : new double[]{-.3, .32}) { double wx = cx + Lc * f; c.fillStyle("#12151c"); c.beginPath(); c.arc(wx, gy - wr - bob, wr * 1.32, PI, 0); c.fill(); }
+        c.fillStyle("#ffe9a8"); c.beginPath(); c.ellipse(x1 - 3, belt + Lc * .065, 3.2, 2.4, 0, 0, PI2); c.fill();               // 전조등
+        c.fillStyle("#e0404a"); rr(c, x0 - .5, belt + 4, 3.2, 5, 1.2); c.fill();                                                 // 후미등
+        // 앞 유리(투명) · 틀 · 옆 거울
+        double wsx = x1 - Lc * .2, wsTop = belt - Lc * .14, wsTx = wsx - Lc * .07;
+        c.fillStyle("rgba(190,225,255,.28)"); c.beginPath(); c.moveTo(wsx, belt); c.lineTo(wsTx, wsTop); c.lineTo(wsTx + 3.5, wsTop); c.lineTo(wsx + 4, belt); c.closePath(); c.fill();
+        c.strokeStyle("#2b2f3a"); c.lineWidth(2); c.beginPath(); c.moveTo(wsx + 4, belt); c.lineTo(wsTx + 3.5, wsTop); c.lineTo(wsTx, wsTop); c.stroke();
+        c.fillStyle("#2b2f3a"); rr(c, wsx - 2, belt - 6, 5, 4, 1.5); c.fill();
+        c.restore();
+        for (double f : new double[]{-.3, .32}) SceneArt.drawWheel(c, cx + Lc * f, gy - wr, wr, Rd.rot);
+        if (Lk.night) { SceneCv.Grad hl = c.radial(x1 + 4, belt + Lc * .065 + bob, 0, x1 + 4, belt + Lc * .065 + bob, Lc * .4).stop(0, rgba(255, 236, 170, .45)).stop(1, rgba(255, 236, 170, 0)); c.fillGrad(hl); c.fillRect(x1 - 4, belt - Lc * .35, Lc * .45, Lc * .7); }
+        drawWxFront(c, t);
+        if (!h.bub.isEmpty()) SceneArt.drawBubble(c, hx + 6, hy - 62 + bob, h.bub);
     }
 
     // ═══ 그리기 ═══
@@ -1279,7 +1368,7 @@ public final class SceneCore {
         if (PEND != null && t - PEND.t0 >= LONGPRESS) grab();
         try {
             if ("train".equals(mode)) SceneTrain.step(this, dt);
-            else if (!"ride".equals(mode)) {
+            else if (!rideLike()) {
                 stepTraffic(dt);
                 if (L.wk.equals("rain") && R.next() < dt * 14) { Ripple rp = new Ripple(); rp.x = rnd(4, W - 4); rp.y = rnd(g.nearTop + 6, g.floor); rp.t0 = t; ripples.add(rp); if (ripples.size() > 14) ripples.remove(0); }
                 if ("wait".equals(mode)) waitManage(); else if ("alight".equals(mode)) alightManage(dt);
@@ -1297,7 +1386,7 @@ public final class SceneCore {
                 }
                 if (DRAG != null && !actors.contains(DRAG.a)) dragReset();
                 stepBams(dt);
-            } else rideStep(dt);
+            } else if ("car".equals(mode)) carStep(dt); else rideStep(dt);
         } catch (RuntimeException e) { if (error == null) error = String.valueOf(e); }
     }
     void paintAll(SceneCv c, double dt) {
@@ -1306,9 +1395,9 @@ public final class SceneCore {
             double cx = W / 2, cy = (H + stretch) / 2, zm = 1 + shA * 2.4 / Math.max(60, H);
             c.save(); c.translate(cx + Math.sin(t * 83) * shA, cy + Math.cos(t * 71) * shA * .7); c.scale(zm, zm); c.translate(-cx, -cy);
         }
-        if ("train".equals(mode)) SceneTrain.draw(this, c); else if ("ride".equals(mode)) drawRide(c); else drawStreet(c, dt);
+        if ("train".equals(mode)) SceneTrain.draw(this, c); else if ("ride".equals(mode)) drawRide(c); else if ("car".equals(mode)) drawCar(c); else drawStreet(c, dt);
         if (shA > .05) c.restore();
-        if (t - dkT < .12 && !"ride".equals(mode) && !"train".equals(mode)) drawDim(c);
+        if (t - dkT < .12 && !rideLike() && !"train".equals(mode)) drawDim(c);
         if (t < flEnd) { double fa = flAmt * Math.pow((flEnd - t) / flDur, 1.5); if (fa > .01) { c.fillStyle(rgba(flR, flG, flB, fa)); c.fillRect(0, 0, W, H + stretch); } }
         if (dark) { c.fillStyle("rgba(8,12,28,.10)"); c.fillRect(0, 0, W, H + stretch); }
     }
