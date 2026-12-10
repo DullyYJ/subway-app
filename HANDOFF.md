@@ -4698,3 +4698,9 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 ## 2026-12-10 s518 — 우리 AI 한 줄 품질: 큰 모델 · 스스로 검사
 - s517 실제 결과(약 0.45초 · 줄은 나옴)에 "비린내나는 회", "퇴근길의 정우는"처럼 이상한 줄이 섞였다.
 - 모델 gemma-4-26b-a4b-it → gemma-3-12b-it 순. `contentAiJudge`: 같은 모델에 '자연스러운지 · 메뉴를 좋게 권하는지 · 이름/장소/사실을 지어내지 않았는지'를 물어 '예'일 때만. `contentSnackOk` 거절 말 더함(도착했 · 비린 · 냄새 · 느끼 · 싫 · 아파 · 별로 · 어떻게 지내). 줄 모음 열쇠 snack2:(예전 줄 버림).
+
+## 2026-12-10 s519~s521 — 우리 AI 모델 고르기
+- s519 `GET /content/try?menu=치킨&d=1&m=모델,모델&mt=토큰` 진단(같은 기기 20초 한 번): 모델마다 날 답 · 검사(contentSnackOk) · 판정(contentAiJudge) · 걸린 시간.
+- s520 `contentAiText`: Workers AI 답이 { response } 또는 OpenAI 모양(choices[0].message.content) 둘 다 읽는다.
+- 실제 비교(2026-12-10): gemma-3-12b 는 이 계정에서 막힘(5018 not allowed) · gemma-4-26b 는 생각(reasoning)만 하다 13초에 빈 답 · llama-3.1-8b 는 어색한 줄이 많았다. llama-3.3-70b-fp8-fast · llama-4-scout-17b 가 1~3초에 자연스럽고 판정도 통과("신선한 회 한 접시로 오늘 하루 마무리해요." 등).
+- s521 `CONTENT_MODELS` = llama-3.3-70b-instruct-fp8-fast → llama-4-scout-17b-16e-instruct.
