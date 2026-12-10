@@ -4669,3 +4669,15 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - 엔진(`ride-start-worker.js`, `route-v2-2026-12-09s513`): `body.car === 2` = 버스 창 맨 위에 [차량 이동] 칸만 더한다(경유지 후보 `rideCarPoints` 가 있을 때 · 갈아타는 버스 창(legMode)은 제외). `dialog.js` `f.carKeep` 이면 제목 · 안내 글은 버스 창 그대로.
 - 앱(`ShellActivity.java`): 결과 화면 창(`resPickBody`) · 첫 버스 꾹 누르기(`busRepick` j==0 확정 전 · `lpWarm` 미리 받기)에 `car:2`. 두 창 모두 `DLG_CAR` → `carPick`(경유지 카드). 예전 엔진은 car:2 를 모르므로 칸 없이 예전 그대로.
 - 시험: `ride_start_engine` s513 · `shell_native` s513.
+
+## 2026-12-10 s514 — 고르기 창 스크롤
+- YJ: "아래로 스크롤이 안 돼"(경유지 고르기 창 · 줄이 많을 때). 앱 화면은 머리(head)는 고정 · 본문(body)만 스크롤하는데 고르기 창은 전부 head 에 있었다.
+- 엔진(`dialog.js` `dlgSplit`, `route-v2-2026-12-10s514`): bpick · wpick 은 맨 앞 글 줄(제목 · 안내)만 head, 카드 줄 · 단추는 body. 창 높이(화면 85%)를 넘으면 본문이 스크롤된다. 앱은 그대로(예전 앱도 된다).
+- 시험: `dialog_engine` s514 · `ride_start_engine` 은 head+body(hb)로 본다.
+
+## 2026-12-10 s515 — 지연 학습(1단계: 모으기)
+- YJ: "우리 앱을 AI 와 결합 — 직접 만든 AI 를 클라우드플레어에서 · 지연 학습부터 만들어 봐."
+- 앱(`RideService.learnSend` · `RideCore.learnBody`): 안내가 도착 · 사용자 종료로 끝날 때 한 번 `POST /learn/ride` — 노선 · 정류장/역 이름 · 계획 분 · 지나간 시각(passes)만. 출발지 이름 · 좌표 · 궤적 · 기기 정보 없음. 설정 '익명 이용 통계'(K_RIDELOG_OFF)가 꺼져 있으면 안 보냄(설명 글도 고침).
+- 엔진(`learn.js` · `learn-worker.js`, LEARN 블록, `route-v2-2026-12-10s515`): 실제로 본 시각(gps · board · realboard)만으로 같은 노선 이웃 칸 구간을 뽑아 D1 `learn_seg`(노선 · a→b · 요일 dt · 시간대 hr 마다 n · 계획 합 · 실제 합 · 차이 제곱 합)에 더한다. 여정 한 건은 남기지 않는다. `learn_day` 날마다 여정 수. 같은 IP 20초 제한. `GET /learn/stats` 모인 양 · 많이 모인 구간 20개.
+- `learnCorr`: n ≥ 3 이면 보정(실제/계획 비 0.5~2.5 · 평균 늦은 분). 2단계(데이터가 모이면): 경로 결과 · 탑승 도착 시각에 적용.
+- 시험: `learn_engine`(새) · `ShellJvmTest` s515 · `ride_local`(서버 호출 4개) · `dialog_engine`/`ride_start_engine`(s514).
