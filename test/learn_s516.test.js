@@ -42,8 +42,10 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
   ok(svg.startsWith('<svg') && svg.includes('&lt;b&gt;&amp;&quot;') && svg.includes('75 호반써밋') && svg.endsWith('</svg>'), 'SVG 카드 · 글자 escape');
   ok(C.contentClean('오늘도 고생 많았어요, 따끈한 국밥 한 그릇 어때요?') === '오늘도 고생 많았어요, 따끈한 국밥 한 그릇 어때요?' && C.contentClean({ response: '"수고했어요 오늘도"' }) === '수고했어요 오늘도', 'AI 한 줄: 통과');
   ok(C.contentClean('Great job today 치킨!') === null && C.contentClean('수고했어요 😊 치킨 어때요') === '수고했어요  치킨 어때요'.replace(/\s+/g, ' ') && C.contentClean('가'.repeat(70)) === null && C.contentClean('정치 얘기는 그만하고 치킨') === null && C.contentClean('#퇴근 치킨 먹어요') === null, 'AI 한 줄: 영어 · 이모지 · 길이 · 금지어 · 해시태그');
-  const pm = C.contentPrompt('snack', { menu: '국밥', station: '계산', min: 7 });
-  ok(pm.length === 2 && pm[0].role === 'system' && /이모지/.test(pm[0].content) && /계산에 7분 뒤/.test(pm[1].content) && /국밥/.test(pm[1].content), 'AI 지시문'); }
+  const pm = C.contentPrompt('snack', { menu: '국밥', dinner: true });
+  ok(pm.length === 8 && pm[0].role === 'system' && /이모지/.test(pm[0].content) && /저녁 시간/.test(pm[0].content) && pm[2].role === 'assistant' && pm[7].content === '메뉴: 국밥', 'AI 지시문(예시 세 개 · 메뉴만 · 역 이름 없음)');
+  ok(C.contentSnackOk('출출한 퇴근길엔 따끈한 국밥 어때요?', '국밥') === '출출한 퇴근길엔 따끈한 국밥 어때요?' && C.contentSnackOk('출출한 퇴근길엔 따끈한 라멘 어때요?', '국밥') === null, '메뉴 한 줄: 메뉴 이름이 있어야');
+  ok(C.contentSnackOk('피자를 권해 주세요, 좋은 추억이 될 거예요.', '피자') === null && C.contentSnackOk('당신을 위한 치킨이에요.', '치킨') === null && C.contentSnackOk('치킨 한 마리 먹자', '치킨') === null && C.contentSnackOk('계산에 7분 남았는데도 곱창을 사러 가세요, 힘들었던 하루에 작은 위로를 얻어보세요.', '곱창') === null, '메뉴 한 줄: 어색한 말투 · 반말 · 긴 줄 거절'); }
 
 // 워커 연결: /learn/ev · learnRecoStats · /learn/demand · /content/weekly(가짜 D1 · 가짜 Workers AI)
 (async () => {
@@ -86,11 +88,18 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
   const noAi = await (await ctx.handleContentWeekly(new Request('https://x/content/weekly?fresh=1'), { DB })).json();
   ok(noAi.ok && noAi.ready && /함께 다녀 줘서 고마워요/.test(noAi.line) && !noAi.ai, 'Workers AI 가 없으면 정해 둔 글');
   ok(await ctx.contentAiLine({}, 'snack', {}) === null, 'AI 바인딩이 없으면 null');
+  { const waits = [], ctxW = { waitUntil(p) { waits.push(p); } };
+    const AI2 = { async run() { return { response: '출출한 퇴근길엔 바삭한 치킨 어때요?' }; } };
+    ok(await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '치킨', dinner: false, seed: 3 }) === null && waits.length === 1, '메뉴 줄: 처음엔 줄이 없어 바로 null(기다리지 않음) · 뒤에서 하나 만든다');
+    await Promise.all(waits);
+    const pk = await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '치킨', dinner: false, seed: 3 });
+    ok(pk && pk.text === '출출한 퇴근길엔 바삭한 치킨 어때요?' && JSON.parse(cache['snack:n:치킨'].v).length === 1, '메뉴 줄: 다음부터는 만들어 둔 줄 ' + JSON.stringify(pk));
+    ok(await ctx.contentSnackPick({ DB, AI: AI2 }, ctxW, { menu: '우산', slot: 'shop' }) === null, '쇼핑 시간대는 AI 줄 없음'); }
 
   // 워커 내장 · 길 · 앱 연결
   const ascii = fs.readFileSync(R('engine/route-v2-worker.ascii.js'), 'utf8');
   ok(['/learn/ev', '/learn/demand', '/content/weekly', '/content/card.svg'].every(p => ascii.includes('url.pathname === "' + p + '"')) && /function contentWeekly\(inp\)/.test(ascii) && /function learnDemandOf\(body, now\)/.test(ascii) && /function rtxLearnBoost\(m\)/.test(ascii), '워커 내장 사본 · 길');
-  ok(/learnRecoStats\(RTX_ENV, rtxStr\(body\.dest, 40\), sl2\)/.test(ascii) && /contentAiLine\(RTX_ENV, 'snack', q\)/.test(ascii), '추천 엔진이 학습값 · 우리 AI 를 쓴다');
+  ok(/learnRecoStats\(RTX_ENV, rtxStr\(body\.dest, 40\), sl2\)/.test(ascii) && /contentSnackPick\(RTX_ENV, RTX_CTX, q\)/.test(ascii), '추천 엔진이 학습값 · 우리 AI 를 쓴다');
   const sh = f => fs.readFileSync(R('native/shell/' + f), 'utf8');
   ok(/LearnEv\.send\(c, "show", ad == null \? "" : ad\.lk\)/.test(sh('RecoNotify.java')) && (sh('RecoNotify.java').match(/ad\.lk = RideCore\.recoLk\(/g) || []).length === 2, '앱: 추천이 보이면 show(받은 글 · 받아 둔 글 둘 다 열쇠를 싣는다)');
   ok(/LearnEv\.send\(c, "open", ad == null \? "" : ad\.lk\)/.test(sh('RecoGo.java')) && /K_RIDELOG_OFF, "0"\)\)\) return;/.test(sh('LearnEv.java')) && /"\/learn\/ev"/.test(sh('LearnEv.java')), '앱: [보기]를 누르면 open · 익명 이용 통계를 끄면 안 보냄');
