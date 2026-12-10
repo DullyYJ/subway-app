@@ -4681,3 +4681,11 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - 엔진(`learn.js` · `learn-worker.js`, LEARN 블록, `route-v2-2026-12-10s515`): 실제로 본 시각(gps · board · realboard)만으로 같은 노선 이웃 칸 구간을 뽑아 D1 `learn_seg`(노선 · a→b · 요일 dt · 시간대 hr 마다 n · 계획 합 · 실제 합 · 차이 제곱 합)에 더한다. 여정 한 건은 남기지 않는다. `learn_day` 날마다 여정 수. 같은 IP 20초 제한. `GET /learn/stats` 모인 양 · 많이 모인 구간 20개.
 - `learnCorr`: n ≥ 3 이면 보정(실제/계획 비 0.5~2.5 · 평균 늦은 분). 2단계(데이터가 모이면): 경로 결과 · 탑승 도착 시각에 적용.
 - 시험: `learn_engine`(새) · `ShellJvmTest` s515 · `ride_local`(서버 호출 4개) · `dialog_engine`/`ride_start_engine`(s514).
+
+## 2026-12-10 s516 — 자체 AI 마케팅 ① 추천 학습 ② 수요 지도 ④ 콘텐츠
+- YJ: "실제 마케팅과 연관지을 수 있는 자체 AI — 1 · 2 · 4번 진행."
+- ① 하차역 추천 학습: `/reco-text` 답에 `lk`('역|시간대|메뉴', `learnLkOf`). 앱(`LearnEv` · `RecoNotify.deliver` show · `RecoGo.open` open)이 `POST /learn/ev {a,lk}` → D1 `learn_reco`(st · slot · item · s 보임 · o 누름). `learnRecoStats`: 역 기록 30번 미만이면 시간대 전체 · 10분 기억 → `ext.learn` → `rtxMenuWeight × learnBoost`(표본 K=10 으로 평균에 당김 · 0.5~3배). 학습값 없으면 예전과 같은 결과.
+- ② 수요 지도: `/learn/ride` 에서 처음 탄 곳(on) · 마지막 내린 곳(off)을 D1 `learn_dem`(stn · kind · 요일 dt · 시간 hr)에 더한다(`learnDemandOf`). `GET /learn/demand?stn=` 요일 · 시간대별 하루 평균(learn_day 날 수로 나눔) · stn 없으면 내린 사람 많은 역 20곳.
+- ④ 콘텐츠: `content.js` · `content-worker.js`(CONTENT 블록). `GET /content/weekly`(주간 카드 JSON — 가장 늦은 구간 · 빨랐던 구간 · 많이 내린 역 · 여정 수, D1 content_cache 주마다) · `GET /content/card.svg`(1080×1350 인스타 카드). 첫 줄은 Workers AI(env.AI · gemma-3-12b → llama-3.1-8b-fp8-fast, 4초) — `contentClean`(한글 60% · 60자 · 영어/이모지/해시태그/금지어 없음) 통과한 것만. 하차 추천 'AI 위로 문구'(rtxLoadAi)도 env.AI 가 있으면 우리 AI 로. 바인딩이 없으면 정해 둔 글(앱 · 추천은 그대로).
+- Workers AI 바인딩(AI)은 대시보드 route-v2 → 설정 → 바인딩에서 더한다(무료 하루 10,000 뉴런 · 무료 요금제는 넘으면 막힘).
+- 시험: `learn_s516`(새) · `reco_text`(워커 사본에 학습 함수 넘김).
