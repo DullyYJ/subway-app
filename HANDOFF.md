@@ -4705,3 +4705,7 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - 실제 비교(2026-12-10): gemma-3-12b 는 이 계정에서 막힘(5018 not allowed) · gemma-4-26b 는 생각(reasoning)만 하다 13초에 빈 답 · llama-3.1-8b 는 어색한 줄이 많았다. llama-3.3-70b-fp8-fast · llama-4-scout-17b 가 1~3초에 자연스럽고 판정도 통과("신선한 회 한 접시로 오늘 하루 마무리해요." 등).
 - s521 `CONTENT_MODELS` = llama-3.3-70b-instruct-fp8-fast → llama-4-scout-17b-16e-instruct.
 - s522 `contentClean`: 한글 · 숫자 · 문장부호만 허용(실제로 '今日의' · 'заказ'가 섞여 나왔다). 줄 모음 열쇠 snack3:.
+
+## 2026-12-10 s523 — 우리 AI 줄은 쌓아서 돌려 쓴다
+- YJ: "Workers AI 한도를 무료로 늘릴 수는 없어? 일정 부분 쌓으면 그것만 계속 돌려도 되잖아." 무료 한도(하루 10,000 뉴런)는 늘릴 수 없다(유료 요금제만).
+- `contentSnackPick`: 메뉴마다 8줄이 차면 더 만들지 않고 그 줄만 돌려 쓴다 · 30일에 한 줄만 새로(가장 오래된 줄이 빠진다). `contentDayTake`: 하루 AI 줄 만들기 150번까지(D1 content_cache 'aiday:날짜') — 넘으면 그날은 쌓인 줄만.
