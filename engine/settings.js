@@ -154,7 +154,7 @@ function settingsScreen(inp, factsIn) {
     // 4) 안내 정확도
     body.push(settingsPanelN([
       settingsTitleN('안내 정확도 향상', 2),
-      { t: 'toggle', key: 'rl', title: '익명 이용 통계', sub: '앱을 연 횟수, 예상과 실제 도착 시간의 차이, 탑승 안내를 시작한 출발·도착 역 이름을 숫자로만 더해 보내요. 누가 보냈는지·위치·기기 정보는 보내지 않아요.', on: f.rl, vp: 6, size: 13.5, ssize: 11, onc: '#30d158' }
+      { t: 'toggle', key: 'rl', title: '익명 이용 통계', sub: '앱을 연 횟수, 예상과 실제 도착 시간의 차이, 안내 중 지나간 정류장·역 이름과 시각을 보내요. 노선마다 평소 얼마나 늦는지 배워 도착 시각을 더 정확하게 맞추는 데 써요. 누가 보냈는지·출발지·위치 좌표·기기 정보는 보내지 않아요.', on: f.rl, vp: 6, size: 13.5, ssize: 11, onc: '#30d158' }
     ]));
   }
 

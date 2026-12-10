@@ -66,6 +66,13 @@ function dlgBpickLabel(sec) {
   if (s < 60) return s + '초 후 도착';
   return m + '분 ' + (r < 10 ? '0' : '') + r + '초 후 도착';
 }
+// s514 (YJ: "아래로 스크롤이 안 돼" — 경유지 고르기 창): 앱 화면은 머리(head)는 고정 · 본문(body)만 스크롤한다. 고르기 창은 맨 앞 제목 · 안내 글만 머리에 두고
+//   카드 줄 · 단추는 본문으로 — 창 높이(화면 85%)를 넘으면 본문이 스크롤된다(앱은 그대로 · 예전 앱도 된다).
+function dlgSplit(all) {
+  var k = 0; while (k < all.length && all[k] && all[k].t === 'text') k++;
+  var body = all.slice(k);
+  return { head: all.slice(0, k), body: body.length ? body : [{ t: 'spacer', h: 0 }] };
+}
 function dlgBpick(f) {      // s512 (YJ: "글자가 너무 커 — 현재의 80%로"): 글자 크기 · 카드 안쪽 여백을 0.8배로
   var src = Array.isArray(f.items) ? f.items : [], items = [], k;
   for (k = 0; k < src.length && items.length < 6; k++) {
@@ -119,7 +126,8 @@ function dlgBpick(f) {      // s512 (YJ: "글자가 너무 커 — 현재의 80%
     { label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope },
     { label: '고르지 않고 시작', fill: 'card2', line: 'border', tc: 'sub', act: { a: 'call', v: 'dl.ok' } }
   ] });
-  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: head, body: [{ t: 'spacer', h: 0 }], foot: null,
+  var sp = dlgSplit(head);
+  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: null,
     info: { items: items.map(function (x) { return { sec: x.sec, ms: x.ms, no: x.no || no }; }) } };
 }
 
@@ -145,7 +153,8 @@ function dlgWpick(f) {
     head.push({ t: 'panel', pad: [22, 0, 22, 8], ip: [13, 9, 13, 9], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
   });
   head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 11.2, r: 11, items: [{ label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }] });
-  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: head, body: [{ t: 'spacer', h: 0 }], foot: null, info: { n: items.length } };
+  var sp = dlgSplit(head);
+  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: null, info: { n: items.length } };
 }
 
 // ★ s252 (YJ: "하차추천도 앱을 키고있으면 팝업이 뜨고"): 앱 화면을 보는 중에 하차 7분 전 추천이 오면 알림 대신 뜨는 카드(웹 _showBriefingModal 과 같다).
