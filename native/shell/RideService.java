@@ -337,10 +337,21 @@ public class RideService extends Service {
     }
     private String lastWidget = "", lastNote = "";
 
+    /** s515 지연 학습: 끝난 여정의 계획 vs 실제 시각을 서버에 한 번 보낸다(설정 '익명 이용 통계'가 꺼져 있으면 보내지 않는다 · 실패해도 아무 일 없다). */
+    private void learnSend(RideCore c) {
+        try {
+            if (c == null || "1".equals(getSharedPreferences(ShellActivity.PREFS, MODE_PRIVATE).getString(ShellCore.K_RIDELOG_OFF, "0"))) return;
+            final String body = c.learnBody(ShellCore.CAP);
+            if (body.length() == 0) return;
+            Thread t = new Thread(new Runnable() { @Override public void run() { try { NetPost.post(ShellCore.BASE + "/learn/ride", body, 8000); } catch (Throwable ignored) { } } }, "shell-learn");
+            t.setDaemon(true); t.start();
+        } catch (Throwable ignored) { }
+    }
     private void finishRide(String reason) {
         final boolean legit = "arrive".equals(reason) || "user".equals(reason) || "timeout".equals(reason), arrived = "arrive".equals(reason);
         stopped = true; running = false; endReason = reason;
         if (ov != null) ov.hide();
+        if ("arrive".equals(reason) || "user".equals(reason)) learnSend(core);                  // s515 지연 학습(익명 이용 통계를 켜 둔 때만)
         if (legit) clearSaved(this);                                                          // 사용자가 끝냈거나 도착했다 — 저장본을 지운다. 뜻밖의 끝은 남겨 두어 앱이 다시 켠다
         else { try { ErrLog.record(this, new IllegalStateException("RIDE_END " + reason), false); } catch (Throwable ignored) { } }
         liveOff = 0L; liveOffStn = ""; liveRide = ""; liveRowSlot = ""; liveRowCan = false; liveLv = ""; liveBoardI = -1; liveBoardJ = -1; liveScene = ""; livePos = ""; liveReco = ""; liveShare = null; liveOv = null; liveRev++; rsNotify();

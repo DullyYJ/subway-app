@@ -65,6 +65,44 @@ public final class RideCore {
      * 이 안내를 끝내야 하는 시각(ms): 경로 마지막 정류장의 도착 예정 시각(엔진 state.stops 의 fin) + 10분. 마지막 정류장 시각이 없으면 가장 늦은 정류장 시각. 알 수 없으면 0(제한 없음).
      * 엔진이 실시간으로 도착 시각을 미루면 이 시각도 함께 밀린다(매 걸음 새 state 로 다시 읽는다).
      */
+    /** s515 지연 학습: 여정이 끝날 때 서버(/learn/ride)에 보낼 본문 — 노선 · 정류장/역 이름 · 계획 분 · 지나간 시각만(출발지 이름은 지운다 · 좌표 · 궤적 · 기기 정보 없음). 없으면 "". */
+    @SuppressWarnings("unchecked")
+    public String learnBody(int cap) {
+        try {
+            if (stateJson.length() < 3) return "";
+            Object o = ScreenCore.parseSaved(stateJson);
+            if (!(o instanceof Map) || !(((Map<String, Object>) o).get("eta") instanceof Map)) return "";
+            Map<String, Object> eta = (Map<String, Object>) ((Map<String, Object>) o).get("eta");
+            if (!(eta.get("nodes") instanceof List) || !(eta.get("passes") instanceof List)) return "";
+            List<Object> ns = (List<Object>) eta.get("nodes"), ps = (List<Object>) eta.get("passes");
+            if (ns.size() < 2 || ps.isEmpty()) return "";
+            List<Object> on = new ArrayList<Object>(), op = new ArrayList<Object>();
+            for (int i = 0; i < ns.size() && i < 160; i++) {
+                Map<String, Object> q = ns.get(i) instanceof Map ? (Map<String, Object>) ns.get(i) : new java.util.HashMap<String, Object>();
+                Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();
+                boolean b = Boolean.TRUE.equals(q.get("isBus")), sb = Boolean.TRUE.equals(q.get("isSub"));
+                m.put("n", i == 0 || Boolean.TRUE.equals(q.get("isOrigin")) || !(b || sb) ? "" : String.valueOf(q.get("name") == null ? "" : q.get("name")));      // 출발지 · 걷는 칸 이름은 보내지 않는다
+                m.put("l", b || sb ? String.valueOf(q.get("lineName") == null ? "" : q.get("lineName")) : "");
+                if (b) m.put("b", 1); if (sb) m.put("s", 1);
+                if (q.get("planMin") instanceof Number) m.put("p", q.get("planMin"));
+                on.add(m);
+            }
+            for (Object x : ps) {
+                if (!(x instanceof Map)) continue;
+                Map<String, Object> q = (Map<String, Object>) x;
+                if (!(q.get("idx") instanceof Number) || !(q.get("ms") instanceof Number)) continue;
+                Map<String, Object> m = new java.util.LinkedHashMap<String, Object>();
+                m.put("i", q.get("idx")); m.put("ms", ((Number) q.get("ms")).longValue()); m.put("src", String.valueOf(q.get("src") == null ? "" : q.get("src")));
+                op.add(m);
+            }
+            if (op.isEmpty()) return "";
+            Map<String, Object> out = new java.util.LinkedHashMap<String, Object>();
+            out.put("v", 1); out.put("cap", cap);
+            out.put("tz", eta.get("tzOffsetMin") instanceof Number ? eta.get("tzOffsetMin") : 540);
+            out.put("nodes", on); out.put("passes", op);
+            return HomeSearchCore.toJson(out);
+        } catch (Throwable t) { return ""; }
+    }
     /** s506 배터리: 목적지에 도착했나(엔진 state.arrivedAt). 도착 뒤엔 5분 동안 도착 화면만 보이다 끝나므로 위치가 필요 없다 — 서비스가 GPS 를 먼저 끈다. */
     @SuppressWarnings("unchecked")
     public boolean arrived() {
