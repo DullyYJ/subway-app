@@ -1,6 +1,7 @@
 // 탑승 시작 엔진(engine/ride-start.js) 시험.  실행: node test/ride_start_engine.test.js
 //  ① 경로 → 대기 모드 state ② 이상한 입력 ③ 그 state 로 /ride-standby 를 5초마다 불러 끝까지 달려 보기(네이티브 흉내) ④ 워커 내장
 require('../engine/ride-eta.js').RIDE_ETA_DEFAULTS.nrtEarlySec = 0;      // s379: 이 시험은 시각표 그대로(실시간 없는 노선 20초 당김은 ride_dwell.test.js 에서 시험)
+const hb = c => [].concat((c && c.head) || [], (c && c.body) || []);      // s514: 고르기 창은 제목만 머리 · 카드 줄은 본문
 const fs = require('fs'), path = require('path');
 const RS = require('../engine/ride-start'), SB = require('../engine/ride-standby');
 let pass = 0, fail = 0;
@@ -307,40 +308,40 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
       const bl4 = JSON.parse(JSON.stringify(bl)); bl4.altBus = ['931', '932']; bl4.altEnd = { '932': { n: '새출구 정류장', d: 120, la: 37.5, lo: 127 } };
       const fb4 = () => facts({ data: { result: { path: [{ info: P.info, subPath: [walk(2, 0, 120), bl4, walk(2, 900, 1020)] }] } } });
       arr = { '931': [300], '932': [100] };
-      const e4 = JSON.parse((await ctx.__h(rq({ cap: 23, r: fb4() }))).b), tx = JSON.stringify(e4.head);
+      const e4 = JSON.parse((await ctx.__h(rq({ cap: 23, r: fb4() }))).b), tx = JSON.stringify(hb(e4));
       ok(e4.ask === true && e4.info.items.length === 2 && tx.indexOf('932번   1분 40초 후 도착') > 0 && tx.indexOf('정류장 12:01 → 새출구 정류장 ') > 0 && tx.indexOf('931번   5분 00초 후 도착') > 0 && tx.indexOf('→ B3 12:13 하차') > 0, 's293c: 버스마다 한 줄(번호 · 시각 · ○○에서 내려요) ' + tx.slice(0, 1500));
     }
     {   // s507 (YJ: 경로가 나오면 바로 버스 고르기 창 — 버스 도착 · 환승지/목적지 도착 시각): view 'res' 는 번호가 둘 이상일 때만 · 20분 안 · 줄마다 시각
       const bl5 = JSON.parse(JSON.stringify(bl)); bl5.altBus = ['931', '932'];
       const fb5 = () => facts({ data: { result: { path: [{ info: P.info, subPath: [walk(2, 0, 120), JSON.parse(JSON.stringify(bl5)), walk(3, 900, 1080)] }] } } });
       arr = { '931': [300, 1100], '932': [30] };
-      const e5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b), t5 = JSON.stringify(e5.head);
+      const e5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b), t5 = JSON.stringify(hb(e5));
       ok(e5.ask === true && e5.info.items.length === 3 && e5.info.items.map(x => x.no).join() === '932,931,931' && e5.info.items[2].sec === 1100, 's507: 결과 화면 — 20분 안의 차까지(번호마다 2대) ' + JSON.stringify(e5.info && e5.info.items));
       ok(t5.indexOf('정류장 12:05 → B3 12:13 하차') > 0 && t5.indexOf('목적지 12:16 도착') > 0 && t5.indexOf('"s":"걸어가면 놓칠 수 있어요"') > 0 && t5.indexOf('같은 곳으로 가는 20분 안에 오는 버스') > 0 && t5.indexOf('고르면 그 버스로 안내를 시작해요') > 0, 's507: 줄 아래 시각 글 · 머리글 ' + t5.slice(0, 1800));
-      const bt5 = []; (e5.head || []).forEach(n => { if (n.t === 'panel' && n.act) bt5.push({ label: '', act: n.act }); if (n.t === 'btnrow') n.items.forEach(b => bt5.push(b)); });
+      const bt5 = []; hb(e5).forEach(n => { if (n.t === 'panel' && n.act) bt5.push({ label: '', act: n.act }); if (n.t === 'btnrow') n.items.forEach(b => bt5.push(b)); });
       ok(bt5.length === 4 && bt5[0].act.v === 'dl.bp.0' && bt5[3].label === '나중에 고를게요' && bt5[3].act.v === 'dl.no' && !bt5.some(b => b.act.v === 'dl.ok'), 's507: 결과 화면 창은 [나중에 고를게요] 하나(고르지 않고 시작 없음) ' + bt5.map(b => b.label).join('|'));
       {   // s513 (YJ: "차량이동 버튼이 없어"): car:2 면 결과 화면 버스 창 맨 위에도 [차량 이동] — 제목 · 버스 줄 · [나중에 고를게요]는 그대로
         const nC = RS.rideCarPoints({ cap: 23 }, fb5()).length;
-        const e5c = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', car: 2, r: fb5() }))).b), t5c = JSON.stringify(e5c.head);
-        const pi = (e5c.head || []).findIndex(n => n.t === 'panel' && n.act && n.act.v === 'dl.car'), bi = (e5c.head || []).findIndex(n => n.t === 'panel' && n.act && n.act.v === 'dl.bp.0');
+        const e5c = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', car: 2, r: fb5() }))).b), t5c = JSON.stringify(hb(e5c));
+        const pi = hb(e5c).findIndex(n => n.t === 'panel' && n.act && n.act.v === 'dl.car'), bi = hb(e5c).findIndex(n => n.t === 'panel' && n.act && n.act.v === 'dl.bp.0');
         ok(nC > 0 && e5c.ask === true && e5c.car === 1 && pi > 0 && pi < bi && e5c.info.items.length === 3 && t5c.indexOf('탈 버스를 골라 주세요') > 0 && t5c.indexOf('어떻게 출발할까요?') < 0 && t5c.indexOf('나중에 고를게요') > 0, 's513: 결과 화면 창 맨 위 [차량 이동] (후보 ' + nC + ') ' + t5c.slice(0, 600));
         ok(!(JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b).head || []).some(n => n.act && n.act.v === 'dl.car'), 's513: car 가 없으면 예전 그대로');
-        const l5c = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', car: 2, r: fb5() }))).b), tl5 = JSON.stringify(l5c.head);
-        ok(l5c.ask === true && (l5c.head || []).some(n => n.act && n.act.v === 'dl.car') && tl5.indexOf('탈 버스를 다시 골라 주세요') > 0, 's513: 첫 버스 정류장 꾹 누르기 창에도 [차량 이동] ' + tl5.slice(0, 300));
+        const l5c = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', car: 2, r: fb5() }))).b), tl5 = JSON.stringify(hb(l5c));
+        ok(l5c.ask === true && hb(l5c).some(n => n.act && n.act.v === 'dl.car') && tl5.indexOf('탈 버스를 다시 골라 주세요') > 0, 's513: 첫 버스 정류장 꾹 누르기 창에도 [차량 이동] ' + tl5.slice(0, 300));
       }
       arr = { '931': [300, 500] };
       const one5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b);
       ok(one5.ok && one5.ask === false && !one5.auto, 's507: 결과 화면에서는 번호가 하나뿐이면 묻지 않는다(확정 때 예전처럼)');
-      const conf = JSON.parse((await ctx.__h(rq({ cap: 23, r: fb5() }))).b), tc = JSON.stringify(conf.head);
+      const conf = JSON.parse((await ctx.__h(rq({ cap: 23, r: fb5() }))).b), tc = JSON.stringify(hb(conf));
       ok(conf.ask === true && conf.info.items.length === 2 && tc.indexOf('고르지 않고 시작') > 0 && tc.indexOf('정류장 12:05') > 0, 's507: 확정 때 창(예전 그대로)에도 줄마다 시각이 붙는다');
     }
     {   // s508 (YJ: 버스 타는 정류장 원을 꾹 누르면 탈 버스를 다시 고르게): view 'lp' 는 번호가 하나여도 · 차가 하나여도 묻는다(auto 없음) · 줄마다 시각 · [취소] 하나
       const fb6 = () => facts({ data: { result: { path: [{ info: P.info, subPath: [walk(2, 0, 120), JSON.parse(JSON.stringify(bl)), walk(3, 900, 1080)] }] } } });
       arr = { '931': [300] };
-      const e6 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: fb6() }))).b), t6 = JSON.stringify(e6.head);
+      const e6 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: fb6() }))).b), t6 = JSON.stringify(hb(e6));
       ok(e6.ask === true && !e6.auto && e6.info.items.length === 1 && e6.info.items[0].ms === T0 + 300000 && !e6.leg, 's508: 차가 하나뿐이어도 묻는다 ' + JSON.stringify(e6.info && e6.info.items));
       ok(t6.indexOf('탈 버스를 다시 골라 주세요') > 0 && t6.indexOf('B0 · 30분 안에 오는 버스') > 0 && t6.indexOf('고르면 그 버스에 맞춰 경로를 다시 정해요') > 0 && t6.indexOf('정류장 12:05') > 0, 's508: 다시 고르기 머리글 · 줄 아래 시각 ' + t6.slice(0, 900));
-      const bt6 = []; (e6.head || []).forEach(n => { if (n.t === 'panel' && n.act) bt6.push({ label: '', act: n.act }); if (n.t === 'btnrow') n.items.forEach(b => bt6.push(b)); });
+      const bt6 = []; hb(e6).forEach(n => { if (n.t === 'panel' && n.act) bt6.push({ label: '', act: n.act }); if (n.t === 'btnrow') n.items.forEach(b => bt6.push(b)); });
       ok(bt6.length === 2 && bt6[0].act.v === 'dl.bp.0' && bt6[1].label === '취소' && bt6[1].act.v === 'dl.no', 's508: [취소] 하나 ' + bt6.map(b => b.label).join('|'));
       arr = { '931': [2000] };
       ok(JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: fb6() }))).b).ask === false, 's508: 볼 시간(계획 15분 뒤 + 15분 = 30분) 안에 오는 차가 없으면 묻지 않는다');
@@ -373,7 +374,7 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
     ok(JSON.parse((await ctx.__h(rq({ cap: 23, r: fm({ leg: 3 }) }))).b).ask === false && JSON.parse((await ctx.__h(rq({ cap: 23, r: fm({ leg: 'x' }) }))).b).ask === false, 's319: 없는 구간 번호는 묻지 않는다');
     {   // s508: 꾹 눌러 다시 고르기(view 'lp') — 중간 버스 구간도 번호가 하나뿐이어도 묻고, 고른 번호의 변경분(leg.patch)과 줄마다 시각을 준다
       arr = { '931': [base + 60, base + 900] };
-      const l1 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: fm() }))).b), tl1 = JSON.stringify(l1.head);
+      const l1 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: fm() }))).b), tl1 = JSON.stringify(hb(l1));
       ok(l1.ask === true && l1.info.items.length === 2 && l1.leg && l1.leg.patch && l1.leg.patch['931'] && l1.leg.j === 0, 's508: 중간 구간 · 번호 하나 · 두 대 모두 ' + JSON.stringify(l1.info && l1.info.items));
       ok(tl1.indexOf('탈 버스를 다시 골라 주세요') > 0 && tl1.indexOf('정류장 ') > 0 && tl1.indexOf(' 하차') > 0, 's508: 중간 구간도 줄 아래 시각 ' + tl1.slice(0, 900));
       const nl = fm(); delete nl.leg;
@@ -390,11 +391,11 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
       ok(s1.ok && s1.state.dt && s1.state.dt.car === 1 && s1.state.dt.i === pick.i && s1.state.eta.carBd === pick.i && s1.state.eta.passes.length === 0 && s1.state.stops.filter(q => q.pass === false).map(q => q.i).join() === String(pick.i) && s1.info.car.i === pick.i, 's511: r.car 로 시작하면 차량 이동 상태(경유지에서 처음 탈 차) ' + JSON.stringify(s1.state.dt));
       const bad = RS.rideStart({ cap: 18 }, Object.assign({}, r0, { car: last }));
       ok(!bad.ok && bad.error === 'car', 's511: 이어 탈 수 없는 곳(마지막 하차 지점)은 거절');
-      const c1 = JSON.parse((await ctx.__c(rq({ cap: 23, r: r0 }))).b), tc = JSON.stringify(c1.head);
-      ok(c1.ask === true && c1.screen === 'dlg' && c1.info.items.length === cp.length && c1.info.items[0].i === cp[0].i && tc.indexOf('어디까지 차로 갈까요?') > 0 && (c1.head || []).filter(n => n.t === 'panel' && n.act && /^dl\.bp\./.test(n.act.v)).length === cp.length, 's511: /ride/carpick 경유지 고르기 카드 ' + tc.slice(0, 400));
+      const c1 = JSON.parse((await ctx.__c(rq({ cap: 23, r: r0 }))).b), tc = JSON.stringify(hb(c1));
+      ok(c1.ask === true && c1.screen === 'dlg' && c1.info.items.length === cp.length && c1.info.items[0].i === cp[0].i && tc.indexOf('어디까지 차로 갈까요?') > 0 && hb(c1).filter(n => n.t === 'panel' && n.act && /^dl\.bp\./.test(n.act.v)).length === cp.length, 's511: /ride/carpick 경유지 고르기 카드 ' + tc.slice(0, 400));
       arr = { '931': [base + 60] };
-      const c2 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', car: 1, r: r0 }))).b), t2 = JSON.stringify(c2.head);
-      ok(c2.ask === true && c2.car === 1 && t2.indexOf('어떻게 출발할까요?') > 0 && (c2.head || []).some(n => n.t === 'panel' && n.act && n.act.v === 'dl.car') && !c2.leg, 's511: 첫 구간이 지하철이면 출발점 꾹 누르기 창은 [차량 이동] 하나(뒤 버스 구간을 묻지 않는다) ' + t2.slice(0, 500));
+      const c2 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', car: 1, r: r0 }))).b), t2 = JSON.stringify(hb(c2));
+      ok(c2.ask === true && c2.car === 1 && t2.indexOf('어떻게 출발할까요?') > 0 && hb(c2).some(n => n.t === 'panel' && n.act && n.act.v === 'dl.car') && !c2.leg, 's511: 첫 구간이 지하철이면 출발점 꾹 누르기 창은 [차량 이동] 하나(뒤 버스 구간을 묻지 않는다) ' + t2.slice(0, 500));
       { const nl3 = fm(); delete nl3.leg; arr = { '931': [base + 60, base + 900] }; ok(JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: nl3 }))).b).leg, 's511: car 가 없으면 예전처럼 뒤 버스 구간을 묻는다(s508)'); }
     }
       const lw = RS.rideBusLpWin({ planMs: NOW + 2400000 }, NOW);

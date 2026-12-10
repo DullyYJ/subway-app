@@ -9,7 +9,7 @@ const R = p => path.join(__dirname, '..', p);
 const html = fs.readFileSync(R('ios-reference/index.html'), 'utf8');
 const EMOJI = /[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{2B00}-\u{2BFF}\u{FE0F}]/u;
 const G = (f, cap) => E.dialogScreen({ cap: cap == null ? 16 : cap }, f);
-const btns = o => [].concat(o.head, o.foot || []).filter(n => n.t === 'btnrow').reduce((a, n) => a.concat(n.items), []);
+const btns = o => [].concat(o.head, o.body || [], o.foot || []).filter(n => n.t === 'btnrow').reduce((a, n) => a.concat(n.items), []);
 
 // ① 거절
 ok(G({ kind: 'perm' }, 15).error === 'cap' && G({ kind: 'perm' }, 0).error === 'cap' && G({ kind: 'perm' }, 16).ok === true, 'cap 16 미만이면 만들지 않는다');
@@ -110,7 +110,7 @@ ok(G({ kind: 'x' }).error === 'kind' && G({}).error === 'kind' && G(null).error 
 
 {
   const o = G({ kind: 'bpick', no: '931', stop: 'B0', mid: 1, items: [{ sec: 120, ms: 1, no: '931' }, { sec: 200, ms: 2, no: '932' }] }), b = btns(o);
-  const cm = (o.head || []).filter(n => n.t === 'panel' && n.act);
+  const cm = [].concat(o.head || [], o.body || []).filter(n => n.t === 'panel' && n.act);
   ok(JSON.stringify(o).includes('갈아탈 버스를 골라 주세요') && cm.length === 2 && cm[1].act.v === 'dl.bp.1' && b.length === 1 && b[0].label === '추천대로 탈게요' && b[0].act.v === 'dl.no' && !b.some(x => x.act.v === 'dl.ok'), 'bpick mid: 갈아탈 버스 카드 · 고르지 않으면 추천대로');
 }
 // ④-4 s320: 경로 이탈 확인 카드(테마 · 같은 크기 단추)
@@ -130,7 +130,7 @@ ok(G({ kind: 'x' }).error === 'kind' && G({}).error === 'kind' && G(null).error 
   const o = G({ kind: 'bpick', no: '9701', stop: '검단대성베르힐', items: it }), b = btns(o);
   ok(o.ok && o.screen === 'dlg' && o.dlg.tap.v === 'dl.no' && o.dlg.dim === 0.5, 'bpick: 카드 모양 · 흐린 곳 누르면 취소');
   ok(o.info.items.length === 3 && o.info.items.map(x => x.ms).join() === '1000045,1000200,1000590', 'bpick: 값이 이상한 줄은 버리고 info.items 에 단추 순서대로 ms');
-  const cd = (o.head || []).filter(n => n.t === 'panel' && n.act), top = cd.map(c => c.kids.find(k => /번/.test(k.s)).s);
+  const cd = [].concat(o.head || [], o.body || []).filter(n => n.t === 'panel' && n.act), top = cd.map(c => c.kids.find(k => /번/.test(k.s)).s);
   ok(cd.length === 3 && cd.every((c, i) => c.act.v === 'dl.bp.' + i && c.fill === 'bg' && c.line === 'border2') && b.length === 2 && b[0].label === '취소' && b[0].act.v === 'dl.no' && b[1].label === '고르지 않고 시작' && b[1].act.v === 'dl.ok', 'bpick: 버스마다 카드(누르면 dl.bp.N · s509 테마 바탕/진한 테두리) · 취소 · 고르지 않고 시작');
   ok(top.join(' / ') === '9701번   45초 후 도착 / 9701번   3분 20초 후 도착 / 9701번   9분 50초 후 도착' && cd.every(c => c.kids.every(k => k.color === 'text' || k.color === 'orange')), 'bpick: 버스 번호 · 남은 시간(굵게 · 본문색) ' + top.join(' / '));
   ok(JSON.stringify(o).includes('탈 버스를 골라 주세요') && JSON.stringify(o).includes('검단대성베르힐 · 10분 안에 오는 버스') && !EMOJI.test(JSON.stringify(o)), 'bpick: 제목 · 부제 · 이모지 없음');
@@ -195,6 +195,14 @@ function shopgoChecks() {
   const ascii = fs.readFileSync(R('engine/route-v2-worker.ascii.js'), 'utf8');
   ok(/function dlgShopgo\(f\)/.test(ascii) && /shopgo: 1(, wpick: 1)? \}/.test(ascii) && /kind === 'shopgo' \? dlgShopgo\(f\)/.test(ascii) && !/[^\x00-\x7f]/.test(ascii), 'shopgo: 워커 내장 사본에도 들어 있다(ASCII 전용)');
   ok(/dl\.keep/.test(fs.readFileSync(R('native/shell/ShellActivity.java'), 'utf8')) && /shopGo\(a\.url, a\.t, a\.img\)/.test(fs.readFileSync(R('native/shell/ShellActivity.java'), 'utf8')), 'shopgo: 앱이 쇼핑 카드 탭에서 이 카드를 띄운다');
+}
+
+{   // s514 (YJ: "아래로 스크롤이 안 돼"): 고르기 창은 제목 · 안내 글만 머리(고정), 카드 줄 · 단추는 본문(스크롤)
+  const w = G({ kind: 'wpick', items: Array.from({ length: 20 }, (_, i) => ({ name: '역' + i, line: '인천1호선', sub: 1, hm: '06:1' + (i % 10) })) });
+  ok(w.ok && w.head.length === 2 && w.head.every(n => n.t === 'text') && w.body.filter(n => n.t === 'panel').length === 20 && w.body[w.body.length - 1].t === 'btnrow', 's514: 경유지 창 머리 2줄 · 본문 카드 20 + 취소');
+  const b = G({ kind: 'bpick', no: '75', stop: 'x', items: [{ sec: 60, ms: 1 }, { sec: 120, ms: 2 }], car: 1, carKeep: 1, res: 1 });
+  ok(b.ok && b.head.every(n => n.t === 'text') && b.body[0].act && b.body[0].act.v === 'dl.car' && b.body.some(n => n.act && n.act.v === 'dl.bp.1'), 's514: 버스 창도 같은 나눔(맨 위 차량 이동은 본문 첫 칸)');
+  const rc = screenCheck([w, b]); ok(!rc.err && rc.out.every(x => /^OK/.test(x)), 's514: 앱 검증기 통과 ' + (rc.err || rc.out.join(' ')));
 }
 
 function done() {
