@@ -27,10 +27,12 @@ function build(carI) {
 function run(rideStandby, detourQuery, opt) {
   opt = opt || {}; const carI = opt.carI || 5, startM = opt.startM || 6000, kmh = opt.kmh || 40, from = opt.from || at(7, 51, 0), to = opt.to || at(8, 8, 0);
   let st = build(carI), out = null, ttAsked = 0; const s = st.stops[carI - 1], outs = [];
-  for (let ms = from; ms <= to; ms += 5000) {
-    const left = Math.max(0, startM - (ms - from) / 1000 * (kmh / 3.6));
+  let left = startM, k = 0;
+  for (let ms = from; ms <= to; ms += 5000, k++) {
+    if (k > 0 && !(opt.halt && k >= opt.halt[0] && k < opt.halt[1])) left = Math.max(0, left - 5 * (kmh / 3.6));      // s525: halt=[a,b) 걸음 동안은 그 자리에 선다(신호 대기)
     const req = { nowMs: ms, fixes: [[ms, s.lat - left / 111320, s.lng, 12]], state: JSON.parse(JSON.stringify(st)) };
     if (opt.pressAt != null && ms === from + opt.pressAt * 5000) req.act = 'press';      // s512: 차량 [탑승]
+    if (opt.acts && opt.acts[k]) req.act = opt.acts[k];                                  // s525: 걸음마다 손짓(close · open …)
     const q = detourQuery(req);
     if (q) { ttAsked++; req.dtTT = { i: q.i, nowM: q.atMin, depMin: (q.atMin + 3) % 1440 }; }
     out = rideStandby(JSON.parse(JSON.stringify(req)));
