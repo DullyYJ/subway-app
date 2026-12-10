@@ -25,8 +25,17 @@ async function contentAiLine(env, kind, q, waitMs) {
   }
   return null;
 }
-// ★ 하차 추천의 위로 한 줄: 요청을 기다리게 하지 않는다 — 메뉴마다 미리 만들어 둔 줄(D1 content_cache 'snack:d|n:메뉴', 최대 8줄)에서 씨앗으로 고르고,
-//   모자라거나(6줄 미만) 오래됐으면(3일) 답을 준 뒤 뒤에서(waitUntil) 한 줄 더 만든다. 처음에는 줄이 없어 AI 문구 없이 나간다(예전과 같다).
+// ★ 하차 추천의 위로 한 줄: 요청을 기다리게 하지 않는다 — 메뉴마다 미리 만들어 둔 줄(D1 content_cache 'snack3:d|n:메뉴', 최대 8줄)에서 씨앗으로 고르고,
+//   모자라면(8줄 미만) 또는 30일에 한 번 답을 준 뒤 뒤에서(waitUntil) 한 줄 더 만든다. 처음에는 줄이 없어 AI 문구 없이 나간다(예전과 같다).
+var CONTENT_DAY_MAX = 150;      // 하루 AI 줄 만들기 횟수 한도(한 번에 생성 + 검사 약 20 뉴런 → 150번 ≈ 3,000 뉴런)
+async function contentDayTake(env) {
+  try {
+    var day = 'aiday:' + new Date(Date.now() + 540 * 60000).toISOString().slice(0, 10);
+    await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, '1', ?) ON CONFLICT(k) DO UPDATE SET v = CAST(CAST(v AS INTEGER) + 1 AS TEXT), ts = excluded.ts").bind(day, Date.now()).run();
+    var r = await env.DB.prepare("SELECT v FROM content_cache WHERE k = ?").bind(day).first();
+    return !!r && (+r.v || 0) <= CONTENT_DAY_MAX;
+  } catch (e) { return false; }
+}
 async function contentSnackPick(env, ctx, q) {
   var menu = contentStr(q && q.menu, 20);
   if (!env || !env.DB || !env.AI || !menu || (q && q.slot === 'shop')) return null;
@@ -37,8 +46,11 @@ async function contentSnackPick(env, ctx, q) {
     var row = await env.DB.prepare("SELECT v, ts FROM content_cache WHERE k = ?").bind(key).first();
     if (row) { try { pool = JSON.parse(row.v) || []; } catch (e) { pool = []; } ts = +row.ts || 0; }
   } catch (e2) { return null; }
-  if ((pool.length < 6 || now - ts > 3 * 86400000) && ctx && typeof ctx.waitUntil === 'function') {
+  // s523 (YJ: "일정 부분 쌓으면 그것만 계속 돌려도 되잖아"): 8줄이 차면 더 만들지 않고 그 줄만 돌려 쓴다 — 30일에 한 줄만 새로 바꿔 넣는다(가장 오래된 줄이 빠진다).
+  //   하루 AI 호출도 CONTENT_DAY_MAX 번까지만(무료 한도 하루 10,000 뉴런 안에서 넉넉히 — 넘으면 그날은 쌓인 줄만 쓴다).
+  if ((pool.length < 8 || now - ts > 30 * 86400000) && ctx && typeof ctx.waitUntil === 'function') {
     ctx.waitUntil((async function () {
+      if (!(await contentDayTake(env))) return;
       var ai = await contentAiLine(env, 'snack', { menu: menu, dinner: !!q.dinner });
       if (!ai || pool.indexOf(ai.text) >= 0) return;
       var np = pool.concat([ai.text]).slice(-8);
