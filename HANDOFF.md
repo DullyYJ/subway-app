@@ -4704,3 +4704,4 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - s520 `contentAiText`: Workers AI 답이 { response } 또는 OpenAI 모양(choices[0].message.content) 둘 다 읽는다.
 - 실제 비교(2026-12-10): gemma-3-12b 는 이 계정에서 막힘(5018 not allowed) · gemma-4-26b 는 생각(reasoning)만 하다 13초에 빈 답 · llama-3.1-8b 는 어색한 줄이 많았다. llama-3.3-70b-fp8-fast · llama-4-scout-17b 가 1~3초에 자연스럽고 판정도 통과("신선한 회 한 접시로 오늘 하루 마무리해요." 등).
 - s521 `CONTENT_MODELS` = llama-3.3-70b-instruct-fp8-fast → llama-4-scout-17b-16e-instruct.
+- s522 `contentClean`: 한글 · 숫자 · 문장부호만 허용(실제로 '今日의' · 'заказ'가 섞여 나왔다). 줄 모음 열쇠 snack3:.
