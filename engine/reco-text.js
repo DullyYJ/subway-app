@@ -933,7 +933,7 @@ function rtxAiClean(d) {
 }
 function rtxLoadAi(q) {
   if (RTX_LOADERS.ai) return Promise.resolve().then(function () { return RTX_LOADERS.ai(q); }).then(rtxAiClean, function () { return null; });
-  if (RTX_ENV && RTX_ENV.AI && typeof contentAiLine === 'function') return contentAiLine(RTX_ENV, 'snack', q).then(rtxAiClean, function () { return null; });      // s516 ④: 우리 서버 안 AI(Workers AI)로 한 줄 — 없으면 아래 예전 길
+  if (RTX_ENV && RTX_ENV.AI && typeof contentSnackPick === 'function') return contentSnackPick(RTX_ENV, RTX_CTX, q).then(rtxAiClean, function () { return null; });      // s516 ④: 우리 서버 안 AI(Workers AI)가 미리 만들어 둔 줄 — 기다리지 않는다
   if (typeof fetch !== 'function') return Promise.resolve(null);
   var ac = (typeof AbortController === 'function') ? new AbortController() : null;
   var tm = ac ? setTimeout(function () { ac.abort(); }, 2500) : null;
@@ -1057,7 +1057,7 @@ function handleRecoText(request, env, ctx) {
       try { out = isPip ? recoPip(body) : recoAlert(body, ext); } catch (e) { return new Response(JSON.stringify({ ok: false, error: String(e && e.message || e) }), { status: 500, headers: H }); }
       // ⑦ AI 위로 문구: 앱이 aiCopy:1 을 보냈고 받을 만한 결과면 AI 서버에서 한 줄 받아 같은 입력으로 다시 만든다(씨앗이 같아 나머지는 그대로)
       var aiQ = null;
-      try { if (!isPip && body && (body.aiCopy === 1 || body.aiCopy === true)) { var sub = rtxAiSubject(out, rtxClean(body)); if (sub) aiQ = { menu: sub, dinner: !!out.dinner, min: out.remMin, station: rtxStr(body.dest, 60) }; } } catch (eQ) { aiQ = null; }
+      try { if (!isPip && body && (body.aiCopy === 1 || body.aiCopy === true)) { var sub = rtxAiSubject(out, rtxClean(body)); if (sub) aiQ = { menu: sub, dinner: !!out.dinner, min: out.remMin, station: rtxStr(body.dest, 60), slot: out.slot, seed: Number(body.seed) || 0 }; } } catch (eQ) { aiQ = null; }
       var fin = function (o) { o.ok = true; return new Response(JSON.stringify(o), { headers: H }); };
       if (!aiQ) return fin(out);
       return rtxLoadAi(aiQ).then(function (txt) {

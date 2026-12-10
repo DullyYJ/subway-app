@@ -67,13 +67,27 @@ function contentSvg(card) {
 
 function contentPrompt(kind, q) {
   q = q && typeof q === 'object' ? q : {};
-  var sys = '너는 한국 대중교통 앱 "길동무"의 다정한 캐릭터야. 반말 대신 부드러운 존댓말로, 한국어 한 문장만 써. 이모지, 따옴표, 영어, 해시태그는 쓰지 마. 40자 안쪽으로.';
+  var rules = ' 규칙: 부드러운 존댓말(~요)로 한국어 한 문장만. 이모지 · 영어 · 따옴표 · 해시태그 금지. "당신" · "내가" 같은 말은 쓰지 마.';
   if (kind === 'week') {
     var its = (Array.isArray(q.items) ? q.items : []).slice(0, 4).map(function (x) { return contentStr(x.t, 20) + ': ' + contentStr(x.v, 50); }).join(' / ');
-    return [{ role: 'system', content: sys }, { role: 'user', content: '이번 주 출퇴근 데이터: ' + its + '. 이걸 보고 사용자에게 건넬 따뜻한 한 문장.' }];
+    return [{ role: 'system', content: '너는 출퇴근 앱 "길동무"의 다정한 캐릭터야. 한 주 출퇴근 데이터를 보고 사용자에게 건넬 따뜻한 첫 문장을 40자 안쪽으로 써.' + rules },
+      { role: 'user', content: '가장 많이 늦은 구간: 75 호반써밋 → 아라역 · 평균 2분 늦음 / 길동무와 함께한 여정: 41번' }, { role: 'assistant', content: '이번 주는 75번이 조금 늦었네요, 그래도 41번 함께해서 든든했어요.' },
+      { role: 'user', content: '가장 많이 내린 역: 계산 · 다음은 아라 / 길동무와 함께한 여정: 18번' }, { role: 'assistant', content: '계산역에서 제일 많이 만났어요, 다음 주도 같이 다녀요.' },
+      { role: 'user', content: its }];
   }
-  var menu = contentStr(q.menu, 20), st = contentStr(q.station, 20), min = Math.max(0, Math.round(+q.min || 0));
-  return [{ role: 'system', content: sys }, { role: 'user', content: (st ? st + '에 ' : '') + (min ? min + '분 뒤 ' : '곧 ') + '도착해요. 퇴근길 지친 사람에게 ' + (menu || '맛있는 것') + '을(를) 권하며 위로하는 한 문장.' }];
+  var menu = contentStr(q.menu, 20), dinner = !!q.dinner;
+  return [{ role: 'system', content: '너는 출퇴근 앱 "길동무"의 다정한 캐릭터야. ' + (dinner ? '저녁 시간' : '늦은 퇴근길') + '에 곧 내릴 사람에게 메뉴 하나를 권하는 짧은 한 문장을 30자 안팎으로 써. 메뉴 이름을 꼭 넣어.' + rules },
+    { role: 'user', content: '메뉴: 국밥' }, { role: 'assistant', content: '오늘 고생 많았어요, 뜨끈한 국밥 한 그릇 어때요?' },
+    { role: 'user', content: '메뉴: 치킨' }, { role: 'assistant', content: '수고한 나에게 바삭한 치킨 하나 선물해요.' },
+    { role: 'user', content: '메뉴: 떡볶이' }, { role: 'assistant', content: '출출한 퇴근길엔 매콤한 떡볶이가 딱이에요.' },
+    { role: 'user', content: '메뉴: ' + menu }];
+}
+// 메뉴 한 줄 검사(contentClean 에 더해): 메뉴 이름이 들어 있고 · 40자 안 · '~요'로 끝나고 · 어색한 말투가 없어야 한다
+function contentSnackOk(t, menu) {
+  var s = contentClean(t); menu = contentStr(menu, 20);
+  if (!s || !menu || s.indexOf(menu) < 0 || s.length > 40) return null;
+  if (!/요[.?!~]?$/.test(s) || /(당신|내가|^네[,\s]|사러 가|권해 주세요|드릴게요)/.test(s)) return null;
+  return s;
 }
 
 function contentClean(t) {
@@ -87,4 +101,4 @@ function contentClean(t) {
   return s;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { contentWeekly: contentWeekly, contentSvg: contentSvg, contentPrompt: contentPrompt, contentClean: contentClean, contentWeekKey: contentWeekKey };
+if (typeof module !== 'undefined' && module.exports) module.exports = { contentWeekly: contentWeekly, contentSvg: contentSvg, contentPrompt: contentPrompt, contentClean: contentClean, contentSnackOk: contentSnackOk, contentWeekKey: contentWeekKey };

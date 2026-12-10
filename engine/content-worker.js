@@ -2,18 +2,41 @@
 //   AI 는 Cloudflare Workers AI(바인딩 env.AI)만 쓴다 — 바인딩이 없거나 실패하면 정해 둔 글로 대신한다(앱 · 추천은 그대로 돈다).
 //   주간 카드는 D1 content_cache 에 주마다 한 번 만들어 둔다(AI 를 매번 부르지 않는다).
 var CONTENT_MODELS = ['@cf/google/gemma-3-12b-it', '@cf/meta/llama-3.1-8b-instruct-fp8-fast'];
-async function contentAiLine(env, kind, q) {
+async function contentAiLine(env, kind, q, waitMs) {
   if (!env || !env.AI || typeof env.AI.run !== 'function') return null;
-  var msgs = contentPrompt(kind, q), i;
+  var msgs = contentPrompt(kind, q), i, ms = waitMs || 15000;
   for (i = 0; i < CONTENT_MODELS.length; i++) {
     try {
-      var guard = new Promise(function (res) { setTimeout(function () { res(null); }, 4000); });
-      var r = await Promise.race([env.AI.run(CONTENT_MODELS[i], { messages: msgs, max_tokens: 80, temperature: 0.8 }), guard]);
-      var t = contentClean(r);
+      var guard = new Promise(function (res) { setTimeout(function () { res(null); }, ms); });
+      var r = await Promise.race([env.AI.run(CONTENT_MODELS[i], { messages: msgs, max_tokens: 80, temperature: 0.7 }), guard]);
+      var t = kind === 'snack' ? contentSnackOk(r, q && q.menu) : contentClean(r);
       if (t) return { text: t, model: CONTENT_MODELS[i] };
     } catch (e) { /* 다음 모델 */ }
   }
   return null;
+}
+// ★ 하차 추천의 위로 한 줄: 요청을 기다리게 하지 않는다 — 메뉴마다 미리 만들어 둔 줄(D1 content_cache 'snack:d|n:메뉴', 최대 8줄)에서 씨앗으로 고르고,
+//   모자라거나(6줄 미만) 오래됐으면(3일) 답을 준 뒤 뒤에서(waitUntil) 한 줄 더 만든다. 처음에는 줄이 없어 AI 문구 없이 나간다(예전과 같다).
+async function contentSnackPick(env, ctx, q) {
+  var menu = contentStr(q && q.menu, 20);
+  if (!env || !env.DB || !env.AI || !menu || (q && q.slot === 'shop')) return null;
+  var key = 'snack:' + (q.dinner ? 'd' : 'n') + ':' + menu, now = Date.now(), pool = [], ts = 0;
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS content_cache (k TEXT PRIMARY KEY, v TEXT, ts INTEGER)").run();
+    var row = await env.DB.prepare("SELECT v, ts FROM content_cache WHERE k = ?").bind(key).first();
+    if (row) { try { pool = JSON.parse(row.v) || []; } catch (e) { pool = []; } ts = +row.ts || 0; }
+  } catch (e2) { return null; }
+  if ((pool.length < 6 || now - ts > 3 * 86400000) && ctx && typeof ctx.waitUntil === 'function') {
+    ctx.waitUntil((async function () {
+      var ai = await contentAiLine(env, 'snack', { menu: menu, dinner: !!q.dinner });
+      if (!ai || pool.indexOf(ai.text) >= 0) return;
+      var np = pool.concat([ai.text]).slice(-8);
+      try { await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, ts = excluded.ts").bind(key, JSON.stringify(np), Date.now()).run(); } catch (e3) { /* 다음에 */ }
+    })());
+  }
+  if (!pool.length) return null;
+  var sd = Math.abs(Math.floor(+(q && q.seed) || now)) % pool.length;
+  return { text: pool[sd] };
 }
 function contentH(ct) { return { "Content-Type": ct || "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Cache-Control": "public, max-age=600" }; }
 async function contentWeeklyBuild(env, fresh) {
@@ -29,7 +52,7 @@ async function contentWeeklyBuild(env, fresh) {
   var dem = (await env.DB.prepare("SELECT stn, SUM(n) AS n FROM learn_dem WHERE kind = 'off' AND ts >= ? GROUP BY stn ORDER BY n DESC LIMIT 5").bind(since).all()).results || [];
   var tr = await env.DB.prepare("SELECT COALESCE(SUM(trips), 0) AS t FROM learn_day WHERE day >= ?").bind(new Date(since + 540 * 60000).toISOString().slice(0, 10)).first();
   var card = contentWeekly({ segs: segs, dem: dem, trips: tr ? tr.t : 0, nowMs: now });
-  if (card.ready) { var ai = await contentAiLine(env, 'week', card); if (ai) { card.line = ai.text; card.ai = ai.model; } }
+  if (card.ready) { var ai = await contentAiLine(env, 'week', card, 8000); if (ai) { card.line = ai.text; card.ai = ai.model; } }
   card.ver = ENGINE_VERSION;
   try { await env.DB.prepare("INSERT INTO content_cache (k, v, ts) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, ts = excluded.ts").bind('week:' + week, JSON.stringify(card), now).run(); } catch (e2) { /* 기억 못 해도 답은 준다 */ }
   return card;
