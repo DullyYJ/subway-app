@@ -67,7 +67,7 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
         return { results: [] }; } }; return st; },
     async batch() { } };
   let aiCalls = 0;
-  const AI = { async run(model, inp) { aiCalls++; if (/검사해/.test(inp.messages[0].content)) return { response: '예' }; if (model.includes('gemma-4')) return { response: 'Have a nice day!' }; return { response: '이번 주도 무사히 다녀 줘서 고마워요.' }; } };
+  const AI = { async run(model, inp) { aiCalls++; if (/검사해/.test(inp.messages[0].content)) return { response: '예' }; if (model.includes('llama-3.3')) return { response: 'Have a nice day!' }; return { response: '이번 주도 무사히 다녀 줘서 고마워요.' }; } };
   const ctx = { ENGINE_VERSION: 'test', Response, URL, Request, Promise, setTimeout, Date, JSON, Math, String, Number, Array, Object, isFinite };
   vm.createContext(ctx); vm.runInContext(src, ctx);
   const ev = (a, lk, ip) => ctx.handleLearnEv(new Request('https://x/learn/ev', { method: 'POST', body: JSON.stringify({ a, lk }), headers: { 'CF-Connecting-IP': ip } }), { DB });
@@ -80,7 +80,7 @@ ok(L.learnBoost({ s: 200, o: 0 }, 0.2) === 0.5 && L.learnBoost({ s: 5, o: 5 }, 0
   const dm = await (await ctx.handleLearnDemand(new Request('https://x/learn/demand?stn=' + encodeURIComponent('계산')), { DB })).json();
   ok(dm.ok && dm.days.join() === '2,0,1' && dm.rows[0].perDay === 3, '/learn/demand 하루 평균 ' + JSON.stringify(dm));
   const wk = await (await ctx.handleContentWeekly(new Request('https://x/content/weekly'), { DB, AI })).json();
-  ok(wk.ok && wk.ready && wk.line === '이번 주도 무사히 다녀 줘서 고마워요.' && /gemma-3/.test(wk.ai) && aiCalls === 3, '주간 카드: 첫 모델 답이 영어면 버리고 다음 모델 ' + JSON.stringify(wk).slice(0, 300));
+  ok(wk.ok && wk.ready && wk.line === '이번 주도 무사히 다녀 줘서 고마워요.' && /scout/.test(wk.ai) && aiCalls === 3, '주간 카드: 첫 모델 답이 영어면 버리고 다음 모델 ' + JSON.stringify(wk).slice(0, 300));
   const wk2 = await (await ctx.handleContentWeekly(new Request('https://x/content/weekly'), { DB, AI })).json();
   ok(wk2.line === wk.line && aiCalls === 3, '같은 주에는 저장해 둔 카드(AI 다시 안 부름)');
   const sv = await ctx.handleContentWeekly(new Request('https://x/content/card.svg'), { DB, AI });
