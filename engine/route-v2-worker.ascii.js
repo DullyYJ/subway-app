@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-11s527";
+var ENGINE_VERSION = "route-v2-2026-12-11s529";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -25039,7 +25039,7 @@ function mapBrFacts(b) {
   var me = (Array.isArray(b.me) && b.me.length >= 2 && isFinite(Number(b.me[0])) && isFinite(Number(b.me[1]))) ? [Number(b.me[0]), Number(b.me[1])] : null;
   var pk = (b.pk && typeof b.pk === 'object' && mapStr(b.pk.n, 40)) ? { n: mapStr(b.pk.n, 40), i: mapStr(b.pk.i, 40) } : null;
   return { rid: mapStr(b.rid, 40), no: mapStr(b.no, 16), tp: mapStr(b.tp, 16), src: b.src === 'gbis' || b.src === 'topis' ? b.src : '', o: o, cc: mapStr(b.cc, 4) || mapBrCity(o),
-           me: me, stn: stn, via: b.via === 'gg' || b.via === 'tago' ? b.via : '', res: res, sel: isFinite(Number(b.sel)) ? Math.floor(Number(b.sel)) : -1, pk: pk, np: b.np ? 1 : 0 };   // np: \ucd9c\ubc1c\u00b7\ub3c4\ucc29\uc744 \uace0\ub974\uc9c0 \uc54a\ub294 \ud654\uba74(\uae38\ub3d9\ubb34 \ud328\ubc00\ub9ac) \u2014 \uc904\uc744 \ub20c\ub7ec\ub3c4 \uc544\ubb34 \uc77c \uc5c6\uace0 '\uc120\ud0dd \u203a' \uae00\ub3c4 \uc5c6\ub2e4
+           me: me, stn: stn, via: b.via === 'gg' || b.via === 'tago' ? b.via : '', res: res, sel: isFinite(Number(b.sel)) ? Math.floor(Number(b.sel)) : -1, pk: pk, np: b.np ? 1 : 0, el: isFinite(Number(b.el)) ? Math.max(0, Math.min(600, Number(b.el))) : 0 };   // np: \ucd9c\ubc1c\u00b7\ub3c4\ucc29\uc744 \uace0\ub974\uc9c0 \uc54a\ub294 \ud654\uba74(\uae38\ub3d9\ubb34 \ud328\ubc00\ub9ac) \u2014 \uc904\uc744 \ub20c\ub7ec\ub3c4 \uc544\ubb34 \uc77c \uc5c6\uace0 '\uc120\ud0dd \u203a' \uae00\ub3c4 \uc5c6\ub2e4
 }
 function mapBrStnTago(text) {
   var out = mapJsonItems(text).map(function (it) {
@@ -25082,6 +25082,35 @@ function mapBrPos(text, gg) {                                      // \u2192 { k
 var MAP_STN_MSG = { s: '\ucd9c\ubc1c\uc5ed: {n} \u00b7 \uc774\uc81c \ub3c4\ucc29\uc5ed\uc744 \uc120\ud0dd\ud558\uc138\uc694', e: '\ub3c4\ucc29\uc5ed: {n}', e2: '\ub3c4\ucc29\uc5ed: {n} \u00b7 \ucd9c\ubc1c\uc5ed\ub3c4 \uace8\ub77c \uc8fc\uc138\uc694' };
 var MAP_BR_MSG = { same: '\ucd9c\ubc1c\uc9c0\uc640 \ub2e4\ub978 \uc815\ub958\uc7a5\uc744 \ub20c\ub7ec \uc8fc\uc138\uc694', s: '\uD83D\uDCCD \ucd9c\ubc1c\uc9c0\ub85c \uc124\uc815\ub418\uc5c8\uc2b5\ub2c8\ub2e4 \u00b7 {n}', e: '\uD83C\uDFC1 \ub3c4\ucc29\uc9c0\ub85c \uc124\uc815\ub418\uc5c8\uc2b5\ub2c8\ub2e4 \u00b7 {n}', tostn: '\uD83C\uDFC1 \ub3c4\ucc29\uc9c0\ub85c \uc124\uc815\ud560 \uc5ed\uc744 \ub204\ub974\uc138\uc694' };
 function mapBrCls(ud) { return ud === 0 ? 'up' : ud === 1 ? 'down' : 'na'; }
+// \u2605 s528 (YJ: "\ud604\uc704\uce58\uc5d0\uc11c \ub2e4\uc74c \uc815\ub958\uc7a5\ub4e4\uae4c\uc9c0 \uc5bc\ub9c8\ub098 \uac78\ub9ac\ub294\uc9c0\ub3c4 \uc801\uc5b4\uc918"): \uae30\uc900 \uc815\ub958\uc7a5(\ub0b4 \uc704\uce58 \u00b7 \ub20c\ub7ec\uc11c \ub4e4\uc5b4\uc628 \uc815\ub958\uc7a5) \ub4a4 \uc815\ub958\uc7a5\ub9c8\ub2e4 \ubc84\uc2a4\ub85c \uac78\ub9ac\ub294 \uc2dc\uac04 \uc5b4\ub9bc.
+//   \uc815\ub958\uc7a5 \uc0ac\uc774 \uc9c1\uc120\uac70\ub9ac \u00d7 \ub3c4\ub85c \ubcf4\uc815 1.3 \u00f7 \uc2dc\ub0b4\ubc84\uc2a4 \ud3c9\uade0 20km/h(5.5m/s) + \uc815\ub958\uc7a5\ub9c8\ub2e4 \uc815\ucc28 20\ucd08 \u2014 \uc88c\ud45c\uac00 \uc5c6\ub294 \uce78\uc740 1\ubd84 30\ucd08. \uae30\uc900 \uc815\ub958\uc7a5\uc740 '\ud604\uc704\uce58'.
+var MAP_BR_ROAD = 1.3, MAP_BR_MPS = 5.5, MAP_BR_DWELL = 20, MAP_BR_NOLL = 90;
+function mapBrSegSec(a, c) { return (isFinite(a[4]) && isFinite(a[5]) && isFinite(c[4]) && isFinite(c[5])) ? mapHav(a[4], a[5], c[4], c[5]) * MAP_BR_ROAD / MAP_BR_MPS + MAP_BR_DWELL : MAP_BR_NOLL; }
+// \u2605 s529 (YJ: "\ubc84\uc2a4 \uc704\uce58\ub97c \ubcf4\ub294 \ub3d9\uc548 API \ub97c \uacc4\uc18d \ubc1b\uc73c\uba74 \ub0ad\ube44 \u2014 \uac70\ub9ac\uc640 \uc18d\ub3c4\ub85c \ubc84\uc2a4 \uc704\uce58\ub97c \uc54c\uc544\uc11c \uc62e\uaca8 \uc918"): \uc704\uce58\ub294 1\ubd84\uc5d0 \ud55c \ubc88\ub9cc \ubc1b\uace0(\uc571),
+//   \uadf8 \uc0ac\uc774\uc5d0\ub294 \ubc1b\uc740 \ub4a4 \uc9c0\ub09c \ucd08(el)\ub9cc\ud07c \uc815\ub958\uc7a5 \uc0ac\uc774 \uac78\ub9ac\ub294 \uc2dc\uac04(\uc704\uc640 \uac19\uc740 \uc5b4\ub9bc)\uc744 \ub530\ub77c \ubc84\uc2a4\ub97c \uc55e\uc73c\ub85c \uc62e\uae34\ub2e4. \ub178\uc120 \ub05d\uc744 \ub118\uc9c0 \uc54a\ub294\ub2e4.
+function mapBrAdvance(stn, ord, el) {
+  var i, k = -1;
+  for (i = 0; i < stn.length; i++) if (stn[i][0] === ord) { k = i; break; }
+  if (k < 0 || !(el > 0)) return ord;
+  var left = el;
+  while (k + 1 < stn.length) { var sg = mapBrSegSec(stn[k], stn[k + 1]); if (left < sg) break; left -= sg; k++; }
+  return stn[k][0];
+}
+function mapBrTimes(stn, myOrd) {
+  var out = {}, i, me = -1;
+  if (myOrd === null || myOrd === undefined) return out;
+  for (i = 0; i < stn.length; i++) if (stn[i][0] === myOrd) { me = i; break; }
+  if (me < 0) return out;
+  out[me] = '\ud604\uc704\uce58';
+  var sec = 0;
+  for (i = me + 1; i < stn.length; i++) {
+    var a = stn[i - 1], c = stn[i];
+    sec += mapBrSegSec(a, c);
+    var m = Math.max(1, Math.round(sec / 60));
+    out[i] = m >= 60 ? Math.floor(m / 60) + '\uc2dc\uac04' + (m % 60 ? ' ' + (m % 60) + '\ubd84' : '') : m + '\ubd84';
+  }
+  return out;
+}
 function mapBusRouteSheet(f0) {
   var b = mapBrFacts(f0.br);
   if (!b.rid) return { ok: false, error: 'br' };
@@ -25122,6 +25151,7 @@ function mapBusRouteSheet(f0) {
   if (res[posKey] === undefined) { ib.st = 'need'; ib.need = [{ k: posKey, url: url(posKey) }]; }
   var P = mapBrPos(res[posKey], via === 'gg');
   ib.pos = { known: P.known, n: P.buses.length };
+  if (b.el > 0) P.buses = P.buses.map(function (x) { return [mapBrAdvance(stn, x[0], b.el), x[1]]; });      // s529: \ubc1b\uc740 \ub4a4 \uc9c0\ub09c \uc2dc\uac04\ub9cc\ud07c \uc55e\uc73c\ub85c
   var busAt = {};
   P.buses.forEach(function (x) { (busAt[x[0]] = busAt[x[0]] || []).push(x[1]); });
   // \uae30\uc900 \uc815\ub958\uc7a5: \ub20c\ub7ec\uc11c \ub4e4\uc5b4\uc628 \uc815\ub958\uc7a5(id \u2192 \uc88c\ud45c 300m \u2192 \uc774\ub984) \u2192 \uc5c6\uc73c\uba74 \ub0b4 \uc704\uce58(800m)
@@ -25148,7 +25178,13 @@ function mapBusRouteSheet(f0) {
   if (myOrd !== null) {
     var appr = null;
     P.buses.forEach(function (x) { if (x[0] <= myOrd && (appr === null || x[0] > appr)) appr = x[0]; });
-    if (appr !== null) { var away = myOrd - appr; if (away <= 0) myEta = '\uace7 \ub3c4\ucc29'; else myEta = away + '\uc815\uac70\uc7a5 \uc804 \u00b7 \uc57d ' + Math.max(1, Math.round(away * 1.5)) + '\ubd84'; }
+    if (appr !== null) {
+      var away = myOrd - appr, ai = -1, mi2 = -1, es = 0;
+      for (i = 0; i < stn.length; i++) { if (stn[i][0] === appr) ai = i; if (stn[i][0] === myOrd) mi2 = i; }
+      if (ai >= 0 && mi2 > ai) for (i = ai + 1; i <= mi2; i++) es += mapBrSegSec(stn[i - 1], stn[i]);      // s529: \uc815\ub958\uc7a5 \uc218 \u00d7 1.5\ubd84 \ub300\uc2e0 \uc815\ub958\uc7a5 \uc0ac\uc774 \uac70\ub9ac\ub85c
+      var em = Math.max(1, Math.round((es > 0 ? es : away * 90) / 60));
+      if (away <= 0) myEta = '\uace7 \ub3c4\ucc29'; else myEta = away + '\uc815\uac70\uc7a5 \uc804 \u00b7 \uc57d ' + (em >= 60 ? Math.floor(em / 60) + '\uc2dc\uac04' + (em % 60 ? ' ' + (em % 60) + '\ubd84' : '') : em + '\ubd84');
+    }
     else myEta = '\uc811\uadfc \uc911\uc778 \ubc84\uc2a4 \uc5c6\uc74c';
   }
   var groups = [], cur = null;
@@ -25169,6 +25205,7 @@ function mapBusRouteSheet(f0) {
   if (anchorIsStop && myDirEnd && myDirTxt) { brt.tag = myDirTxt; brt.tk = myCls; }
   head.push(brt);
   var body = [], sel = b.np ? -1 : b.sel, pk = b.np ? null : b.pk;
+  var tmAt = mapBrTimes(stn, myOrd);
   groups.forEach(function (g, gi) {
     if (gi > 0) body.push({ t: 'brturn', s: '\ud68c\ucc28 \u21bb' });
     var endNm = g.items[g.items.length - 1].r[2] || '';
@@ -25187,6 +25224,7 @@ function mapBusRouteSheet(f0) {
       var isStart = !b.np && !!(pk && ((pk.i && pk.i === (r[1] || '')) || (!pk.i && pk.n === (r[2] || ''))));
       if (isStart) row.ps = 's'; else if (!b.np && !pk && sel === o.idx) row.ps = 'p';
       if (!b.np) row.lab = isStart ? '\ucd9c\ubc1c\uc9c0' : (pk ? '\ub3c4\ucc29\uc9c0 \u203a' : '\uc120\ud0dd \u203a');
+      if (tmAt[o.idx]) row.tm = tmAt[o.idx];
       body.push(row);
     });
   });

@@ -1143,7 +1143,7 @@ function mapBrFacts(b) {
   var me = (Array.isArray(b.me) && b.me.length >= 2 && isFinite(Number(b.me[0])) && isFinite(Number(b.me[1]))) ? [Number(b.me[0]), Number(b.me[1])] : null;
   var pk = (b.pk && typeof b.pk === 'object' && mapStr(b.pk.n, 40)) ? { n: mapStr(b.pk.n, 40), i: mapStr(b.pk.i, 40) } : null;
   return { rid: mapStr(b.rid, 40), no: mapStr(b.no, 16), tp: mapStr(b.tp, 16), src: b.src === 'gbis' || b.src === 'topis' ? b.src : '', o: o, cc: mapStr(b.cc, 4) || mapBrCity(o),
-           me: me, stn: stn, via: b.via === 'gg' || b.via === 'tago' ? b.via : '', res: res, sel: isFinite(Number(b.sel)) ? Math.floor(Number(b.sel)) : -1, pk: pk, np: b.np ? 1 : 0 };   // np: 출발·도착을 고르지 않는 화면(길동무 패밀리) — 줄을 눌러도 아무 일 없고 '선택 ›' 글도 없다
+           me: me, stn: stn, via: b.via === 'gg' || b.via === 'tago' ? b.via : '', res: res, sel: isFinite(Number(b.sel)) ? Math.floor(Number(b.sel)) : -1, pk: pk, np: b.np ? 1 : 0, el: isFinite(Number(b.el)) ? Math.max(0, Math.min(600, Number(b.el))) : 0 };   // np: 출발·도착을 고르지 않는 화면(길동무 패밀리) — 줄을 눌러도 아무 일 없고 '선택 ›' 글도 없다
 }
 function mapBrStnTago(text) {
   var out = mapJsonItems(text).map(function (it) {
@@ -1186,6 +1186,35 @@ function mapBrPos(text, gg) {                                      // → { know
 var MAP_STN_MSG = { s: '출발역: {n} · 이제 도착역을 선택하세요', e: '도착역: {n}', e2: '도착역: {n} · 출발역도 골라 주세요' };
 var MAP_BR_MSG = { same: '출발지와 다른 정류장을 눌러 주세요', s: '\uD83D\uDCCD 출발지로 설정되었습니다 · {n}', e: '\uD83C\uDFC1 도착지로 설정되었습니다 · {n}', tostn: '\uD83C\uDFC1 도착지로 설정할 역을 누르세요' };
 function mapBrCls(ud) { return ud === 0 ? 'up' : ud === 1 ? 'down' : 'na'; }
+// ★ s528 (YJ: "현위치에서 다음 정류장들까지 얼마나 걸리는지도 적어줘"): 기준 정류장(내 위치 · 눌러서 들어온 정류장) 뒤 정류장마다 버스로 걸리는 시간 어림.
+//   정류장 사이 직선거리 × 도로 보정 1.3 ÷ 시내버스 평균 20km/h(5.5m/s) + 정류장마다 정차 20초 — 좌표가 없는 칸은 1분 30초. 기준 정류장은 '현위치'.
+var MAP_BR_ROAD = 1.3, MAP_BR_MPS = 5.5, MAP_BR_DWELL = 20, MAP_BR_NOLL = 90;
+function mapBrSegSec(a, c) { return (isFinite(a[4]) && isFinite(a[5]) && isFinite(c[4]) && isFinite(c[5])) ? mapHav(a[4], a[5], c[4], c[5]) * MAP_BR_ROAD / MAP_BR_MPS + MAP_BR_DWELL : MAP_BR_NOLL; }
+// ★ s529 (YJ: "버스 위치를 보는 동안 API 를 계속 받으면 낭비 — 거리와 속도로 버스 위치를 알아서 옮겨 줘"): 위치는 1분에 한 번만 받고(앱),
+//   그 사이에는 받은 뒤 지난 초(el)만큼 정류장 사이 걸리는 시간(위와 같은 어림)을 따라 버스를 앞으로 옮긴다. 노선 끝을 넘지 않는다.
+function mapBrAdvance(stn, ord, el) {
+  var i, k = -1;
+  for (i = 0; i < stn.length; i++) if (stn[i][0] === ord) { k = i; break; }
+  if (k < 0 || !(el > 0)) return ord;
+  var left = el;
+  while (k + 1 < stn.length) { var sg = mapBrSegSec(stn[k], stn[k + 1]); if (left < sg) break; left -= sg; k++; }
+  return stn[k][0];
+}
+function mapBrTimes(stn, myOrd) {
+  var out = {}, i, me = -1;
+  if (myOrd === null || myOrd === undefined) return out;
+  for (i = 0; i < stn.length; i++) if (stn[i][0] === myOrd) { me = i; break; }
+  if (me < 0) return out;
+  out[me] = '\ud604\uc704\uce58';
+  var sec = 0;
+  for (i = me + 1; i < stn.length; i++) {
+    var a = stn[i - 1], c = stn[i];
+    sec += mapBrSegSec(a, c);
+    var m = Math.max(1, Math.round(sec / 60));
+    out[i] = m >= 60 ? Math.floor(m / 60) + '\uc2dc\uac04' + (m % 60 ? ' ' + (m % 60) + '\ubd84' : '') : m + '\ubd84';
+  }
+  return out;
+}
 function mapBusRouteSheet(f0) {
   var b = mapBrFacts(f0.br);
   if (!b.rid) return { ok: false, error: 'br' };
@@ -1226,6 +1255,7 @@ function mapBusRouteSheet(f0) {
   if (res[posKey] === undefined) { ib.st = 'need'; ib.need = [{ k: posKey, url: url(posKey) }]; }
   var P = mapBrPos(res[posKey], via === 'gg');
   ib.pos = { known: P.known, n: P.buses.length };
+  if (b.el > 0) P.buses = P.buses.map(function (x) { return [mapBrAdvance(stn, x[0], b.el), x[1]]; });      // s529: 받은 뒤 지난 시간만큼 앞으로
   var busAt = {};
   P.buses.forEach(function (x) { (busAt[x[0]] = busAt[x[0]] || []).push(x[1]); });
   // 기준 정류장: 눌러서 들어온 정류장(id → 좌표 300m → 이름) → 없으면 내 위치(800m)
@@ -1252,7 +1282,13 @@ function mapBusRouteSheet(f0) {
   if (myOrd !== null) {
     var appr = null;
     P.buses.forEach(function (x) { if (x[0] <= myOrd && (appr === null || x[0] > appr)) appr = x[0]; });
-    if (appr !== null) { var away = myOrd - appr; if (away <= 0) myEta = '곧 도착'; else myEta = away + '정거장 전 · 약 ' + Math.max(1, Math.round(away * 1.5)) + '분'; }
+    if (appr !== null) {
+      var away = myOrd - appr, ai = -1, mi2 = -1, es = 0;
+      for (i = 0; i < stn.length; i++) { if (stn[i][0] === appr) ai = i; if (stn[i][0] === myOrd) mi2 = i; }
+      if (ai >= 0 && mi2 > ai) for (i = ai + 1; i <= mi2; i++) es += mapBrSegSec(stn[i - 1], stn[i]);      // s529: 정류장 수 × 1.5분 대신 정류장 사이 거리로
+      var em = Math.max(1, Math.round((es > 0 ? es : away * 90) / 60));
+      if (away <= 0) myEta = '곧 도착'; else myEta = away + '정거장 전 · 약 ' + (em >= 60 ? Math.floor(em / 60) + '시간' + (em % 60 ? ' ' + (em % 60) + '분' : '') : em + '분');
+    }
     else myEta = '접근 중인 버스 없음';
   }
   var groups = [], cur = null;
@@ -1273,6 +1309,7 @@ function mapBusRouteSheet(f0) {
   if (anchorIsStop && myDirEnd && myDirTxt) { brt.tag = myDirTxt; brt.tk = myCls; }
   head.push(brt);
   var body = [], sel = b.np ? -1 : b.sel, pk = b.np ? null : b.pk;
+  var tmAt = mapBrTimes(stn, myOrd);
   groups.forEach(function (g, gi) {
     if (gi > 0) body.push({ t: 'brturn', s: '회차 ↻' });
     var endNm = g.items[g.items.length - 1].r[2] || '';
@@ -1291,6 +1328,7 @@ function mapBusRouteSheet(f0) {
       var isStart = !b.np && !!(pk && ((pk.i && pk.i === (r[1] || '')) || (!pk.i && pk.n === (r[2] || ''))));
       if (isStart) row.ps = 's'; else if (!b.np && !pk && sel === o.idx) row.ps = 'p';
       if (!b.np) row.lab = isStart ? '출발지' : (pk ? '도착지 ›' : '선택 ›');
+      if (tmAt[o.idx]) row.tm = tmAt[o.idx];
       body.push(row);
     });
   });
@@ -1313,4 +1351,4 @@ function mapBusRouteSheet(f0) {
   if (bar) foot = [{ t: 'panel', pad: [0, 0, 0, 0], ip: [0, 0, 0, 0], r: 0, fill: 'card', line: 'border', kids: bar }];
   return mapFinish({ ok: true, v: 1, screen: 'mapbr', cover: 'tab', head: head, body: body, foot: foot, info: info }, 'br' + (pk ? 'p' : '') + sel);
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { mapQ: mapQ, mapBusWantD1: mapBusWantD1, mapBusNoKeep: mapBusNoKeep, mapBusCapOk: mapBusCapOk, mapRegionOfLine: mapRegionOfLine, mapLineNum: mapLineNum, mapCdFmt: mapCdFmt, mapBusRouteSheet: mapBusRouteSheet, mapBrCity: mapBrCity, mapBrStnTago: mapBrStnTago, mapBrStnGbis: mapBrStnGbis, mapBrPos: mapBrPos, mapCityOf: mapCityOf, mapGGPreferred: mapGGPreferred, mapGbisArr: mapGbisArr, mapScreen: mapScreen, mapFacts: mapFacts, mapLinesOf: mapLinesOf, mapFind: mapFind, mapNearest: mapNearest, mapIsStationLabel: mapIsStationLabel, mapPickRow: mapPickRow, mapRegionLines: mapRegionLines, mapDedupStops: mapDedupStops, mapStopOrder: mapStopOrder, mapApplyNearOrder: mapApplyNearOrder, mapBusOrd: mapBusOrd, mapBusReady: mapBusReady, mapSeoulStops: mapSeoulStops, mapSeoulArr: mapSeoulArr, mapStopsOf: mapStopsOf, MAP_FILTERS: MAP_FILTERS };
+if (typeof module !== 'undefined' && module.exports) module.exports = { mapBrTimes: mapBrTimes, mapBrAdvance: mapBrAdvance, mapQ: mapQ, mapBusWantD1: mapBusWantD1, mapBusNoKeep: mapBusNoKeep, mapBusCapOk: mapBusCapOk, mapRegionOfLine: mapRegionOfLine, mapLineNum: mapLineNum, mapCdFmt: mapCdFmt, mapBusRouteSheet: mapBusRouteSheet, mapBrCity: mapBrCity, mapBrStnTago: mapBrStnTago, mapBrStnGbis: mapBrStnGbis, mapBrPos: mapBrPos, mapCityOf: mapCityOf, mapGGPreferred: mapGGPreferred, mapGbisArr: mapGbisArr, mapScreen: mapScreen, mapFacts: mapFacts, mapLinesOf: mapLinesOf, mapFind: mapFind, mapNearest: mapNearest, mapIsStationLabel: mapIsStationLabel, mapPickRow: mapPickRow, mapRegionLines: mapRegionLines, mapDedupStops: mapDedupStops, mapStopOrder: mapStopOrder, mapApplyNearOrder: mapApplyNearOrder, mapBusOrd: mapBusOrd, mapBusReady: mapBusReady, mapSeoulStops: mapSeoulStops, mapSeoulArr: mapSeoulArr, mapStopsOf: mapStopsOf, MAP_FILTERS: MAP_FILTERS };
