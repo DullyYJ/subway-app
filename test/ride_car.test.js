@@ -60,5 +60,13 @@ t('s525 차량 장면 재료: 달리면 dt.mv=1, 신호 대기로 서 있으면 
   assert.strictEqual(R.outs[10].state.dt.mv, 0, JSON.stringify(R.outs[10].state.dt));
   assert.strictEqual(R.outs[15].state.dt.mv, 1, JSON.stringify(R.outs[15].state.dt));
 });
+t('s526 차량 이동 중 오버레이: 경유지 앞 칸을 접고 내 위치(차량 이동 · 남은 거리) → 경유지(도착 예상 시각) → 그 뒤', () => {
+  const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5, pressAt: 1 });
+  const ov = R.outs[3].overlay, c0 = ov.cells[0], c1 = ov.cells[1];
+  assert.ok(ov.cur === 0 && c0.n === '내 위치' && c0.g === '차량 이동' && /k?m$/.test(c0.t), JSON.stringify(c0));
+  assert.ok(c1.n === SC.NAMES[5] && /^\d\d:\d\d$/.test(c1.t) && /▸ /.test(ov.line1), JSON.stringify(c1) + ov.line1);
+  const k = R.outs.findIndex(o => o.state.carDone);
+  assert.ok(k > 0 && R.outs[k].overlay.cells[0].n !== '내 위치', '차량 이동이 끝나면 원래 칸으로');
+});
 console.log('ride_car: pass ' + pass + ' fail ' + fail);
 process.exit(fail ? 1 : 0);
