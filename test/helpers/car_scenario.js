@@ -33,6 +33,7 @@ function run(rideStandby, detourQuery, opt) {
     const req = { nowMs: ms, fixes: [[ms, s.lat - left / 111320, s.lng, 12]], state: JSON.parse(JSON.stringify(st)) };
     if (opt.pressAt != null && ms === from + opt.pressAt * 5000) req.act = 'press';      // s512: 차량 [탑승]
     if (opt.acts && opt.acts[k]) req.act = opt.acts[k];                                  // s525: 걸음마다 손짓(close · open …)
+    if (opt.road && rideStandby.length >= 0) { const rq = (opt.roadQuery || (() => null))(req); if (rq) req.road = Object.assign({ i: rq.i }, opt.road); }      // s530: 서버가 붙이는 도로 길
     const q = detourQuery(req);
     if (q) { ttAsked++; req.dtTT = { i: q.i, nowM: q.atMin, depMin: (q.atMin + 3) % 1440 }; }
     out = rideStandby(JSON.parse(JSON.stringify(req)));
