@@ -772,6 +772,7 @@ public final class ScreenCore {
                 c.cols = (int) optNum(im, "ti", -1f, -1f, 9999f); c.ps = optBool(im, "ps", false); c.hr = optBool(im, "hr", false);
                 c.lpt = optStr(im, "lpt", "", 40);                                                       // s510: 꾹 누르기 안내 말풍선 글
                 c.bact = act(im.get("lp"), false);                                                     // s508: 꾹 누르면 보낼 행동(버스 타는 정류장 — 탈 버스 다시 고르기)
+                if (im.get("lq") != null) { Map<String, Object> qm = asObj(im.get("lq"), "cell.lq"); c.eact = act(qm.get("f"), true); c.mact = act(qm.get("d"), false); }      // s532: 2.5초 꾹 — [맛집 보기] · [목적지로 변경]
                 n.items.add(c); sc.nodes++;
                 if (sc.nodes > MAX_NODES) throw new ParseError("노드가 너무 많다");
             }
@@ -1320,6 +1321,7 @@ public final class ScreenCore {
         public boolean tb;
         public boolean ps, hr;                       // 칸: 지나간 칸(흐리게) · 지금 칸(금색 강조)
         public String tipS = "";                     // 칸(s510): 꾹 누르기 안내 말풍선 글
+        public Act fqa, dqa;                         // 칸(s532): 2.5초 꾹 누르면 펼치는 둥근 단추 — 왼쪽 맛집 보기 · 오른쪽 목적지로 변경
         public int ti = -1;                          // 칸: 위치 추적 번호(-1 은 추적 안 함)
         public int ci = -1;                          // 칸: 타임라인 줄 안에서의 자리(마커의 f·t 와 같은 번호)
         public Act act;
@@ -1951,7 +1953,7 @@ public final class ScreenCore {
                     it.badgeTw = m.width(it.label, c.ssize, true);
                 }
                 it.lc = col(c.line, null); it.rc = col(c.accent, null); it.dk = c.dot; it.dc = col(c.onc, null); it.dc2 = col(c.onl, null);
-                it.time = ellipsize(c.time, c.max - 2f, c.lh, c.big, m); it.timec = col(c.sc, new Col("sub", 0)); it.tsz = c.lh; it.tb = c.big; it.ti = c.cols; it.ps = c.ps; it.hr = c.hr; it.act2 = c.bact; it.tipS = c.lpt;
+                it.time = ellipsize(c.time, c.max - 2f, c.lh, c.big, m); it.timec = col(c.sc, new Col("sub", 0)); it.tsz = c.lh; it.tb = c.big; it.ti = c.cols; it.ps = c.ps; it.hr = c.hr; it.act2 = c.bact; it.tipS = c.lpt; it.fqa = c.eact; it.dqa = c.mact;
                 it.band = true; it.cl = x0; it.cr = x0 + width;
                 out.add(it); tx += c.max;
             }

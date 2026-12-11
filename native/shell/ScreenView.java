@@ -639,6 +639,19 @@ public class ScreenView extends View {
             if (am == MotionEvent.ACTION_UP || am == MotionEvent.ACTION_CANCEL) { if (helloIgnoreUp) helloIgnoreUp = false; else if (am == MotionEvent.ACTION_UP) { scene.helloSkip(); helloSkipWall(); invalidate(); } }
             return true;
         }
+        if (mnIt != null && !mnClosing && (mnArmed || e.getActionMasked() == MotionEvent.ACTION_DOWN)) {      // s532: 펼친 단추가 떠 있는 동안엔 손가락을 단추가 받는다
+            int am = e.getActionMasked(); float bx = e.getX() / dpr, by = e.getY() / dpr - lay.headH + scrollY;
+            if (am == MotionEvent.ACTION_DOWN) { mnArmed = true; mnHit = mnHitAt(bx, by); if (mnHit == 0) mnClose(); invalidate(); return true; }
+            if (am == MotionEvent.ACTION_MOVE) { if (mnHit != 0 && mnHitAt(bx, by) != mnHit) { mnHit = 0; invalidate(); } return true; }
+            if (am == MotionEvent.ACTION_UP) {
+                int h2 = mnHit; ScreenCore.Item it = mnIt; mnHit = 0;
+                if (h2 != 0 && mnHitAt(bx, by) == h2 && it != null && listener != null) { ScreenCore.Act a = h2 == 1 ? it.fqa : it.dqa; performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); mnClose(); if (a != null) listener.onAction(a); }
+                invalidate(); return true;
+            }
+            if (am == MotionEvent.ACTION_CANCEL) { mnHit = 0; invalidate(); }
+            return true;
+        }
+        if (mnIt != null && mnClosing && e.getActionMasked() == MotionEvent.ACTION_DOWN) { mnIt = null; mnClosing = false; }
         if (vt == null) vt = VelocityTracker.obtain();
         vt.addMovement(e);
         float x = e.getX(), y = e.getY();
@@ -665,6 +678,8 @@ public class ScreenView extends View {
                 ui.removeCallbacks(lpRun);
                 if (pressed != null && pressed.kind == ScreenCore.K_BCARD && "near".equals(pressed.value) && !inHead && !inFoot && roEnabled()) ui.postDelayed(lpRun, RO_LP_MS);       // 꾹 누르면 순서 바꾸기
                 ui.removeCallbacks(trkLpRun); trkLpIt = (!inHead && !inFoot && listener != null) ? trkLpAt(x, y) : null;          // 줄이 화면에 다 들어가 밀리지 않을 때(inBand 거짓)도 찾는다
+                ui.removeCallbacks(mnRun); mnPress = (trkLpIt == null && !inHead && !inFoot && listener != null) ? mnAt(x, y) : null;      // s532: 2.5초 꾹 — 맛집 · 목적지 단추
+                if (mnPress != null) { mnPressT0 = downT; ui.postDelayed(mnRun, MN_LP_MS); }
                 if (trkLpIt != null) ui.postDelayed(trkLpRun, TRK_LP_MS);       // s508: 타임라인의 버스 타는 정류장 칸을 꾹 누르면 엔진이 준 행동(탈 버스 다시 고르기)
                 sceneTouch = false;
                 { ScreenCore.Item si = sceneAt(x, y); if (si != null && scene.touchDown(sceneX(x, si), sceneY(y, si))) { sceneTouch = true; pressed = null; } }
@@ -691,7 +706,7 @@ public class ScreenView extends View {
                 if (mode == 4) return true;
                 if (mode == 3) {
                     if (Math.abs(x - downX) > slop || Math.abs(y - downY) > slop) {
-                        pressed = null; fabDown = false; ui.removeCallbacks(lpRun); ui.removeCallbacks(trkLpRun); trkLpIt = null;
+                        pressed = null; fabDown = false; ui.removeCallbacks(lpRun); ui.removeCallbacks(trkLpRun); trkLpIt = null; ui.removeCallbacks(mnRun); mnPress = null;
                         float adx = Math.abs(x - downX), ady = Math.abs(y - downY);
                         if (vsHit && ady > adx) { mode = 12; pressed = null; lastY = y; invalidate(); return true; }          // s370: 대화 칸 안에서 위아래로 밀면 그 칸만 민다(화면 전체가 아니다)
                         if (pickHit != null && pickHit.pickMax > 0f && ady > adx) { mode = 11; pressed = null; lastY = y; invalidate(); return true; }          // 고르기 목록 위에서 위아래로 밀면 그 목록만 민다
@@ -1352,6 +1367,107 @@ public class ScreenView extends View {
         invalidate();
         listener.onAction(it.act2);
     } };
+    // ── s532 (YJ: 출발지를 뺀 경유지 원을 2.5초 꾹 누르면 원이 커지고 둥근 단추로 바뀌며 왼쪽 [맛집 보기] · 오른쪽 [목적지로 변경] — 자연스러운 움직임):
+    //   어느 칸이 · 무슨 행동인지는 엔진(lq). 누르는 동안 0.35초부터 점이 조금씩 커지며 고리가 차오르고, 2.5초에 진동과 함께 펼친다.
+    //   펼칠 때: 뒤를 살짝 어둡게 · 가운데 원이 튕기듯 커지고(이름 알약) · 두 단추가 원에서 양옆으로 미끄러져 나온다. 단추를 누르면 그 행동, 다른 곳을 누르면 접힌다.
+    //   1초 꾹(버스 다시 고르기 · 차량 이동)이 있는 칸은 그대로 둔다 ──
+    private static final long MN_LP_MS = 2500L, MN_HINT_MS = 350L, MN_OUT = 170L;
+    private static final float MN_GAP = 74f, MN_R = 29f, MN_CR = 21f;
+    private ScreenCore.Item mnPress, mnIt; private long mnPressT0, mnT0, mnOutT0; private boolean mnClosing, mnArmed; private int mnHit; private String mnSig = "";
+    private ScreenCore.Item mnAt(float px, float py) {
+        if (lay == null || lay.bandTop < 0f) return null;
+        float x = px / dpr, by = py / dpr - lay.headH + scrollY;
+        int[] r = lay.bodyRange(by, by + 0.01f);
+        for (int i = r[1] - 1; i >= r[0]; i--) {
+            ScreenCore.Item it = lay.body[i];
+            if (it.kind != ScreenCore.K_TRK || !it.band || it.fqa == null || it.act2 != null || it.ps) continue;
+            if (x < it.cl || x > it.cr) continue;
+            float bx = x + bandX;
+            if (bx >= it.x && bx < it.x + it.w && by >= it.y - 4f && by < it.y + it.h + 4f) return it;
+        }
+        return null;
+    }
+    private final Runnable mnRun = new Runnable() { @Override public void run() {
+        ScreenCore.Item it = mnPress; mnPress = null;
+        if (mode != 3 || it == null || listener == null) return;
+        pressed = null; pickHit = null; downT = 0L; tipIt = null;
+        mode = 4;                                                          // 남은 손가락 움직임 · 놓기는 아무것도 하지 않는다(다음 손가락부터 단추)
+        performHapticFeedback(android.view.HapticFeedbackConstants.LONG_PRESS);
+        mnIt = it; mnSig = lay != null ? lay.bandSig : ""; mnT0 = SystemClock.uptimeMillis(); mnClosing = false; mnArmed = false; mnHit = 0;
+        invalidate();
+    } };
+    private void mnClose() { if (mnIt == null || mnClosing) return; mnClosing = true; mnOutT0 = SystemClock.uptimeMillis(); mnHit = 0; invalidate(); }
+    private float mnCx(ScreenCore.Item it) { return it.x + it.w / 2f - bandX; }
+    private float mnCy(ScreenCore.Item it) { return it.y + ScreenCore.TRK_NAME_H + ScreenCore.TRK_BADGE_H + ScreenCore.TRK_DOT_Y; }
+    /** 두 단추가 화면 밖으로 나가지 않게 가운데를 옮긴다(가운데 원은 칸 점 그대로). */
+    private float mnGx(float cx) { float W = getWidth() / dpr, lo = 8f + MN_R + MN_GAP, hi = W - 8f - MN_R - MN_GAP; return hi < lo ? W / 2f : Math.max(lo, Math.min(hi, cx)); }
+    private int mnHitAt(float bx, float by) {
+        ScreenCore.Item it = mnIt; if (it == null) return 0;
+        float gx = mnGx(mnCx(it)), cy = mnCy(it), rr = MN_R + 6f;
+        if (Math.hypot(bx - (gx - MN_GAP), by - cy) <= rr) return 1;
+        if (it.dqa != null && Math.hypot(bx - (gx + MN_GAP), by - cy) <= rr) return 2;
+        return 0;
+    }
+    private static float mnBack(float t) { t = Math.max(0f, Math.min(1f, t)); float c1 = 1.70158f, c3 = c1 + 1f, u = t - 1f; return 1f + c3 * u * u * u + c1 * u * u; }
+    private static float mnOutQ(float t) { t = Math.max(0f, Math.min(1f, t)); return 1f - (1f - t) * (1f - t) * (1f - t); }
+    /** 누르는 동안: 점이 조금씩 커지고 둘레 고리가 2.5초에 맞춰 찬다. */
+    private void drawMnPress(Canvas cv, long now) {
+        ScreenCore.Item it = mnPress; if (it == null || mode != 3) return;
+        long t = now - mnPressT0;
+        if (t < MN_HINT_MS) { postInvalidateDelayed(MN_HINT_MS - t); return; }
+        float pr = Math.min(1f, (t - MN_HINT_MS) / (float) (MN_LP_MS - MN_HINT_MS)), e = pr * pr * (3f - 2f * pr);
+        float cx = mnCx(it), cy = mnCy(it); int col = cc(it.dc, pal[R_TEXT]), ink = pal[R_TEXT];
+        p.setStyle(Paint.Style.FILL); p.setColor(alpha(col, 0.16f + 0.14f * e)); cv.drawCircle(cx, cy, 9f + 9f * e, p);
+        p.setColor(col); cv.drawCircle(cx, cy, 6f + 3.5f * e, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(3f); p.setStrokeCap(Paint.Cap.ROUND); p.setColor(alpha(ink, 0.8f));
+        float rr = 15f + 3f * e; rf.set(cx - rr, cy - rr, cx + rr, cy + rr); cv.drawArc(rf, -90f, 360f * pr, false, p);
+        p.setStrokeCap(Paint.Cap.BUTT); p.setStyle(Paint.Style.FILL);
+        postInvalidateOnAnimation();
+    }
+    private void drawMn(Canvas cv, long now, float W) {
+        ScreenCore.Item it = mnIt; if (it == null) return;
+        if (lay == null || lay.bandTop < 0f || !mnSig.equals(lay.bandSig)) { mnIt = null; mnClosing = false; return; }                  // 타임라인이 사라졌거나 다른 경로가 됐다
+        float k = 1f;
+        if (mnClosing) { k = 1f - (now - mnOutT0) / (float) MN_OUT; if (k <= 0f) { mnIt = null; mnClosing = false; return; } k = k * k; }
+        long t = now - mnT0;
+        float cx = mnCx(it), cy = mnCy(it), gx = mnGx(cx);
+        float e0 = mnOutQ(t / 220f) * k, e1 = mnBack(t / 300f), e2 = mnBack((t - 70L) / 320f), la = Math.max(0f, Math.min(1f, (t - 170L) / 170f)) * k;
+        int ink = pal[R_TEXT], paper = pal[R_CARD], col = cc(it.dc, ink);
+        float top = scrollY - 2f, bot = scrollY + bodyViewH() + 2f;
+        p.setStyle(Paint.Style.FILL); p.setColor(alpha(0xFF000000, 0.34f * e0)); cv.drawRect(-2f, top, W + 2f, bot, p);          // 뒤를 살짝 어둡게
+        // 가운데: 칸 점이 튕기듯 커진 원 + 흰 테 + 이름 알약
+        float cr = (7f + (MN_CR - 7f) * e1) * (mnClosing ? (0.6f + 0.4f * k) : 1f);
+        p.setColor(alpha(0xFF000000, 0.22f * e0)); cv.drawCircle(cx, cy + 2f, cr + 1.5f, p);
+        p.setColor(alpha(0xFFFFFFFF, Math.min(1f, e0 * 1.4f))); cv.drawCircle(cx, cy, cr + 3f, p);
+        p.setColor(alpha(col, Math.max(0.2f, k))); cv.drawCircle(cx, cy, cr, p);
+        String nm = it.fqa.t.length() > 0 ? it.fqa.t : (it.lines.length > 0 ? it.lines[0] : "");
+        if (nm.length() > 0 && la > 0f) {
+            setText(12.5f, true, alpha(paper, la)); float tw = tp.measureText(nm), bw = tw + 22f, bh = 26f;
+            float bx = Math.max(6f, Math.min(cx - bw / 2f, W - 6f - bw)), by = cy - cr - 14f - bh + (1f - la) * 6f;
+            p.setColor(alpha(ink, 0.95f * la)); rf.set(bx, by, bx + bw, by + bh); cv.drawRoundRect(rf, bh / 2f, bh / 2f, p);
+            cv.drawText(nm, bx + 11f, base(by, bh, 0), tp);
+        }
+        // 양옆 둥근 단추: 원에서 미끄러져 나온다
+        for (int s2 = 0; s2 < 2; s2++) {
+            if (s2 == 1 && it.dqa == null) continue;
+            float dir = s2 == 0 ? -1f : 1f, tx = gx + dir * MN_GAP, bx = cx + (tx - cx) * e2;
+            float rr = MN_R * Math.max(0f, Math.min(1.08f, e2)) * (mnClosing ? (0.5f + 0.5f * k) : 1f);
+            if (rr <= 0.5f) continue;
+            boolean hit = mnHit == s2 + 1; float sc = hit ? 0.93f : 1f; rr *= sc;
+            int fill = s2 == 0 ? 0xFFFF8A00 : 0xFF0A84FF;
+            p.setColor(alpha(0xFF000000, 0.25f * k)); cv.drawCircle(bx, cy + 2.5f, rr + 1f, p);
+            p.setColor(alpha(0xFFFFFFFF, k)); cv.drawCircle(bx, cy, rr + 2.5f, p);
+            p.setColor(alpha(hit ? (s2 == 0 ? 0xFFD97400 : 0xFF0066CC) : fill, k)); cv.drawCircle(bx, cy, rr, p);
+            if (la > 0f) {
+                String a1 = s2 == 0 ? "맛집" : "목적지로", a2 = s2 == 0 ? "보기" : "변경";
+                setText(s2 == 0 ? 12f : 10.5f, true, alpha(0xFFFFFFFF, la)); tp.setTextAlign(Paint.Align.CENTER);
+                float lh = (s2 == 0 ? 12f : 10.5f) * 1.22f;
+                cv.drawText(a1, bx, base(cy - lh, lh, 0), tp); cv.drawText(a2, bx, base(cy, lh, 0), tp);
+                tp.setTextAlign(Paint.Align.LEFT);
+            }
+        }
+        if (mnClosing || t < 700L) postInvalidateOnAnimation();
+    }
     // ── s340: 홈 장면(길동무 친구들 카드)을 3초 꾹 누르면 카드가 배경 그대로 세로 2배로 슬라이드로 늘어나고, 나머지 친구들이 나와 인사한 뒤 줄어든다(YJ).
     //   무엇을(시간 · 자리 · 차례 · 인사 글)은 엔진 대본 · 누가 남는지는 카드에 지금 나온 친구 — 여기는 눌림 시간을 재고, 카드 높이만 그려 늘렸다 줄인다 ──
     private static final long HELLO_TICK_MS = 1000L, HELLO_LP_MS = 3000L;
@@ -2508,7 +2624,7 @@ public class ScreenView extends View {
         if (editor != null && key.equals(editKey)) { editSilent = true; editor.setText(v); editor.setSelection(editor.getText().length()); editSilent = false; }
         invalidate();
     }
-    private void finishTouch() { if (!helloOn()) hiRate(false); ui.removeCallbacks(lpRun); ui.removeCallbacks(trkLpRun); trkLpIt = null; ui.removeCallbacks(tmLpRun); ui.removeCallbacks(sceneLpRun); ui.removeCallbacks(sceneTickRun); pickHit = null; vsHit = false; pressed = null; fabDown = false; mode = 0; if (vt != null) { vt.recycle(); vt = null; } }
+    private void finishTouch() { if (!helloOn()) hiRate(false); ui.removeCallbacks(lpRun); ui.removeCallbacks(trkLpRun); trkLpIt = null; ui.removeCallbacks(mnRun); mnPress = null; ui.removeCallbacks(tmLpRun); ui.removeCallbacks(sceneLpRun); ui.removeCallbacks(sceneTickRun); pickHit = null; vsHit = false; pressed = null; fabDown = false; mode = 0; if (vt != null) { vt.recycle(); vt = null; } }
 
     private ScreenCore.Item findItem(float px, float py) {
         float x = px / dpr, y = py / dpr;
@@ -2703,6 +2819,8 @@ public class ScreenView extends View {
             pulsingB = drawMk(cv, now); cv.restore();
         }
         if (tipIt != null) { cv.save(); if (foldOn && tipIt.y >= foldBot - 0.5f) cv.translate(0f, foldDy); drawTip(cv, now); cv.restore(); }      // s510: 꾹 누르기 안내 말풍선은 본문 위에
+        if (mnPress != null) { cv.save(); if (foldOn && mnPress.y >= foldBot - 0.5f) cv.translate(0f, foldDy); drawMnPress(cv, now); cv.restore(); }      // s532: 꾹 누르는 동안 차오르는 고리
+        if (mnIt != null) { cv.save(); if (foldOn && mnIt.y >= foldBot - 0.5f) cv.translate(0f, foldDy); drawMn(cv, now, w); cv.restore(); }      // s532: 펼친 맛집 · 목적지 단추
         for (int i = r[0]; i < r[1]; i++) if (lay.body[i].kind == ScreenCore.K_SWAP) drawItem(cv, lay.body[i]);       // 두 줄 경계에 얹는 둥근 단추는 맨 위에(웹 z-index 20) — 그 밑의 구분선이 단추를 가로지르지 않게
         if (dragOn || settleOn) roDrawDragged(cv);                                        // 끌리는 카드는 맨 위에
         cv.restore();

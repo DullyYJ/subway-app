@@ -623,6 +623,7 @@ public class ShellActivity extends Activity {
         } catch (Throwable ignored) { }
     }
     private void showTab(String tab) {
+        if (foodPin != null && !"food".equals(tab)) { foodPin = null; food.refresh(); }          // s532: 맛집 탭을 떠나면 다시 도착지 기준
         if (kbEdit) { main.removeCallbacks(kbRestoreRun); kbRestoreRun.run(); }
         applyIme();
         hideMapView();
@@ -1252,7 +1253,7 @@ public class ShellActivity extends Activity {
     }
     /** (주 스레드) 지금 맛집 탭이 쓸 장소 표시를 저장값에 맞춘다: 도착지가 있으면 도착지, 없으면 기기 위치. */
     private void foodSyncSig() {
-        HomeCore.Loc d = home.loc[HomeCore.DEST];
+        HomeCore.Loc d = foodPin != null ? foodPin : home.loc[HomeCore.DEST];
         boolean ok = d != null && d.ok();
         String sig = ShellCore.foodSig(ok, ok ? d.lat : 0, ok ? d.lng : 0, pfLL());
         if (!sig.equals(store.get(ShellCore.K_FOODSIG, ""))) store.put(ShellCore.K_FOODSIG, sig);
@@ -1799,7 +1800,8 @@ public class ShellActivity extends Activity {
             if (which == 2 && !deb.gate("tab:" + a.a + ":" + a.v, Debounce.TAP_MS)) return;          // 같은 탭 버튼 연타는 한 번으로
             if ("call".equals(a.a) && ShellCore.RETRY_ACT.equals(a.v)) { if (deb.gate("retry", 600L)) showTab(ShellCore.currentTab(store)); return; }
             if (which != 2 && "call".equals(a.a) && a.v != null && a.v.startsWith("bp.lp.")) { busRepick(a.v); return; }
-            if (which != 2 && "call".equals(a.a) && "car.lp".equals(a.v)) { carAsk(); return; }          // s511: 출발점을 꾹 눌렀다 — [차량 이동(경유지 선택)](첫 버스 고르기도 함께)          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
+            if (which != 2 && "call".equals(a.a) && "car.lp".equals(a.v)) { carAsk(); return; }
+            if (which != 2 && "call".equals(a.a) && ("nd.food".equals(a.v) || "nd.dest".equals(a.v))) { nodeMenu(a); return; }          // s532: 경유지 원 2.5초 꾹 — [맛집 보기] · [목적지로 변경]          // s511: 출발점을 꾹 눌렀다 — [차량 이동(경유지 선택)](첫 버스 고르기도 함께)          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
             ShellCore.Effect e;
             if (which == 2) e = ShellCore.routeTabs(store, a.a, a.v);
             else if (ShellCore.S_CHAT.equals(screenName())) {
@@ -2450,7 +2452,7 @@ public class ShellActivity extends Activity {
     /** 도착지(홈에서 고른 것)·기기 위치를 FoodCore 에 알리고, 엔진에 화면을 묻는다. 중심 좌표를 알면 서버·공공데이터 원자료를 받아 다시 묻는다. */
     private void loadFood(final ScreenView v, final boolean keep, final boolean force) {
         final int my = ++seqFood;
-        HomeCore.Loc d = home.loc[HomeCore.DEST];
+        HomeCore.Loc d = foodPin != null ? foodPin : home.loc[HomeCore.DEST];          // s532: 경유지에서 [맛집 보기]를 눌렀으면 그 곳
         if (d != null && d.ok()) food.setDest(d.name, d.lat, d.lng); else food.setDest("", 0, 0);
         if (force) food.refresh();
         if (food.needGps() && !food.noperm) {                                   // 위치를 기다리지 않고 마지막 위치로 먼저 그린다
@@ -4963,6 +4965,30 @@ public class ShellActivity extends Activity {
     }
 
     /** 확정한 경로(탑승 안내)가 있으면 true — 사용자가 [안내 종료]를 누르거나 도착할 때까지는 새로 찾기·닫기·바꾸기가 확정을 건드리지 못한다. */
+    // ── s532 (YJ: 경유지 원을 2.5초 꾹 누르면 왼쪽 [맛집 보기] · 오른쪽 [목적지로 변경]) ──
+    //   맛집: 그 역 · 정류장 주변 맛집 탭을 연다(도착지는 그대로 — 맛집 탭을 떠나면 다시 도착지 기준).
+    //   목적지: 그 역 · 정류장을 도착지로 두고 같은 출발지에서 다시 찾는다(안내 중이면 바꾸지 않는다).
+    private HomeCore.Loc foodPin;
+    private void nodeMenu(ScreenCore.Act a) {
+        String[] q = a.id == null ? new String[0] : a.id.split(",", -1);
+        if (q.length < 3) return;
+        double la, lo;
+        try { la = Double.parseDouble(q[0]); lo = Double.parseDouble(q[1]); } catch (NumberFormatException e) { return; }
+        String nm = a.t == null ? "" : a.t.trim(), line = q.length > 3 ? q[3] : "";
+        boolean sub = "s".equals(q[2]);
+        if (nm.length() == 0 || la == 0 || lo == 0 || Math.abs(la) > 90 || Math.abs(lo) > 180) return;
+        if ("nd.food".equals(a.v)) {
+            HomeCore.Loc l = new HomeCore.Loc(); l.type = sub ? "subway" : "bus"; l.name = sub && !nm.endsWith("역") ? nm + "역" : nm; l.lat = la; l.lng = lo;
+            foodPin = l; food.refresh();
+            closeSheet(); store.put(ShellCore.K_TAB, "food"); showTab("food");
+            return;
+        }
+        if (rideLocked()) return;
+        if (sub) home.setStation(HomeCore.DEST, nm, line, la, lo); else home.setBusStop(HomeCore.DEST, nm, "", "", la, lo);
+        closeSheet();
+        if (!"home".equals(ShellCore.currentTab(store))) { store.put(ShellCore.K_TAB, "home"); showTab("home"); }
+        if (home.bothSet()) main.postDelayed(new Runnable() { @Override public void run() { goRoute(); } }, 120);
+    }
     private boolean rideLocked() {
         if (!home.riding()) return false;
         toast("경로를 확정해 안내 중이에요. 안내를 끝낸 뒤에 새로 찾을 수 있어요");
