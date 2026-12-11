@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-11s530";
+var ENGINE_VERSION = "route-v2-2026-12-11s531";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -12832,7 +12832,7 @@ function handleRideStandby(request, env) {
     // \ud0d1\uc2b9 \ubc84\ud2bc\uc744 \ub20c\ub800\uace0 \uc9c0\ud558\ucca0 \uad6c\uac04\uc774\uba74 \uc2dc\uac01\ud45c(\ubc29\uae08 \ub5a0\ub09c \ucc28 \u00b7 \ub2e4\uc74c \ucc28)\ub97c \uc77d\uc5b4 \ubd99\uc778\ub2e4 \u2014 \uc2dc\uac01\ud45c\ub97c \ubabb \ubd88\ub7ec\uc640\ub3c4 \uadf8\ub0e5 \ub204\ub978 \uc2dc\uac01\uc73c\ub85c \ud655\uc815\ud55c\ub2e4
     // \u2605 s192: \uac19\uc740 \ub54c\uc5d0 \uc11c\uc6b8 \uc2e4\uc2dc\uac04 \ub3c4\ucc29\uc815\ubcf4\ub3c4 \ubc1b\ub294\ub2e4(\ucd5c\ub300 RS_LIVE_MS) \u2014 \ubc1b\uc73c\uba74 \uc2dc\uac01\ud45c\ubcf4\ub2e4 \uba3c\uc800 \uc4f0\uace0, \ubabb \ubc1b\uc73c\uba74 \uc2dc\uac01\ud45c \uadf8\ub300\ub85c
     var rq = rsRoadQuery(body);                                                            // s530: \ucc28\ub85c \uac00\ub294 \uae38(\ub3c4\ub85c)\uc744 \ud55c \ubc88 \ubc1b\ub294\ub2e4 \u2014 \ubabb \ubc1b\uc73c\uba74 \uc9c1\uc120 \u00d7 1.35 \uadf8\ub300\ub85c
-    if (rq) return rsFetchRoad(rq).then(function (x) { body.road = x ? { i: rq.i, d: x.d, s: x.s, p: x.p } : { i: rq.i, fail: 1 }; }, function () { body.road = { i: rq.i, fail: 1 }; }).then(function () { return rsAfterRoad(body, run, env); });
+    if (rq) return rsRoadGet(env, rq, Date.now()).then(function (x) { body.road = x ? { i: rq.i, d: x.d, s: x.s, p: x.p } : { i: rq.i, fail: 1 }; }, function () { body.road = { i: rq.i, fail: 1 }; }).then(function () { return rsAfterRoad(body, run, env); });
     return rsAfterRoad(body, run, env);
   }, function () { return new Response(JSON.stringify({ error: '\uc694\uccad\uc744 \uc77d\uc9c0 \ubabb\ud568' }), { status: 400, headers: H }); });
 }
@@ -12845,6 +12845,51 @@ function rsFetchRoad(q) {
     return { d: rt.distance, s: rt.duration, p: rt.geometry.coordinates.slice(0, 400).map(function (c) { return [c[1], c[0]]; }) };
   }).catch(function () { return null; });
   return Promise.race([f, to]);
+}
+// s531 (YJ: \ud55c\ubc88 \ubc1b\uc740 \ub3c4\ub85c\ub294 \ub530\ub85c \uc800\uc7a5\ud574 \ub450\uace0 \uc4f0\uc790): \ubc1b\uc740 \uae38\uc744 \uacbd\uc720\uc9c0(\ub3c4\ucc29\uc810)\ub9c8\ub2e4 \uc11c\ubc84 DB\uc5d0 \ubaa8\uc544 \ub450\uace0 \ub2e4\uc2dc \uc4f4\ub2e4.
+//   \uac19\uc740 \uacbd\uc720\uc9c0\ub85c \uac00\ub294 \uc800\uc7a5\ub41c \uae38 \uc911 \uc9c0\uae08 \uc704\uce58\uac00 \uae38\uc5d0\uc11c 150m \uc548\uc774\uba74 \uadf8 \uae38\uc744 \uadf8\ub300\ub85c \uc4f4\ub2e4(\ub0a8\uc740 \uac70\ub9ac\ub294 \uae38 \uc704 \ub0b4 \uc790\ub9ac\ubd80\ud130 \uc7ac\ubbc0\ub85c \ucd9c\ubc1c\uc810\uc774 \ub2ec\ub77c\ub3c4 \ub9de\ub2e4).
+//   \uacbd\uc720\uc9c0\ub9c8\ub2e4 \ucd5c\uadfc \uc4f4 8\uac1c\uae4c\uc9c0 \u00b7 60\uc77c \uc548 \uc4f4 \uae38\uc740 \ubc84\ub9b0\ub2e4 \u00b7 DB\uac00 \uc548 \ub418\uba74 \uc608\uc804\ucc98\ub7fc \ub9e4\ubc88 \ubc1b\ub294\ub2e4.
+var RS_ROAD_NEAR_M = 150, RS_ROAD_KEEP = 8, RS_ROAD_TTL_MS = 60 * 86400000;
+function rsRoadKey(b) { return 'road:' + (Math.round(+b[0] * 1e4) / 1e4).toFixed(4) + ',' + (Math.round(+b[1] * 1e4) / 1e4).toFixed(4); }
+function rsRoadNear(p, lat, lng) {
+  var kx = 111320 * Math.cos(lat * Math.PI / 180), ky = 110540, best = 1e18, i;
+  for (i = 1; i < p.length; i++) {
+    var ax = (p[i - 1][1] - lng) * kx, ay = (p[i - 1][0] - lat) * ky, bx = (p[i][1] - lng) * kx, by = (p[i][0] - lat) * ky, dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy;
+    var t = L2 > 0 ? Math.max(0, Math.min(1, (-ax * dx - ay * dy) / L2)) : 0, px = ax + t * dx, py = ay + t * dy, d = Math.sqrt(px * px + py * py);
+    if (d < best) best = d;
+  }
+  return best;
+}
+function rsRoadPick(list, a, now) {
+  var k, r;
+  for (k = 0; k < (list || []).length; k++) {
+    r = list[k];
+    if (!r || !Array.isArray(r.p) || r.p.length < 2 || !(r.d > 0) || now - (r.t || 0) > RS_ROAD_TTL_MS) continue;
+    if (rsRoadNear(r.p, +a[0], +a[1]) <= RS_ROAD_NEAR_M) return r;
+  }
+  return null;
+}
+function rsRoadPut(list, x, now) {
+  var out = (list || []).filter(function (r) { return r && Array.isArray(r.p) && r.p.length >= 2 && now - (r.t || 0) <= RS_ROAD_TTL_MS; });
+  out.push({ d: x.d, s: x.s, p: x.p, t: now });
+  out.sort(function (u, v) { return (v.t || 0) - (u.t || 0); });
+  return out.slice(0, RS_ROAD_KEEP);
+}
+function rsRoadGet(env, q, now) {
+  var db = env && env.DB, key = rsRoadKey(q.b), list = [];
+  if (!db) return rsFetchRoad(q);
+  return Promise.resolve().then(function () { return db.prepare("CREATE TABLE IF NOT EXISTS road_cache (k TEXT PRIMARY KEY, v TEXT, ts INTEGER)").run(); })
+    .then(function () { return db.prepare("SELECT v FROM road_cache WHERE k = ?").bind(key).first(); })
+    .then(function (row) { if (row && row.v) { try { list = JSON.parse(row.v) || []; } catch (e1) { list = []; } } }, function () { list = null; })
+    .then(function () {
+      if (list === null) return rsFetchRoad(q);                                            // DB\uac00 \uc548 \ub418\uba74 \uadf8\ub0e5 \ubc1b\ub294\ub2e4
+      var hit = rsRoadPick(list, q.a, now);
+      if (hit) { hit.t = now; return db.prepare("UPDATE road_cache SET v = ?, ts = ? WHERE k = ?").bind(JSON.stringify(list), now, key).run().then(function () { return hit; }, function () { return hit; }); }
+      return rsFetchRoad(q).then(function (x) {
+        if (!x) return x;
+        return db.prepare("INSERT INTO road_cache (k, v, ts) VALUES (?, ?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v, ts = excluded.ts").bind(key, JSON.stringify(rsRoadPut(list, x, now)), now).run().then(function () { return x; }, function () { return x; });
+      });
+    }, function () { return rsFetchRoad(q); });
 }
 function rsAfterRoad(body, run, env) {
   var pq = typeof ntEnsure === 'function' ? rsPressQuery(body) : null;
