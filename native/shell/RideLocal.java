@@ -31,7 +31,7 @@ final class RideLocal {
     @SuppressWarnings("unchecked")
     static boolean needsTable(String body) {
         if (body == null) return false;
-        boolean press = body.indexOf("\"act\":\"press\"") >= 0, detour = body.indexOf("\"dt\":{") >= 0 && body.indexOf("\"arr\":") >= 0;      // 거의 모든 걸음은 여기서 바로 false
+        boolean press = body.indexOf("\"act\":\"press\"") >= 0, detour = body.indexOf("\"dt\":{") >= 0 && (body.indexOf("\"arr\":") >= 0 || body.indexOf("\"car\":") >= 0);      // s527: 차로 가는 동안에도 1분마다 시각표      // 거의 모든 걸음은 여기서 바로 false
         if (!press && !detour) return false;
         try {
             Object o = ScreenCore.parse(body);      // s229: 역까지 이동으로 역에 닿은 걸음(detourQuery)도 시각표를 한 번 읽는다
