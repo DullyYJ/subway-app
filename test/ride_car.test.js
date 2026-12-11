@@ -11,7 +11,7 @@ t('지하철 경유지(센트럴파크 · 구간 중간): 차로 가는 동안 �
   const early = R.outs.slice(0, 20);
   assert.ok(early.every(o => o.dt && o.dt.c === 1 && o.dt.i === 5 && !o.state.wait && !o.state.xw && !o.alert), JSON.stringify(early[3].dt));
   assert.ok(/^차로 센트럴파크역까지 /.test(early[0].ongoing.text), early[0].ongoing.text);
-  const d0 = early[0].dt; assert.ok(d0.d > 5900 && d0.d <= 6000 && Math.abs(d0.s - Math.round(d0.d * 1.35 / 9.7)) <= 1, JSON.stringify(d0));       // 8.1km 도로 → 35km/h
+  const d0 = early[0].dt; assert.ok(d0.d > 5900 * 1.35 && d0.d <= 6000 * 1.35 && Math.abs(d0.s - Math.round(d0.d / 9.7)) <= 1, JSON.stringify(d0));       // s530: 남은 거리는 도로 거리(길을 못 받으면 직선 × 1.35) · 8.1km → 35km/h
 });
 t('지하철 경유지: 500m 안에서 시각표(도착 예상 + 승강장 2분 뒤 첫 열차)로 뒤 시각을 맞추고, 다음 걸음부터 그 역에서 처음 탈 차 대기([탑승])', () => {
   const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5 });
@@ -85,6 +85,27 @@ t('s527 차로 가는 동안 경유지 뒤 시각을 미리 맞춘다: 경유지
   assert.ok(asked.filter(ms => ms < fxAt).length >= 3, '확정 전 1분마다 물음 ' + asked.length);
   assert.ok(asked.filter(ms => ms > fxAt).length <= 1, '확정 뒤에는 거의 묻지 않음 ' + JSON.stringify(asked.map(x => (x - fxAt) / 1000)));
   assert.strictEqual(R.outs[k].state.carDone.src, 'fix');
+});
+t('s530 도로 길을 받으면 남은 거리는 길을 따라(도로 거리 비율) · 길에서 300m 넘게 벗어나면 다시 받기 · 1분에 한 번만 묻기', () => {
+  const s = SC.build(5).stops[4], lat0 = s.lat - 6000 / 111320, kx = 111320 * Math.cos(s.lat * Math.PI / 180);
+  const along = []; for (let k = 0; k <= 30; k++) along.push([lat0 + (k * 200) / 111320, s.lng]);      // 차가 가는 길 그대로(남 → 북 6km) · 도로 거리 8700m(× 1.45)
+  const asked = [];
+  const A = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5, pressAt: 1, to: SC.at(7, 56, 0), roadQuery: (q) => { const r = E.rsRoadQuery(q); if (r) asked.push(q.nowMs); return r; }, road: { p: along, d: 8700, s: 600 } });
+  const d5 = A.outs[5].state.dt, left = 6000 - 25 * (40 / 3.6);      // 5걸음(25초) 뒤 남은 직선
+  assert.ok(d5.rd && !d5.rq && Math.abs(d5.ld - (left * 1.45 - 12)) < 60, '길 따라 남은 거리 ' + d5.ld + ' ~ ' + Math.round(left * 1.45));
+  assert.strictEqual(asked.length, 1, '길을 받은 뒤에는 다시 묻지 않음 ' + asked.length);
+  const east = along.map(p => [p[0], p[1] + 2000 / kx]);      // 2km 옆으로 비켜 난 길 → 벗어남
+  const B = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5, pressAt: 1, to: SC.at(7, 54, 0), roadQuery: E.rsRoadQuery, road: { p: east, d: 8700, s: 600 } });
+  const b3 = B.outs[3].state.dt;
+  assert.ok(b3.rq === 1 && Math.abs(b3.ld - (6000 - 15 * 40 / 3.6 - 12) * 1.35) < 60, '벗어나면 직선 × 1.35 · 다시 받기 표시 ' + JSON.stringify({ rq: b3.rq, ld: b3.ld }));
+  assert.ok(B.outs.slice(0, 12).filter(o => (o.notes || []).some(x => /길에서 벗어남/.test(x))).length === 1, '벗어남 알림은 한 번');
+});
+t('s530 차로 가는 동안 경유지부터 뒤 시각은 맞춰 둔 계획 시각(시간순 · 같은 시각으로 뭉치지 않음)', () => {
+  const R = SC.run(E.rideStandby, E.rsDetourQuery, { carI: 5, pressAt: 1, to: SC.at(7, 56, 0) });
+  for (let k = 2; k < R.outs.length; k++) {
+    const st = R.outs[k].state; if (!st.dt) continue;
+    const em = st.etaMs; for (let j = 6; j < em.length; j++) assert.ok(em[j] > em[j - 1], k + ': ' + j + ' 시간순 ' + em.slice(5).map(x => new Date(x + 9 * 3600e3).toISOString().slice(11, 16)).join(' '));
+  }
 });
 console.log('ride_car: pass ' + pass + ' fail ' + fail);
 process.exit(fail ? 1 : 0);
