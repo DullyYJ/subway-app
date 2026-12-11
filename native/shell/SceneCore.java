@@ -119,7 +119,7 @@ public final class SceneCore {
     String mode; SceneModel.Res res, LAST; SceneArt.Pal L; SceneArt.Bg bg; SceneCv.Layer prev;
     List<Actor> actors = new ArrayList<>(); List<Traffic> traffic = new ArrayList<>(); List<Pt> pt = new ArrayList<>(); List<Gfx> gfx = new ArrayList<>(); List<Ripple> ripples = new ArrayList<>(); List<Bam> bams = new ArrayList<>();
     Actor hero; Seq seq; Ride ride; double nextCar, spawnAt, waitNext, bellAt; int castI;
-    double stopX, entX; boolean inside; String sta = "", vk = ""; String venue = "bus"; int baseDir = -1; int busColor; int carColor; double carV; boolean carMvPrev; String busNo; String bgKey = "";
+    double stopX, entX; boolean inside; String sta = "", vk = ""; String venue = "bus"; int baseDir = -1; int busColor; int carColor; double carV; boolean carMvPrev; Actor carMate; String busNo; String bgKey = "";
     SceneTrain.St tr;
     double dtLast; Drag DRAG; Pend PEND; boolean rideBell;
     P wxP;
@@ -367,6 +367,8 @@ public final class SceneCore {
         } else if (m.equals("car")) {                                                                 // s525: 오픈카를 탄 대표 캐릭터 — 달리는지는 엔진(res.carMv)
             Actor h4 = mkActor(heroId, W * .5, 1, 1); h4.hero = true; h4.st = "stand"; h4.ph = R.next() * 6; hero = h4;
             ride = new Ride(); ride.nextBump = t + rnd(1.5, 3.5); carColor = css(pickOf(CAR_COLORS));
+            carMate = null;                                                                           // s526: 뒷자리 친구(엔진이 정한 cast 중 대표가 아닌 첫 친구)
+            for (String cid : res.cast) if (cid != null && !cid.equals(heroId) && SceneModel.D3.containsKey(cid)) { carMate = mkActor(cid, W * .4, 1, 1); break; }
             carMvPrev = res.carOn && res.carMv; carV = carMvPrev ? 1 : 0; ride.vPrev = carV; ride.speed = carV;
         }
     }
@@ -676,7 +678,7 @@ public final class SceneCore {
         if (Lk.night) { c.fillStyle("rgba(6,10,30,.22)"); c.fillRect(0, 0, W, H + stretch); }
         // 차 — 길이 · 바퀴 · 몸체
         double Lc = clamp(W * .5, 120, 190), cx = W * .5, gy = H - 4, wr = Lc * .075, x0 = cx - Lc / 2, x1 = cx + Lc / 2;
-        double bodyBot = gy - wr * .55, belt = bodyBot - Lc * .17;
+        double bodyBot = gy - wr * .55, belt = bodyBot - Lc * .19;
         boolean idle = res.carOn && v < .05;
         double bob = (v > .05 ? Math.sin(t * 15) * .55 * v : (idle ? Math.sin(t * 38) * .25 : 0)) - (t - Rd.bump < .25 ? Math.sin((t - Rd.bump) / .25 * PI) * 1.8 : 0);
         c.fillStyle("rgba(0,0,0,.28)"); c.beginPath(); c.ellipse(cx, gy + 1, Lc * .5, Lc * .045, 0, 0, PI2); c.fill();
@@ -688,18 +690,22 @@ public final class SceneCore {
             double ph = (t * .8 + k / 3.0) % 1; c.fillStyle(rgba(200, 204, 212, .35 * (1 - ph))); c.beginPath(); c.arc(x0 - 2 - ph * 16, bodyBot - 3 - ph * 9, 2 + ph * 4, 0, PI2); c.fill();
         }
         c.save(); c.translate(0, bob);
-        // 뒤 좌석 등받이
-        c.fillStyle(shade(col, -.45)); rr(c, cx - Lc * .1, belt - Lc * .12, Lc * .15, Lc * .14, 4); c.fill();
-        c.fillStyle(shade(col, -.35)); rr(c, cx - Lc * .36, belt - Lc * .08, Lc * .14, Lc * .1, 4); c.fill();
-        // 대표 캐릭터(앉아 있다 — 문 위로 윗몸만) · 출발하면 뒤로, 서면 앞으로 살짝 쏠린다
-        double kk = Math.min(1.1, 60 / ((D.base - 8) / 256 * D.cell + D.lift * .6)), sc = D.cell / 256 * kk; int idx = SceneModel.stand(h.id); SceneCv.Img sheet = host.sheet(h.id);
+        // s526 (YJ: "자동차 위에 캐릭터가 얹혀 있어 어색해 — 탑승한 것처럼"): 차 안(반대편 문 안쪽 · 좌석 · 운전대)을 먼저 그리고,
+        //   캐릭터는 문 높이에서 잘라 머리와 어깨만 보이게 앉힌 뒤, 가까운 쪽 문(몸체)이 그 위를 덮는다.
+        double cab0 = x0 + Lc * .1, cab1 = x1 - Lc * .2;
+        c.fillStyle(shade(col, -.42)); rr(c, cab0, belt - 4.5, cab1 - cab0, 9, 4.5); c.fill();                                   // 반대편 문 윗선(차 안이 깊어 보이게)
+        c.fillStyle(rgba(20, 22, 30, .55)); rr(c, cab0 + 2, belt - 2, cab1 - cab0 - 4, 6, 3); c.fill();                          // 실내 그늘
+        double dx = cx + Lc * .07, px = cx - Lc * .22;                                                                             // 운전석 · 뒷자리
         double lean = clamp(-Rd.acc * .07, -.15, .15) + Math.sin(t * 1.6) * .015, hb = v > .05 ? Math.sin(t * 15 + 1) * .5 * v : 0;
-        double hx = cx + Lc * .02, hy = belt + 15;
-        if (sheet != null) {
-            c.save(); c.beginPath(); c.rect(0, -20, W, belt + 3 + 20); c.clip();
-            c.translate(hx, hy); c.rotate(lean); c.drawImage(sheet, (idx % 4) * 256, Math.floor(idx / 4) * 256, 256, 256, -D.ox * sc, -D.base * sc - D.lift * .6 * kk + hb, D.cell * kk, D.cell * kk);
-            c.restore();
-        }
+        seatBack(c, col, dx - Lc * .085, belt, Lc);
+        if (carMate != null) seatBack(c, col, px - Lc * .085, belt, Lc);
+        if (carMate != null) seatChar(c, carMate, px, belt, 42, lean * .8, v > .05 ? Math.sin(t * 15 + 2.4) * .5 * v : 0);
+        seatChar(c, h, dx, belt, 48, lean, hb);
+        // 운전대(캐릭터 앞 · 문 안쪽)
+        double swx = dx + Lc * .09, swy = belt - 5;
+        c.strokeStyle("#2b2f3a"); c.lineWidth(2.2); c.beginPath(); c.moveTo(swx + 3, belt + 2); c.lineTo(swx, swy); c.stroke();
+        c.save(); c.translate(swx, swy); c.rotate(-.35); c.strokeStyle("#2b2f3a"); c.lineWidth(2.4); c.beginPath(); c.ellipse(0, 0, 2.6, 6.2, 0, 0, PI2); c.stroke(); c.restore();
+        double hx = dx, hy = belt + 48 * .3;
         // 몸체
         SceneCv.Grad bg4 = c.linear(0, belt, 0, bodyBot).stop(0, shade(col, .25)).stop(.5, col).stop(1, shade(col, -.3));
         c.fillGrad(bg4); c.beginPath();
@@ -723,7 +729,22 @@ public final class SceneCore {
         for (double f : new double[]{-.3, .32}) SceneArt.drawWheel(c, cx + Lc * f, gy - wr, wr, Rd.rot);
         if (Lk.night) { SceneCv.Grad hl = c.radial(x1 + 4, belt + Lc * .065 + bob, 0, x1 + 4, belt + Lc * .065 + bob, Lc * .4).stop(0, rgba(255, 236, 170, .45)).stop(1, rgba(255, 236, 170, 0)); c.fillGrad(hl); c.fillRect(x1 - 4, belt - Lc * .35, Lc * .45, Lc * .7); }
         drawWxFront(c, t);
-        if (!h.bub.isEmpty()) SceneArt.drawBubble(c, hx + 6, hy - 62 + bob, h.bub);
+        if (!h.bub.isEmpty()) SceneArt.drawBubble(c, hx + 6, hy - 50 + bob, h.bub);
+    }
+
+    /** s526: 좌석 등받이(캐릭터 뒤) — 머리받침이 어깨 위로 조금 보인다. */
+    void seatBack(SceneCv c, int col, double x, double belt, double Lc) {
+        c.fillStyle(shade(col, -.55)); rr(c, x - Lc * .035, belt - Lc * .085, Lc * .07, Lc * .1, 4); c.fill();
+        c.fillStyle(shade(col, -.4)); rr(c, x - Lc * .028, belt - Lc * .115, Lc * .056, Lc * .04, 3); c.fill();
+    }
+    /** s526: 차에 앉은 캐릭터 — 키 hT 로 맞추고 발을 문 아래(belt + 0.42hT)에 두어 머리 · 어깨만 문 위로. 문 아래는 잘라 낸다. */
+    void seatChar(SceneCv c, Actor a, double x, double belt, double hT, double lean, double hb) {
+        SceneModel.Spec D = a.D; SceneCv.Img sheet = host.sheet(a.id); if (sheet == null) return;
+        double kk = hT / ((D.base - 8) / 256 * D.cell + D.lift * .6), sc = D.cell / 256 * kk; int idx = SceneModel.stand(a.id);
+        c.save(); c.beginPath(); c.rect(0, -60, W, belt + 1.5 + 60); c.clip();
+        c.translate(x, belt + hT * .3); c.rotate(lean);
+        c.drawImage(sheet, (idx % 4) * 256, Math.floor(idx / 4) * 256, 256, 256, -D.ox * sc, -D.base * sc - D.lift * .6 * kk + hb, D.cell * kk, D.cell * kk);
+        c.restore();
     }
 
     // ═══ 그리기 ═══

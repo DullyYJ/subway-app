@@ -630,6 +630,8 @@ public final class RideCore {
             if (dto instanceof Map && truthyN(((Map<String, Object>) dto).get("car"))) {
                 Map<String, Object> dm = (Map<String, Object>) dto, car = new LinkedHashMap<String, Object>();
                 car.put("n", BoardCore.s(dm.get("name"), 20)); car.put("on", Boolean.valueOf(truthyN(dm.get("on")))); car.put("mv", Boolean.valueOf(truthyN(dm.get("mv"))));
+                if (dm.get("i") instanceof Number) car.put("i", Integer.valueOf(((Number) dm.get("i")).intValue()));      // s526: 경유지 노드 · 도착까지 남은 초(브리핑이 차량 이동 구간으로 바꿔 말한다)
+                if (dm.get("le") instanceof Number) car.put("s", Long.valueOf(Math.round(((Number) dm.get("le")).doubleValue())));
                 res.put("car", car);
             }
             // s456: 도착지 도착 예정 시각(엔진이 계산해 state.etaMs 에 둔 값의 마지막 칸, 분 단위) — 홈 브리핑이 '지금 + 소요시간' 대신 이 값을 그대로 쓴다. 앱은 옮겨 담기만 한다.

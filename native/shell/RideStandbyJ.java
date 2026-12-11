@@ -1402,7 +1402,28 @@ final class RideStandbyJ {
         if (truthy(ov.get("theme"))) out.put("theme", ov.get("theme"));
         Map<String, Object> sh = share(st, r, cells, map, cur0, moving, dest, destName, now);
         if (sh != null) out.put("share", sh);
+        if (!arrived) carOvl(st, out, map, now);
         return out;
+    }
+    /** s526: 차량 이동 중이면 오버레이 칸을 '내 위치(차량 이동) → 경유지(도착 예상) → 그 뒤'로 접는다(엔진 rsCarOvl 과 같다). */
+    @SuppressWarnings("unchecked")
+    static void carOvl(Map<String, Object> st, Map<String, Object> out, List<Object> map, double now) {
+        if (!carOn(st)) return;
+        Map<String, Object> dt = mm(st.get("dt")); int wj = -1;
+        for (int j = 0; j < map.size(); j++) { Object mo = at(map, j); if (mo != null && num(mo) == num(dt.get("i"))) { wj = j; break; } }
+        List<Object> cells = l(out.get("cells"));
+        if (wj < 0 || cells == null || wj >= cells.size() || !(cells.get(wj) instanceof Map)) return;
+        Object tzo = mm(st.get("eta")) != null ? mm(st.get("eta")).get("tzOffsetMin") : null; double tz = tzo != null && fin(tzo) ? num(tzo) : 540;
+        Map<String, Object> wp = (Map<String, Object>) cells.get(wj);
+        Map<String, Object> me = obj("n", "내 위치", "t", dt.get("ld") != null && fin(dt.get("ld")) ? dtKm(num(dt.get("ld"))) : "", "g", "차량 이동", "gp", Boolean.TRUE, "gc", "#5e5ce6", "rc", "#8e8e93", "dc", truthy(wp.get("dc")) ? wp.get("dc") : "#0a84ff", "dk", 1);
+        if (dt.get("le") != null && fin(dt.get("le"))) {
+            long mmn = (long) Math.floor((now + num(dt.get("le")) * 1000 + tz * 60000) / 60000); long hh = Math.floorMod(mmn / 60, 24L), mi = Math.floorMod(mmn, 60L);
+            wp.put("t", (hh < 10 ? "0" : "") + hh + ":" + (mi < 10 ? "0" : "") + mi);
+        }
+        wp.put("lc", "#8e8e93");
+        List<Object> nc = new ArrayList<Object>(); nc.add(me); nc.addAll(cells.subList(wj, cells.size()));
+        out.put("cells", nc); out.put("cur", 0); out.put("base", 0);
+        out.put("line1", "내 위치 ▸ " + (truthy(wp.get("n")) ? str(wp.get("n")) : or(dt.get("name"), "")));
     }
     private static String jstr(Object o) { return o == null ? "undefined" : str(o); }
 
