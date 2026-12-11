@@ -289,6 +289,13 @@ const web = new Function(
       { ty: 2, nm: '9', du: 400, di: 1600, ss: 600, es: 1000, st: st(['용산역앞', '삼각지']) }] })).head[0].cells;
     ok(ch.filter(c => c.lpt).length === 1 && ch[0].lpt === '꾹 누르면 버스를 교체할 수 있어요' && passed.every(c => !c.lpt), 's510: 탑승 안내 전에만 첫 꾹 누르기 칸에 말풍선 글 · 안내 중(lv)엔 없다');
     ok(!passed[0].lp && passed[0].ps && passed[3].lp && passed[3].lp.v === 'bp.lp.1', 's508: 이미 지난 정류장은 다시 고르지 않는다 ' + JSON.stringify(passed.map(c => [c.n, !!c.lp, !!c.ps])));
+    // s532 (YJ: 출발지를 뺀 경유지 원을 2.5초 꾹 누르면 [맛집 보기] · [목적지로 변경]): 출발점 · 걷기 · 버스 타는 칸(1초 버스 고르기)은 빼고 역 · 정류장 칸에 lq
+    const lq = ch.filter(c => c.lq).map(c => c.n);
+    ok(lq.join(',') === '부평,신도림,가산디지털단지,구로,한남,옥수' && !ch[0].lq && ch.every(c => !(c.lq && c.lp)), 's532: 꾹 메뉴 칸 ' + lq.join(','));
+    const q1 = ch.find(c => c.n === '신도림').lq;
+    ok(q1.f.a === 'call' && q1.f.v === 'nd.food' && q1.d.v === 'nd.dest' && q1.f.t === '신도림' && /^-?\d+\.\d{6},-?\d+\.\d{6},s,수도권 1호선$/.test(q1.f.id) && q1.d.id === q1.f.id, 's532: 행동 = 좌표 · 종류(s 지하철) · 노선 ' + q1.f.id);
+    ok(/,b,110$/.test(ch.find(c => c.n === '옥수').lq.d.id), 's532: 버스 정류장은 b');
+    ok(!passed[1].lq && passed[2].lq === undefined ? true : !passed[1].lq, 's532: 지난 칸은 메뉴 없음 ' + JSON.stringify(passed.map(c => [c.n, !!c.lq, !!c.ps])));
   }
   // 좌표 거리 비례 · 역별 시각 없음
   const g = E.rheadScreen({ cap: 12, part: 'k' }, F({ xf: [], secs: [{ ty: 2, nm: '88', du: 1200, di: 7000, ss: 120, es: 1320, ws: 90, st: st(['가', '나', '다', '라', '마']) }] })).head[0].cells;
