@@ -4756,3 +4756,11 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - YJ 사진: 차량 이동 중 경유지 뒤 시각이 16:35 · 16:35 · 16:35 로 뭉쳤다 — 도착 시각 엔진(ride-eta)이 차에 탄 줄 모르고 지금 위치로 지하철 시각을 다시 계산한 탓. `rsCarEtaFix`(자바 `carEtaFix`): 차량 이동 중이면 경유지부터 뒤 etaMs · arr 를 rsCarPlan 이 맞춘 planMin 그대로.
 - 시험: ride_car +2(길 따라 · 벗어남 · 시간순), ride_local 차량 + 도로 시나리오 2개(자바 = JS), RideLocalJvmTest needsTable 에 roadQuery.
 - 엔진 `route-v2-2026-12-11s530`. 앱 새 빌드 필요.
+
+## 2026-12-11 s531 — 한번 받은 도로 길은 저장해 두고 다시 쓰기
+- YJ: "한번 작성한 도로는 따로 저장하고 있으면 안돼?"
+- `rsRoadGet(env, q, now)` (engine/ride-standby.js): 길을 받기 전에 D1 `road_cache` (k=`road:` + 경유지 좌표 소수 4자리) 를 먼저 본다.
+  - 저장된 길 중 지금 위치가 길에서 150m(`RS_ROAD_NEAR_M`) 안이면 그 길을 그대로 쓴다 — 남은 거리는 길 위 내 자리부터 재므로 출발점이 달라도 맞다.
+  - 없으면 OSRM에서 받아 저장. 경유지마다 최근 쓴 8개(`RS_ROAD_KEEP`)까지, 60일(`RS_ROAD_TTL_MS`) 안 쓴 길은 버린다.
+  - DB가 없거나 오류면 예전처럼 매번 받는다.
+- 앱 변경 없음(서버만). 엔진 `route-v2-2026-12-11s531`. 시험: test/ride_car.test.js s531.
