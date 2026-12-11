@@ -35,7 +35,7 @@ final class RideLocal {
         if (!press && !detour) return false;
         try {
             Object o = ScreenCore.parse(body);      // s229: 역까지 이동으로 역에 닿은 걸음(detourQuery)도 시각표를 한 번 읽는다
-            return o instanceof Map && (RideStandbyJ.pressQuery((Map<String, Object>) o) != null || RideStandbyJ.detourQuery((Map<String, Object>) o) != null);
+            return o instanceof Map && (RideStandbyJ.pressQuery((Map<String, Object>) o) != null || RideStandbyJ.detourQuery((Map<String, Object>) o) != null || RideStandbyJ.roadQuery((Map<String, Object>) o) != null);      // s530: 차로 가는 길(도로)도 서버에서 한 번
         } catch (ScreenCore.ParseError e) { return false; }
         catch (RuntimeException e) { return false; }
     }

@@ -644,6 +644,56 @@ final class RideStandbyJ {
     static boolean carOn(Map<String, Object> st) { Map<String, Object> dt = st == null ? null : mm(st.get("dt")); return dt != null && truthy(dt.get("car")); }
     static double carSpeed(double roadM) { return roadM < 1500 ? 5.5 : (roadM < 5000 ? 7.5 : (roadM < 15000 ? 9.7 : 12.5)); }
     static double carEtaSec(double effM) { double road = Math.max(0, effM) * RS_CAR_ROAD; return round(road / carSpeed(road)); }
+    static double carEtaRoad(double roadM) { double road = Math.max(0, roadM); return round(road / carSpeed(road)); }
+    // s530: 차로 가는 길(도로) — 엔진 rsRoadQuery · rsCarRoadLeft 와 같다
+    static final double RS_CAR_OFF_M = 300, RS_ROAD_RETRY_MS = 60000;
+    static Map<String, Object> roadQuery(Map<String, Object> req) {
+        Map<String, Object> st = req == null ? null : mm(req.get("state")); Map<String, Object> dt = st == null ? null : mm(st.get("dt"));
+        if (dt == null || !truthy(dt.get("car")) || truthy(dt.get("arr")) || !fin(req.get("nowMs"))) return null;
+        double now = num(req.get("nowMs"));
+        if (truthy(dt.get("rd")) && !truthy(dt.get("rq"))) return null;
+        if (has(dt.get("rqAt")) && now - num(dt.get("rqAt")) < RS_ROAD_RETRY_MS) return null;
+        Map<String, Object> tg = carTarget(st); if (tg == null) return null;
+        List<Object> fxs = l(req.get("fixes")), tr = trailOf(st);
+        Object fx = fxs != null && !fxs.isEmpty() ? fxs.get(fxs.size() - 1) : (!tr.isEmpty() ? tr.get(tr.size() - 1) : null);
+        if (fx == null || !has(at(fx, 0)) || !has(at(fx, 1)) || !has(at(fx, 2)) || now - num(at(fx, 0)) > 30000) return null;
+        return obj("i", dt.get("i"), "a", list(num(at(fx, 1)), num(at(fx, 2))), "b", list(num(tg.get("lat")), num(tg.get("lng"))));
+    }
+    /** 남은 도로 거리 · 길에서 벗어난 거리 { m, off } — 길이 없으면 null */
+    static double[] carRoadLeft(Map<String, Object> dt, Object q, Map<String, Object> tg) {
+        Map<String, Object> rd = mm(dt.get("rd")); List<Object> p = rd == null ? null : l(rd.get("p"));
+        if (p == null || p.size() < 2 || q == null) return null;
+        final double qla = num(at(q, 1)), qlo = num(at(q, 2)), kx = 111320 * Math.cos(qla * Math.PI / 180), ky = 110540;
+        double tot = 0, best = 1e18, bt = 0; int bk = 0; double[] segL = new double[p.size() - 1];
+        for (int i = 1; i < p.size(); i++) {
+            double ax = (num(at(p.get(i - 1), 1)) - qlo) * kx, ay = (num(at(p.get(i - 1), 0)) - qla) * ky, bx = (num(at(p.get(i), 1)) - qlo) * kx, by = (num(at(p.get(i), 0)) - qla) * ky;
+            double dx = bx - ax, dy = by - ay, L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
+            segL[i - 1] = L; tot += L;
+            double t = L2 > 0 ? Math.max(0, Math.min(1, (-ax * dx - ay * dy) / L2)) : 0, px = ax + t * dx, py = ay + t * dy, d = Math.sqrt(px * px + py * py);
+            if (d < best) { best = d; bk = i - 1; bt = t; }
+        }
+        double left = segL[bk] * (1 - bt); for (int i = bk + 1; i < segL.length; i++) left += segL[i];
+        double rdd = num(rd.get("d")), scale = tot > 0 && rdd > 0 ? Math.max(1, Math.min(1.5, rdd / tot)) : 1;
+        Object end = p.get(p.size() - 1); double tail = rsHav(num(at(end, 0)), num(at(end, 1)), num(tg.get("lat")), num(tg.get("lng"))) * RS_CAR_ROAD;
+        double accm = at(q, 3) != null && fin(at(q, 3)) ? Math.min(num(at(q, 3)), 50) : 0;
+        return new double[] { Math.max(0, left * scale + tail - accm), Math.max(0, best - accm) };
+    }
+    /** s530: 차로 가는 동안 경유지부터 뒤 시각은 계획 시각(planMin) 그대로(엔진 rsCarEtaFix 와 같다). */
+    @SuppressWarnings("unchecked")
+    static void carEtaFix(Map<String, Object> st, Map<String, Object> r, double now) {
+        if (!carOn(st) || r == null) return;
+        Map<String, Object> dt = mm(st.get("dt")), eta = mm(st.get("eta")); List<Object> nodes = l(eta.get("nodes")), em = l(r.get("etaMs")), arr = l(r.get("arr"));
+        if (nodes == null || em == null) return;
+        Object tzo = eta.get("tzOffsetMin"); double tz = tzo != null && fin(tzo) ? num(tzo) : 540, d0 = Math.floor((now + tz * 60000) / 86400000) * 86400000 - tz * 60000;
+        for (int j = (int) num(dt.get("i")); j < nodes.size() && j < em.size(); j++) {
+            Object n = nodes.get(j); if (n == null || !has(g(n, "planMin"))) continue;
+            double ms = d0 + gn(n, "planMin") * 60000;
+            while (ms < now - 43200000) ms += 86400000;
+            while (ms > now + 43200000) ms -= 86400000;
+            em.set(j, ms);
+            if (arr != null && j < arr.size()) { long m = (long) (Math.floor(((ms + tz * 60000) / 60000) % 1440 + 1440) % 1440); long h = m / 60, mi = m % 60; arr.set(j, (h < 10 ? "0" : "") + h + ":" + (mi < 10 ? "0" : "") + mi); }
+        }
+    }
     static Map<String, Object> carTarget(Map<String, Object> st) {
         Map<String, Object> dt = mm(st.get("dt")), eta = mm(st.get("eta")); int i = (int) num(dt.get("i"));
         Map<String, Object> s = stopOf(st, i); List<Object> nodes = eta == null ? null : l(eta.get("nodes")); Object n = nodes == null ? null : at(nodes, i);
@@ -664,12 +714,23 @@ final class RideStandbyJ {
     static DtInfo carTick(Map<String, Object> st, Map<String, Object> tg, List<Object> tr, double now, Map<String, Object> req, List<Object> notes) {
         Map<String, Object> dt = mm(st.get("dt")); Object q = tr.isEmpty() ? null : tr.get(tr.size() - 1);
         boolean due = !truthy(dt.get("arr")) && detourQuery(obj("state", st, "nowMs", now)) != null;      // s527
+        boolean rdue = !truthy(dt.get("arr")) && roadQuery(obj("state", st, "nowMs", now, "fixes", req == null ? null : req.get("fixes"))) != null;      // s530
+        Map<String, Object> rr = req == null ? null : mm(req.get("road")); if (rr != null && num(rr.get("i")) != num(dt.get("i"))) rr = null;
+        List<Object> rrp = rr == null ? null : l(rr.get("p"));
+        if (rrp != null && rrp.size() >= 2 && has(rr.get("d")) && num(rr.get("d")) > 0) {
+            List<Object> pp = new ArrayList<Object>(); for (int k = 0; k < rrp.size() && k < 400; k++) pp.add(list(Math.round(num(at(rrp.get(k), 0)) * 1e5) / 1e5, Math.round(num(at(rrp.get(k), 1)) * 1e5) / 1e5));
+            dt.put("rd", obj("p", pp, "d", (double) Math.round(num(rr.get("d"))))); dt.remove("rq");
+        }
+        if (rr != null || rdue) dt.put("rqAt", now);
         carMove(dt, tr, now);
         DtInfo info = new DtInfo(); info.name = str(tg.get("name")); info.arrived = truthy(dt.get("arr")); info.car = true; info.i = num(tg.get("i"));
         if (q != null) {
             double d = rsHav(num(at(q, 1)), num(at(q, 2)), num(tg.get("lat")), num(tg.get("lng")));
             double acc = at(q, 3) != null && fin(at(q, 3)) ? Math.min(num(at(q, 3)), 50) : 0, eff = Math.max(0, d - acc);
-            info.distM = round(eff); info.etaSec = carEtaSec(eff); dt.put("ld", info.distM); dt.put("le", info.etaSec);      // s512
+            double[] road = carRoadLeft(dt, q, tg);
+            if (road != null && road[1] > RS_CAR_OFF_M) { if (!truthy(dt.get("rq"))) notes.add("차로 가는 길에서 벗어남(" + ns(round(road[1])) + "m) — 길 다시 받기"); dt.put("rq", 1.0); road = null; }
+            double roadM = road != null ? road[0] : eff * RS_CAR_ROAD;
+            info.distM = round(roadM); info.etaSec = carEtaRoad(roadM); dt.put("ld", info.distM); dt.put("le", info.etaSec);      // s512 · s530: 도로 거리
             if (!truthy(dt.get("arr"))) carPlan(st, tg, now, req, due && now - num(at(q, 0)) <= 30000, notes);
             if (!truthy(dt.get("arr")) && eff <= RS_CAR_NEAR_M && now - num(at(q, 0)) <= 30000) { dt.put("arr", now); dt.put("eta", now + info.etaSec * 1000); info.arrived = true; notes.add("경유지 500m 안(" + info.name + " " + ns(round(eff)) + "m) — 대중교통 시각 계산"); }
         }
@@ -2351,6 +2412,7 @@ final class RideStandbyJ {
         Map<String, Object> fired = mm(st.get("fired")); if (fired == null) { fired = obj(); st.put("fired", fired); }
         Map<String, Object> r = RideEtaJ.rideEta(ein);
         if (r == null || r.get("etaMs") == null) return obj("v", 1, "state", st, "ongoing", obj("title", ongoingTitle, "text", ""), "alert", null, "done", Boolean.FALSE, "nextMs", stepMs, "notes", list("도착 시각 계산 실패"));
+        carEtaFix(st, r, now);
         st.put("etaMs", r.get("etaMs"));
         if (r.get("xfer") != null) eta.put("prevXfer", r.get("xfer")); else eta.remove("prevXfer");      // s456: 환승 지하철 판단을 다음 걸음에 되돌려 준다(뒤집힘 방지)
         try { monoPos(st, r, now, notes); } catch (RuntimeException eMk) { notes.add("마커 보정 실패: " + eMk.getMessage()); }
