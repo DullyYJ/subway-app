@@ -730,6 +730,18 @@ const SEOUL_ARR = '<ServiceResult><msgBody><itemList><rtNm>146</rtNm><arrmsg1>3�
   const a0 = mk(0), a1 = mk(1);
   ok(rows(a0).length === 3 && rows(a0).every(x => x.act && x.lab) && a0.foot.length === 1, '노선 상세: np 없으면 줄 선택·아래 바가 있다');
   ok(rows(a1).length === 3 && rows(a1).every(x => x.act && !x.lab && !x.ps) && a1.foot.length === 0, '노선 상세: np:1 이면 선택 글·표시·아래 바가 없다(act 는 앱 검증기 때문에 둔다)');
+  ok(rows(a0)[0].tm === undefined && rows(a0)[1].tm === '현위치' && /^\d+분$/.test(rows(a0)[2].tm), 's528 노선 상세: 기준 정류장 앞은 시간 없음 · 기준은 현위치 · 뒤는 걸리는 분 ' + JSON.stringify(rows(a0).map(x => x.tm)));
+  const T = M.mapBrTimes(stn.concat(Array.from({ length: 80 }, (_, k) => [4 + k, 'B' + k, 'b' + k, '', 37.52 + 0.004 * (k + 1), 127.0, 1])), 2);
+  const mins = s => { const m = /^(?:(\d+)시간)? ?(?:(\d+)분)?$/.exec(s); return m ? (+(m[1] || 0)) * 60 + (+(m[2] || 0)) : NaN; };
+  let mono = true; for (let i = 3; i < 83; i++) if (!(mins(T[i]) >= mins(T[i - 1] === '현위치' ? '0분' : T[i - 1]))) mono = false;
+  ok(mono && /시간/.test(T[82]), 's528 노선 상세: 걸리는 시간은 뒤로 갈수록 늘고 60분 넘으면 시간으로 ' + T[82]);
+  const S2 = Array.from({ length: 20 }, (_, k) => [k + 1, 'C' + k, 'c' + k, '', 37.5 + 0.003 * k, 127.0, 1]);
+  ok(M.mapBrAdvance(S2, 3, 0) === 3 && M.mapBrAdvance(S2, 3, 60) === 3 && M.mapBrAdvance(S2, 3, 200) === 5 && M.mapBrAdvance(S2, 18, 9999) === 20, 's529 버스 위치: 받은 뒤 지난 초만큼 정류장 사이 시간으로 앞으로 · 끝은 넘지 않음');
+  const tp = JSON.stringify({ response: { body: { items: { item: [{ nodeord: 2, vehicleno: '버스1' }] } } } });
+  const sh = el => M.mapBusRouteSheet({ br: { rid: 'R2', no: '9', tp: 'x', stn: S2, via: 'tago', cc: '23', res: { tp: tp }, sel: -1, el: el, o: { id: 'C8', nm: 'c8', la: S2[8][4], lo: 127.0, city: '' } } });
+  const busRow = o => o.body.filter(x => x.t === 'brs' && x.mk === 'bus').map(x => x.i);
+  const b0 = busRow(sh(0)), b1 = busRow(sh(300));
+  ok(b0[0] === 1 && b1[0] > 1, 's529 노선 상세: el 이 있으면 버스 표시가 앞으로 ' + b0 + ' → ' + b1);
 }
 
 // ⑦-c s451 — 역 근처: 출구 정류장은 늘 먼저 · 모든 출처에서 모아 한 곳도 안 빠진다 · 저장된 순서가 출구를 가리지 않는다 · 지도 2초 꾹 → 그 주변 100m
