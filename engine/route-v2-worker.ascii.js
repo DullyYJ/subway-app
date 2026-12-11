@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-11s525";
+var ENGINE_VERSION = "route-v2-2026-12-11s526";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -11799,7 +11799,21 @@ function rsOverlay(st, r, curIdx, curPos, now, dest, destName, moving, done, sho
   if (ov.theme) out.theme = ov.theme;
   var sh = rsShare(st, r, cells, map, cur0, moving, dest, destName, now);
   if (sh) out.share = sh;
+  if (!arrived) rsCarOvl(st, out, map, now);
   return out;
+}
+// s526 (YJ: \ucc28\ub7c9 \uc774\ub3d9\uc774\uba74 \uc624\ubc84\ub808\uc774\ub3c4 \uacbd\ub85c \uad6c\uac04\uc744 \ub9de\ucdb0 \u2014 \uc571 \ud654\uba74\uc740 '\ub0b4 \uc704\uce58(\ucc28\ub7c9 \uc774\ub3d9) \u2192 \uacbd\uc720\uc9c0'\uc778\ub370 \uc624\ubc84\ub808\uc774\ub294 \uc6d0\ub798 \ubc84\uc2a4 \uad6c\uac04\uc774 \uadf8\ub300\ub85c\uc600\ub2e4):
+//   \ucc28\ub7c9 \uc774\ub3d9 \uc911\uc774\uba74 \uacbd\uc720\uc9c0 \uce78 \uc55e(\ucc28\ub85c \uac74\ub108\ub6f0\ub294 \uc815\ub958\uc7a5 \u00b7 \uc5ed)\uc744 \uc811\uace0 '\ub0b4 \uc704\uce58(\ub0a8\uc740 \uac70\ub9ac \u00b7 \ucc28\ub7c9 \uc774\ub3d9 \uc54c\uc57d) \u2192 \uacbd\uc720\uc9c0(\ub3c4\ucc29 \uc608\uc0c1 \uc2dc\uac01) \u2192 \uadf8 \ub4a4'\ub85c \ubcf4\uc778\ub2e4.
+function rsCarOvl(st, out, map, now) {
+  var dt = st.dt; if (!dt || !dt.car) return;
+  var wj = -1, j; for (j = 0; j < map.length; j++) if (map[j] === dt.i) { wj = j; break; }
+  if (wj < 0 || wj >= out.cells.length) return;
+  var tz = st.eta && st.eta.tzOffsetMin != null && isFinite(+st.eta.tzOffsetMin) ? +st.eta.tzOffsetMin : 540, wp = out.cells[wj];
+  var me = { n: '\ub0b4 \uc704\uce58', t: rsHas(dt.ld) ? rsDtKm(+dt.ld) : '', g: '\ucc28\ub7c9 \uc774\ub3d9', gp: true, gc: '#5e5ce6', rc: '#8e8e93', dc: wp.dc || '#0a84ff', dk: 1 };
+  if (rsHas(dt.le)) { var mm = Math.floor((now + (+dt.le) * 1000 + tz * 60000) / 60000), hh = Math.floor(mm / 60) % 24, mi = mm % 60; wp.t = (hh < 10 ? '0' : '') + hh + ':' + (mi < 10 ? '0' : '') + mi; }
+  wp.lc = '#8e8e93';
+  out.cells = [me].concat(out.cells.slice(wj)); out.cur = 0; out.base = 0;
+  out.line1 = '\ub0b4 \uc704\uce58 \u25b8 ' + (wp.n || dt.name || '');
 }
 
 // \uc811\ud78c \uc54c\uc57d\uc5d0 \ubcf4\uc77c \ud55c \uc904(\uc6f9 OverlayPlugin.pillText): \ud0d1\uc2b9 \ub300\uae30\uba74 '\ub300\uae30 \u00b7 \ud0c8 \uac83', \ud0c4 \ub4a4\uc5d0\ub294 '\ud604\uc704\uce58 \u00b7 HH:MM \ub3c4\ucc29'(\uc774\ub3d9 \uc911\uc774\uba74 \ud604\uc704\uce58 \ub300\uc2e0 '\ub2e4\uc74c\uc5ed(\uc774\ub3d9\uc911)'). \uc624\ubc84\ub808\uc774\ub294 \uc774 \uae00\uc744 \uadf8\ub300\ub85c \uadf8\ub9b0\ub2e4.
@@ -20317,7 +20331,7 @@ function homeBrief(o) {
     //   \u2460 '\ud658\uc2b9\uc740 N\ud68c, \ub3c4\ucc29\uc740 HH:MM\uacbd \uc608\uc815\uc774\uc5d0\uc694. \ucd1d H\uc2dc\uac04 M\ubd84 \uac78\ub824\uc694.' \u2461 \uacbd\ub85c\ub97c \ub9d0\ub85c(\uc608\uc804 \ubb38\uc7a5, \ud575\uc2ec\ub9cc) \u2462 \ud63c\uc7a1 \u2463 \ucd9c\ubc1c\uc9c0\u00b7\ub3c4\ucc29\uc9c0 \ub0a0\uc528\uc640 \ucd94\ucc9c \uc637\ucc28\ub9bc.
     var cs = segs || [], cld = -1;
     for (var ci = 0; ci < cs.length; ci++) { if (cs[ci] && cs[ci].type === 4) { cld = ci; break; } }
-    var cx = Math.max(0, cs.length - 1);
+    var cx = Math.max(0, cs.filter(function (x) { return x && x.type !== 5; }).length - 1);      // s526: \ucc28\ub7c9 \uc774\ub3d9(type 5)\uc740 \ud658\uc2b9\uc73c\ub85c \uc138\uc9c0 \uc54a\ub294\ub2e4
     var durTxt = function (m) { m = Math.round(m); var h = Math.floor(m / 60), r = m % 60; return h > 0 ? h + '\uc2dc\uac04' + (r ? ' ' + r + '\ubd84' : '') : r + '\ubd84'; };
     var carr = hbNum(o.arrMs, NaN); if (!isFinite(carr) || !carr) carr = hbNum(o.nowMs, 0) + mins * 60000;
     var p1 = ['\ud658\uc2b9\uc740 ', { b: (cx > 0 ? cx + '\ud68c' : '\uc5c6\uace0') }, cx > 0 ? ', ' : ' '];
@@ -20329,6 +20343,7 @@ function homeBrief(o) {
     if (cs.length) {                                             // s219: \uad6c\uac04\ub9c8\ub2e4 \ud55c \ubb38\uc7a5\uc529, \ud55c \uc904\uc5d0 \ud558\ub098('\uc5b4\ub514\uc11c \uba87 \ubc88 \ubc84\uc2a4\ub97c \ud0c0\uace0 \uc5b4\ub514\uc11c \ub0b4\ub824\uc694')
       cs.slice(0, 10).forEach(function (sg) {
         if (!sg) return;
+        if (sg.type === 5) { var cm5 = hbNum(sg.min, 0); P(['\ub0b4 \uc704\uce58\uc5d0\uc11c ', { b: String(sg.to || '') }, '\uae4c\uc9c0 \ucc28\ub7c9 \uc774\ub3d9.' + (cm5 > 0 ? ' (\uc57d ' + durTxt(cm5) + ')' : '')]); return; }      // s526: '\ub0b4 \uc704\uce58\uc5d0\uc11c \uacc4\uc591\uc5ed\uae4c\uc9c0 \ucc28\ub7c9 \uc774\ub3d9. (\uc57d 8\ubd84)'
         var ln = sg.line || (sg.type === 2 ? '' : '\uc5f4\ucc28'), tl2 = [{ stn: [sg.from, sg.line] }, '\uc5d0\uc11c '];
         if (sg.type === 2) { tl2.push({ ln: ln ? ln + '\ubc88' : '\ubc84\uc2a4' }); tl2.push(ln ? ' \ubc84\uc2a4 \ud0d1\uc2b9 \ud6c4 ' : ' \ud0d1\uc2b9 \ud6c4 '); }
         else { tl2.push({ ln: ln }); tl2.push(sg.svc === 'express' ? ' \uae09\ud589 \ud0d1\uc2b9 \ud6c4 ' : ' \ud0d1\uc2b9 \ud6c4 '); }      // s498: \uae09\ud589 \uc5f4\ucc28\uba74 '1\ud638\uc120 \uae09\ud589 \ud0d1\uc2b9 \ud6c4'
@@ -20364,6 +20379,7 @@ function homeBrief(o) {
   if (hasRoute) {
     // 1) \ud575\uc2ec: \uc18c\uc694\uc2dc\uac04 + \ud658\uc2b9 \uc548\ub0b4
     var head = [{ b: from }, '\uc5d0\uc11c ', { b: to }, '\uae4c\uc9c0\ub294 '];
+    if (segs && segs[0] && segs[0].type === 5) { var c5 = segs[0]; segs = segs.slice(1); head = [{ b: from }, '\uc5d0\uc11c ', { b: String(c5.to || '') }, '\uae4c\uc9c0 \ucc28\ub85c \uac00\uc2e0 \ub4a4 ', { b: to }, '\uae4c\uc9c0\ub294 ']; }      // s526: \ucc28\ub7c9 \uc774\ub3d9 \uad6c\uac04\uc740 \uc55e\uc5d0 \ud55c\ub9c8\ub514\ub85c
     if (mins > 0) { head.push('\uc57d '); head.push({ b: mins + '\ubd84' }); head.push(' \uac78\ub824\uc694.'); } else head.push('\uc774\ub807\uac8c \uac00\uc2dc\uba74 \ub3fc\uc694.');
     var ldIdx = -1;
     if (segs) for (var li = 0; li < segs.length; li++) { if (segs[li] && segs[li].type === 4) { ldIdx = li; break; } }
@@ -26173,7 +26189,7 @@ function hcRoute(r, now, tz) {
   var route = p ? hcRes.conv(p) : null;
   if (!route) return null;
   var base = r.bt != null ? hcNum(r.bt, null) : (hcNum(r.rb, 0) || now);
-  var segs = [];
+  var segs = [], stns = [];
   route.sections.forEach(function (sec) {
     var tt = (sec.transportation || {}).type;
     if (tt !== 1 && tt !== 2 && tt !== 4) return;
@@ -26185,12 +26201,29 @@ function hcRoute(r, now, tz) {
     if (tt === 4 && base != null && sec.startSec != null && sec.endSec != null && isFinite(sec.startSec) && isFinite(sec.endSec)) {
       s.depClock = hcClock(base + sec.startSec * 1000, tz); s.arrClock = hcClock(base + sec.endSec * 1000, tz); s.rideMin = Math.round(Math.max(0, sec.endSec - sec.startSec) / 60);
     }
-    segs.push(s);
+    segs.push(s); stns.push(sl.map(function (x) { return String((x && x.stationName) || ''); }));
   });
   if (!segs.length) return null;
   var mins = Math.round(hcNum(route.summary.duration, 0) / 60);
   if (!mins) segs.forEach(function (s) { mins += s.min; });
-  return { segs: segs, mins: mins, dist: hcNum(route.summary.distance, 0), base: base };
+  return { segs: segs, mins: mins, dist: hcNum(route.summary.distance, 0), base: base, stns: stns };
+}
+// s526 (YJ: \ucc28\ub7c9 \uc774\ub3d9\uc774 \ud3ec\ud568\ub418\uba74 \uc548\ub0b4 \uae00\ub3c4 \uacbd\ub85c \uad6c\uac04\uc744 \ub9de\ucdb0): \ucc28\ub85c \uacbd\uc720\uc9c0\uae4c\uc9c0 \uac00\ub294 \uc911\uc774\uba74 \ube0c\ub9ac\ud551 \uad6c\uac04\uc744
+//   '\ub0b4 \uc704\uce58 \u2192 \uacbd\uc720\uc9c0 \ucc28\ub7c9 \uc774\ub3d9(\uc57d N\ubd84)' + \uacbd\uc720\uc9c0\ubd80\ud130 \ub0a8\uc740 \ub300\uc911\uad50\ud1b5 \uad6c\uac04\uc73c\ub85c \ubc14\uafbc\ub2e4. \uacbd\uc720\uc9c0\ub97c \uad6c\uac04 \uc815\ub958\uc7a5 \ubaa9\ub85d\uc5d0\uc11c \ubabb \ucc3e\uc73c\uba74 \uadf8\ub300\ub85c.
+function hcCarSegs(rt, rn) {
+  var car = rn && rn.car; if (!car || !(car.i >= 1) || !rn.nodes[car.i]) return null;
+  var nd = rn.nodes[car.i], strip = function (x) { return String(x || '').replace(/\s+/g, '').replace(/\uc5ed$/, ''); }, W = strip(nd.name), k, p;
+  if (!W) return null;
+  for (k = 0; k < rt.segs.length; k++) {
+    var sg = rt.segs[k], st = rt.stns[k] || [];
+    if (nd.lineName && sg.line && strip(sg.line) !== strip(nd.lineName)) continue;
+    for (p = 0; p < st.length; p++) if (strip(st[p]) === W) break;
+    if (p >= st.length) continue;
+    var out = [{ type: 5, to: nd.name || car.n, min: car.s > 0 ? Math.max(1, Math.round(car.s / 60)) : 0 }];
+    if (p < st.length - 1) { var left = st.length - 1 - p, all = Math.max(1, st.length - 1); out.push(Object.assign({}, sg, { from: st[p], stops: left, min: Math.max(1, Math.round(sg.min * left / all)) })); }
+    return out.concat(rt.segs.slice(k + 1));
+  }
+  return null;
 }
 // \uc6f9 \ud648 \uce74\ub4dc \uce58\uc218(411 \ud3ed\uc5d0\uc11c \uc7b0 \uac12): \uce74\ub4dc \uc88c\uc6b0 14 \u00b7 \uce74\ub4dc \uc0ac\uc774 14 \u00b7 \uc81c\ubaa9\uc904(.sec)\uacfc \uce74\ub4dc \uc0ac\uc774 6 \u00b7 \ub9e8 \uc544\ub798 22.
 //   \ud63c\uc7a1\ub3c4 \uce74\ub4dc = \uc67c\ucabd 4px \uad75\uc740 \ub760(border-left, \uc548\ucabd \uc5ec\ubc31\uc740 \ud14c\ub450\ub9ac 1px \uc744 \ube7c\uace0 \uc801\ub294\ub2e4) \u00b7 AI \uce74\ub4dc padding 14/16 \u00b7 \ub300\ud654 \uce74\ub4dc radius 14 padding 10/12.
@@ -26230,7 +26263,7 @@ function hcRideNodes(rd) {                                  // \uc571\uc774 \ubc
     return { name: hcStr(n.name, 24), isOrigin: n.isOrigin === true, isSub: n.isSub === true, isBus: n.isBus === true, lineName: hcStr(n.lineName, 16) };
   });
   var xw = rd.xw != null && isFinite(Number(rd.xw)) ? Math.floor(Number(rd.xw)) : -1;          // s500: \ud658\uc2b9 \ub300\uae30 \uc911\uc778 \ud0d1\uc2b9 \ub178\ub4dc(\uc5c6\uc73c\uba74 -1)
-  var car = rd.car && typeof rd.car === 'object' ? { n: hcStr(rd.car.n, 20), on: rd.car.on === true, mv: rd.car.mv === true } : null;      // s525: \ucc28\ub7c9 \uc774\ub3d9 \uc911(\ucc28 \uc7a5\uba74)
+  var car = rd.car && typeof rd.car === 'object' ? { n: hcStr(rd.car.n, 20), on: rd.car.on === true, mv: rd.car.mv === true, i: isFinite(Number(rd.car.i)) ? Math.floor(Number(rd.car.i)) : -1, s: isFinite(Number(rd.car.s)) ? Math.max(0, Number(rd.car.s)) : -1 } : null;      // s525: \ucc28\ub7c9 \uc774\ub3d9 \uc911(\ucc28 \uc7a5\uba74)
   return { nodes: nodes, here: Math.max(0, Math.min(nodes.length - 1, Math.floor(hcNum(rd.here, 0)))), boarded: rd.boarded === true, key: hcStr(rd.key, 40), xw: xw >= 1 && xw < nodes.length ? xw : -1, car: car };
 }
 // \uce90\ub9ad\ud130 \uc7a5\uba74: \uc5b4\ub5a4 \uc7a5\uba74(\uc2dc\uac04\ub300\u00b7\ub0a0\uc528\u00b7\uacc4\uc808\u00b7\ub300\ud45c \uce90\ub9ad\ud130\u00b7\ub3d9\uc791 \ub300\ubcf8)\uc778\uc9c0\ub294 \uc7a5\uba74 \uc5d4\uc9c4(sceneDecide)\uc774 \uc815\ud558\uace0, \uc571\uc740 \uadf8 \uac12(JSON \uae00)\ub300\ub85c \uadf8\ub9ac\uae30\ub9cc \ud55c\ub2e4.
@@ -26304,6 +26337,8 @@ function hcardsScreen(inp, f) {
     // \u2605 s456 (YJ: \ud0d1\uc2b9 \uc548\ub0b4\ub294 07:01 \ub3c4\ucc29\uc778\ub370 \ube0c\ub9ac\ud551\uc740 '\uc9c0\uae08 + \uc18c\uc694\uc2dc\uac04'(07:20\uacbd)\uc774\ub77c \uc11c\ub85c \ub2ec\ub790\ub2e4): \ud0d1\uc2b9 \uc548\ub0b4 \uc911\uc774\uba74 \ub3c4\ucc29 \uc2dc\uac01\uc740 \ud0d1\uc2b9 \uc5d4\uc9c4\uc774 \uacc4\uc0b0\ud55c \uac12(rd.eta \u2014 \uc2dc\uac01\ud45c \uae30\uc900)\uc744 \uadf8\ub300\ub85c \uc4f4\ub2e4.
     var rdEta = (rn && f.rd && typeof f.rd === 'object') ? hcNum(f.rd.eta, 0) : 0;
     if (rdEta > now - 60000 && rdEta < now + 12 * 3600000) af.arrMs = Math.floor(rdEta / 60000) * 60000;
+    var cSegs = hcCarSegs(rt, rn);
+    if (cSegs) { af.segs = cSegs; af.from = '\ub0b4 \uc704\uce58'; if (af.arrMs > now) af.mins = Math.max(1, Math.round((af.arrMs - now) / 60000)); }
     var wxs = f.wx && typeof f.wx === 'object' ? f.wx : {};
     af.wF = hcWx(wxs.wF); af.wT = hcWx(wxs.wT);
     var sub1 = rt.segs.filter(function (s) { return s.type === 1 && s.nextTrain && typeof s.nextTrain === 'object'; })[0];

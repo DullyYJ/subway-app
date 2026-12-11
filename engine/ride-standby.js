@@ -1519,7 +1519,21 @@ function rsOverlay(st, r, curIdx, curPos, now, dest, destName, moving, done, sho
   if (ov.theme) out.theme = ov.theme;
   var sh = rsShare(st, r, cells, map, cur0, moving, dest, destName, now);
   if (sh) out.share = sh;
+  if (!arrived) rsCarOvl(st, out, map, now);
   return out;
+}
+// s526 (YJ: 차량 이동이면 오버레이도 경로 구간을 맞춰 — 앱 화면은 '내 위치(차량 이동) → 경유지'인데 오버레이는 원래 버스 구간이 그대로였다):
+//   차량 이동 중이면 경유지 칸 앞(차로 건너뛰는 정류장 · 역)을 접고 '내 위치(남은 거리 · 차량 이동 알약) → 경유지(도착 예상 시각) → 그 뒤'로 보인다.
+function rsCarOvl(st, out, map, now) {
+  var dt = st.dt; if (!dt || !dt.car) return;
+  var wj = -1, j; for (j = 0; j < map.length; j++) if (map[j] === dt.i) { wj = j; break; }
+  if (wj < 0 || wj >= out.cells.length) return;
+  var tz = st.eta && st.eta.tzOffsetMin != null && isFinite(+st.eta.tzOffsetMin) ? +st.eta.tzOffsetMin : 540, wp = out.cells[wj];
+  var me = { n: '\ub0b4 \uc704\uce58', t: rsHas(dt.ld) ? rsDtKm(+dt.ld) : '', g: '\ucc28\ub7c9 \uc774\ub3d9', gp: true, gc: '#5e5ce6', rc: '#8e8e93', dc: wp.dc || '#0a84ff', dk: 1 };
+  if (rsHas(dt.le)) { var mm = Math.floor((now + (+dt.le) * 1000 + tz * 60000) / 60000), hh = Math.floor(mm / 60) % 24, mi = mm % 60; wp.t = (hh < 10 ? '0' : '') + hh + ':' + (mi < 10 ? '0' : '') + mi; }
+  wp.lc = '#8e8e93';
+  out.cells = [me].concat(out.cells.slice(wj)); out.cur = 0; out.base = 0;
+  out.line1 = '\ub0b4 \uc704\uce58 \u25b8 ' + (wp.n || dt.name || '');
 }
 
 // 접힌 알약에 보일 한 줄(웹 OverlayPlugin.pillText): 탑승 대기면 '대기 · 탈 것', 탄 뒤에는 '현위치 · HH:MM 도착'(이동 중이면 현위치 대신 '다음역(이동중)'). 오버레이는 이 글을 그대로 그린다.

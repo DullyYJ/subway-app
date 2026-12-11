@@ -98,7 +98,7 @@ function hcRoute(r, now, tz) {
   var route = p ? hcRes.conv(p) : null;
   if (!route) return null;
   var base = r.bt != null ? hcNum(r.bt, null) : (hcNum(r.rb, 0) || now);
-  var segs = [];
+  var segs = [], stns = [];
   route.sections.forEach(function (sec) {
     var tt = (sec.transportation || {}).type;
     if (tt !== 1 && tt !== 2 && tt !== 4) return;
@@ -110,12 +110,29 @@ function hcRoute(r, now, tz) {
     if (tt === 4 && base != null && sec.startSec != null && sec.endSec != null && isFinite(sec.startSec) && isFinite(sec.endSec)) {
       s.depClock = hcClock(base + sec.startSec * 1000, tz); s.arrClock = hcClock(base + sec.endSec * 1000, tz); s.rideMin = Math.round(Math.max(0, sec.endSec - sec.startSec) / 60);
     }
-    segs.push(s);
+    segs.push(s); stns.push(sl.map(function (x) { return String((x && x.stationName) || ''); }));
   });
   if (!segs.length) return null;
   var mins = Math.round(hcNum(route.summary.duration, 0) / 60);
   if (!mins) segs.forEach(function (s) { mins += s.min; });
-  return { segs: segs, mins: mins, dist: hcNum(route.summary.distance, 0), base: base };
+  return { segs: segs, mins: mins, dist: hcNum(route.summary.distance, 0), base: base, stns: stns };
+}
+// s526 (YJ: 차량 이동이 포함되면 안내 글도 경로 구간을 맞춰): 차로 경유지까지 가는 중이면 브리핑 구간을
+//   '내 위치 → 경유지 차량 이동(약 N분)' + 경유지부터 남은 대중교통 구간으로 바꾼다. 경유지를 구간 정류장 목록에서 못 찾으면 그대로.
+function hcCarSegs(rt, rn) {
+  var car = rn && rn.car; if (!car || !(car.i >= 1) || !rn.nodes[car.i]) return null;
+  var nd = rn.nodes[car.i], strip = function (x) { return String(x || '').replace(/\s+/g, '').replace(/\uc5ed$/, ''); }, W = strip(nd.name), k, p;
+  if (!W) return null;
+  for (k = 0; k < rt.segs.length; k++) {
+    var sg = rt.segs[k], st = rt.stns[k] || [];
+    if (nd.lineName && sg.line && strip(sg.line) !== strip(nd.lineName)) continue;
+    for (p = 0; p < st.length; p++) if (strip(st[p]) === W) break;
+    if (p >= st.length) continue;
+    var out = [{ type: 5, to: nd.name || car.n, min: car.s > 0 ? Math.max(1, Math.round(car.s / 60)) : 0 }];
+    if (p < st.length - 1) { var left = st.length - 1 - p, all = Math.max(1, st.length - 1); out.push(Object.assign({}, sg, { from: st[p], stops: left, min: Math.max(1, Math.round(sg.min * left / all)) })); }
+    return out.concat(rt.segs.slice(k + 1));
+  }
+  return null;
 }
 // 웹 홈 카드 치수(411 폭에서 잰 값): 카드 좌우 14 · 카드 사이 14 · 제목줄(.sec)과 카드 사이 6 · 맨 아래 22.
 //   혼잡도 카드 = 왼쪽 4px 굵은 띠(border-left, 안쪽 여백은 테두리 1px 을 빼고 적는다) · AI 카드 padding 14/16 · 대화 카드 radius 14 padding 10/12.
@@ -155,7 +172,7 @@ function hcRideNodes(rd) {                                  // 앱이 보낸 탑
     return { name: hcStr(n.name, 24), isOrigin: n.isOrigin === true, isSub: n.isSub === true, isBus: n.isBus === true, lineName: hcStr(n.lineName, 16) };
   });
   var xw = rd.xw != null && isFinite(Number(rd.xw)) ? Math.floor(Number(rd.xw)) : -1;          // s500: 환승 대기 중인 탑승 노드(없으면 -1)
-  var car = rd.car && typeof rd.car === 'object' ? { n: hcStr(rd.car.n, 20), on: rd.car.on === true, mv: rd.car.mv === true } : null;      // s525: 차량 이동 중(차 장면)
+  var car = rd.car && typeof rd.car === 'object' ? { n: hcStr(rd.car.n, 20), on: rd.car.on === true, mv: rd.car.mv === true, i: isFinite(Number(rd.car.i)) ? Math.floor(Number(rd.car.i)) : -1, s: isFinite(Number(rd.car.s)) ? Math.max(0, Number(rd.car.s)) : -1 } : null;      // s525: 차량 이동 중(차 장면)
   return { nodes: nodes, here: Math.max(0, Math.min(nodes.length - 1, Math.floor(hcNum(rd.here, 0)))), boarded: rd.boarded === true, key: hcStr(rd.key, 40), xw: xw >= 1 && xw < nodes.length ? xw : -1, car: car };
 }
 // 캐릭터 장면: 어떤 장면(시간대·날씨·계절·대표 캐릭터·동작 대본)인지는 장면 엔진(sceneDecide)이 정하고, 앱은 그 값(JSON 글)대로 그리기만 한다.
@@ -229,6 +246,8 @@ function hcardsScreen(inp, f) {
     // ★ s456 (YJ: 탑승 안내는 07:01 도착인데 브리핑은 '지금 + 소요시간'(07:20경)이라 서로 달랐다): 탑승 안내 중이면 도착 시각은 탑승 엔진이 계산한 값(rd.eta — 시각표 기준)을 그대로 쓴다.
     var rdEta = (rn && f.rd && typeof f.rd === 'object') ? hcNum(f.rd.eta, 0) : 0;
     if (rdEta > now - 60000 && rdEta < now + 12 * 3600000) af.arrMs = Math.floor(rdEta / 60000) * 60000;
+    var cSegs = hcCarSegs(rt, rn);
+    if (cSegs) { af.segs = cSegs; af.from = '\ub0b4 \uc704\uce58'; if (af.arrMs > now) af.mins = Math.max(1, Math.round((af.arrMs - now) / 60000)); }
     var wxs = f.wx && typeof f.wx === 'object' ? f.wx : {};
     af.wF = hcWx(wxs.wF); af.wT = hcWx(wxs.wT);
     var sub1 = rt.segs.filter(function (s) { return s.type === 1 && s.nextTrain && typeof s.nextTrain === 'object'; })[0];
@@ -284,4 +303,4 @@ function hcardsScreens(inp, f, alts) {
   if (n) out.alts = made;
   return out;
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { hcardsScreens: hcardsScreens, hcardsScreen: hcardsScreen, hcTrainJs: hcTrainJs, hcSceneNode: hcSceneNode, hcWxPoints: hcWxPoints, hcNearest: hcNearest, hcRoute: hcRoute };
+if (typeof module !== 'undefined' && module.exports) module.exports = { hcardsScreens: hcardsScreens, hcardsScreen: hcardsScreen, hcTrainJs: hcTrainJs, hcSceneNode: hcSceneNode, hcWxPoints: hcWxPoints, hcNearest: hcNearest, hcRoute: hcRoute, hcCarSegs: hcCarSegs };

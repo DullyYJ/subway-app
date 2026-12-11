@@ -96,7 +96,7 @@ function homeBrief(o) {
     //   ① '환승은 N회, 도착은 HH:MM경 예정이에요. 총 H시간 M분 걸려요.' ② 경로를 말로(예전 문장, 핵심만) ③ 혼잡 ④ 출발지·도착지 날씨와 추천 옷차림.
     var cs = segs || [], cld = -1;
     for (var ci = 0; ci < cs.length; ci++) { if (cs[ci] && cs[ci].type === 4) { cld = ci; break; } }
-    var cx = Math.max(0, cs.length - 1);
+    var cx = Math.max(0, cs.filter(function (x) { return x && x.type !== 5; }).length - 1);      // s526: 차량 이동(type 5)은 환승으로 세지 않는다
     var durTxt = function (m) { m = Math.round(m); var h = Math.floor(m / 60), r = m % 60; return h > 0 ? h + '시간' + (r ? ' ' + r + '분' : '') : r + '분'; };
     var carr = hbNum(o.arrMs, NaN); if (!isFinite(carr) || !carr) carr = hbNum(o.nowMs, 0) + mins * 60000;
     var p1 = ['환승은 ', { b: (cx > 0 ? cx + '회' : '없고') }, cx > 0 ? ', ' : ' '];
@@ -108,6 +108,7 @@ function homeBrief(o) {
     if (cs.length) {                                             // s219: 구간마다 한 문장씩, 한 줄에 하나('어디서 몇 번 버스를 타고 어디서 내려요')
       cs.slice(0, 10).forEach(function (sg) {
         if (!sg) return;
+        if (sg.type === 5) { var cm5 = hbNum(sg.min, 0); P(['\ub0b4 \uc704\uce58\uc5d0\uc11c ', { b: String(sg.to || '') }, '\uae4c\uc9c0 \ucc28\ub7c9 \uc774\ub3d9.' + (cm5 > 0 ? ' (\uc57d ' + durTxt(cm5) + ')' : '')]); return; }      // s526: '내 위치에서 계양역까지 차량 이동. (약 8분)'
         var ln = sg.line || (sg.type === 2 ? '' : '열차'), tl2 = [{ stn: [sg.from, sg.line] }, '에서 '];
         if (sg.type === 2) { tl2.push({ ln: ln ? ln + '번' : '버스' }); tl2.push(ln ? ' 버스 탑승 후 ' : ' 탑승 후 '); }
         else { tl2.push({ ln: ln }); tl2.push(sg.svc === 'express' ? ' 급행 탑승 후 ' : ' 탑승 후 '); }      // s498: 급행 열차면 '1호선 급행 탑승 후'
@@ -143,6 +144,7 @@ function homeBrief(o) {
   if (hasRoute) {
     // 1) 핵심: 소요시간 + 환승 안내
     var head = [{ b: from }, '에서 ', { b: to }, '까지는 '];
+    if (segs && segs[0] && segs[0].type === 5) { var c5 = segs[0]; segs = segs.slice(1); head = [{ b: from }, '에서 ', { b: String(c5.to || '') }, '까지 차로 가신 뒤 ', { b: to }, '까지는 ']; }      // s526: 차량 이동 구간은 앞에 한마디로
     if (mins > 0) { head.push('약 '); head.push({ b: mins + '분' }); head.push(' 걸려요.'); } else head.push('이렇게 가시면 돼요.');
     var ldIdx = -1;
     if (segs) for (var li = 0; li < segs.length; li++) { if (segs[li] && segs[li].type === 4) { ldIdx = li; break; } }
