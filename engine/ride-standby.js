@@ -941,6 +941,36 @@ function rsRtApply(st, req, now, notes) {
 var RS_CAR_NEAR_M = 500, RS_CAR_ROAD = 1.35, RS_CAR_BUS_LEAD_MS = 60000, RS_CAR_TT_EVERY_MS = 60000, RS_CAR_TT_MISS_MS = 15000, RS_CAR_FIX_SEC = 120;
 function rsCarSpeed(roadM) { return roadM < 1500 ? 5.5 : (roadM < 5000 ? 7.5 : (roadM < 15000 ? 9.7 : 12.5)); }      // m/s — 도로 거리로 고른 평균 속도(20 · 27 · 35 · 45km/h)
 function rsCarEtaSec(effM) { var road = Math.max(0, effM) * RS_CAR_ROAD; return Math.round(road / rsCarSpeed(road)); }
+function rsCarEtaRoad(roadM) { var road = Math.max(0, roadM); return Math.round(road / rsCarSpeed(road)); }
+// ★ s530 (YJ: "차량 이동 거리를 직선으로 보는 것 같아 — 실제 도로 기준으로"): 차로 가는 길을 한 번 받아(서버가 OSRM 길찾기 — dt.rd = { p:[[위도,경도]…] 간추린 길, d: 도로 거리 m })
+//   걸음마다 내 위치를 그 길 위에 내려 남은 도로 거리 = 길을 따라 남은 길이 × (도로 거리 ÷ 간추린 길 길이) + 길 끝 → 경유지. 길에서 300m 넘게 벗어나면 다시 받는다(dt.rq).
+//   길을 못 받았거나 받기 전에는 예전처럼 직선 × 1.35. 다시 묻기는 1분에 한 번(dt.rqAt).
+var RS_CAR_OFF_M = 300, RS_ROAD_RETRY_MS = 60000;
+function rsRoadQuery(req) {
+  if (!req || !req.state || !req.state.dt || !req.state.dt.car || req.state.dt.arr || !isFinite(+req.nowMs)) return null;
+  var st = req.state, dt = st.dt, now = +req.nowMs;
+  if (dt.rd && !dt.rq) return null;
+  if (rsHas(dt.rqAt) && now - +dt.rqAt < RS_ROAD_RETRY_MS) return null;
+  var tg = rsCarTarget(st); if (!tg) return null;
+  var fx = Array.isArray(req.fixes) && req.fixes.length ? req.fixes[req.fixes.length - 1] : (st.trail && st.trail.length ? st.trail[st.trail.length - 1] : null);
+  if (!fx || !rsHas(fx[0]) || !rsHas(fx[1]) || !rsHas(fx[2]) || now - fx[0] > 30000) return null;
+  return { i: dt.i, a: [+fx[1], +fx[2]], b: [+tg.lat, +tg.lng] };
+}
+function rsCarRoadLeft(dt, q, tg) {
+  var rd = dt.rd; if (!rd || !Array.isArray(rd.p) || rd.p.length < 2 || !q) return null;
+  var p = rd.p, kx = 111320 * Math.cos(q[1] * Math.PI / 180), ky = 110540, i, segL = [], tot = 0, best = 1e18, bk = 0, bt = 0;
+  var X = function (pt) { return [(pt[1] - q[2]) * kx, (pt[0] - q[1]) * ky]; };
+  for (i = 1; i < p.length; i++) {
+    var a = X(p[i - 1]), b = X(p[i]), dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
+    segL.push(L); tot += L;
+    var t = L2 > 0 ? Math.max(0, Math.min(1, (-a[0] * dx - a[1] * dy) / L2)) : 0, px = a[0] + t * dx, py = a[1] + t * dy, d = Math.sqrt(px * px + py * py);
+    if (d < best) { best = d; bk = i - 1; bt = t; }
+  }
+  var left = segL[bk] * (1 - bt); for (i = bk + 1; i < segL.length; i++) left += segL[i];
+  var scale = tot > 0 && rd.d > 0 ? Math.max(1, Math.min(1.5, rd.d / tot)) : 1, end = p[p.length - 1], tail = rsHav(end[0], end[1], tg.lat, tg.lng) * RS_CAR_ROAD;
+  var accm = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0;
+  return { m: Math.max(0, left * scale + tail - accm), off: Math.max(0, best - accm) };
+}
 function rsCarTarget(st) {
   var i = st.dt.i, s = rsStopOf(st, i), nodes = (st.eta && st.eta.nodes) || [], n = nodes[i];
   if (!n || !(n.isSub || n.isBus) || !s || !rsHas(s.lat) || !rsHas(s.lng)) return null;
@@ -961,10 +991,16 @@ function rsCarMove(dt, tr, now) {
 function rsCarTick(st, tg, tr, now, req, notes) {
   var dt = st.dt, q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr, car: 1, i: tg.i };
   var due = !dt.arr && !!rsDetourQuery({ state: st, nowMs: now });      // s527: 이번 걸음에 시각표를 물을 차례였는지(답이 안 와도 1분은 다시 묻지 않게)
+  var rdue = !dt.arr && !!rsRoadQuery({ state: st, nowMs: now, fixes: req && req.fixes }), rr = req && req.road && req.road.i === dt.i ? req.road : null;      // s530: 도로 길
+  if (rr && Array.isArray(rr.p) && rr.p.length >= 2 && rsHas(rr.d) && +rr.d > 0) { dt.rd = { p: rr.p.slice(0, 400).map(function (x) { return [Math.round(+x[0] * 1e5) / 1e5, Math.round(+x[1] * 1e5) / 1e5]; }), d: Math.round(+rr.d) }; delete dt.rq; }
+  if (rr || rdue) dt.rqAt = now;
   rsCarMove(dt, tr, now);
   if (q) {
     var d = rsHav(q[1], q[2], tg.lat, tg.lng), acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0, eff = Math.max(0, d - acc);
-    info.distM = Math.round(eff); info.etaSec = rsCarEtaSec(eff); dt.ld = info.distM; dt.le = info.etaSec;      // s512: 탑승 시트 줄이 쓴다
+    var road = rsCarRoadLeft(dt, q, tg);
+    if (road && road.off > RS_CAR_OFF_M) { if (!dt.rq) notes.push('차로 가는 길에서 벗어남(' + Math.round(road.off) + 'm) — 길 다시 받기'); dt.rq = 1; road = null; }
+    var roadM = road ? road.m : eff * RS_CAR_ROAD;
+    info.distM = Math.round(roadM); info.etaSec = rsCarEtaRoad(roadM); dt.ld = info.distM; dt.le = info.etaSec;      // s512: 탑승 시트 줄이 쓴다 · s530: 도로 거리
     if (!dt.arr) rsCarPlan(st, tg, now, req, due && now - q[0] <= 30000, notes);
     if (!dt.arr && eff <= RS_CAR_NEAR_M && now - q[0] <= 30000) { dt.arr = now; dt.eta = now + info.etaSec * 1000; info.arrived = true; notes.push('경유지 500m 안(' + tg.name + ' ' + Math.round(eff) + 'm) — 대중교통 시각 계산'); }
   }
@@ -1001,6 +1037,20 @@ function rsCarPlan(st, tg, now, req, due, notes) {
     dt.sh = want;
   }
   dt.cdep = dep;
+}
+// s530 (YJ 사진: 차량 이동 중 경유지 뒤 시각이 16:35 · 16:35 · 16:35 로 같았다): 차로 가는 동안 도착 시각 엔진(ride-eta)은 사람이 차에 탄 줄 모르고
+//   지금 위치로 지하철 시각을 다시 계산한다 → 경유지부터 뒤는 rsCarPlan 이 맞춰 둔 계획 시각(planMin)을 그대로 쓴다.
+function rsCarEtaFix(st, r, now) {
+  var dt = st.dt; if (!dt || !dt.car || !r || !r.etaMs) return;
+  var eta = st.eta, nodes = eta.nodes || [], tz = eta.tzOffsetMin != null && isFinite(+eta.tzOffsetMin) ? +eta.tzOffsetMin : 540, d0 = Math.floor((now + tz * 60000) / 86400000) * 86400000 - tz * 60000, j;
+  for (j = dt.i; j < nodes.length && j < r.etaMs.length; j++) {
+    var n = nodes[j]; if (!n || !rsHas(n.planMin)) continue;
+    var ms = d0 + (+n.planMin) * 60000;
+    while (ms < now - 43200000) ms += 86400000;
+    while (ms > now + 43200000) ms -= 86400000;
+    r.etaMs[j] = ms;
+    if (r.arr) { var m = Math.floor(((ms + tz * 60000) / 60000) % 1440 + 1440) % 1440, h = Math.floor(m / 60), mi = m % 60; r.arr[j] = (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi; }
+  }
 }
 function rsCarEnd(st, tg, now, tt, notes) {
   var eta = st.eta, nodes = eta.nodes || [], bi = tg.i, dt = st.dt || {}, j, tz = eta.tzOffsetMin != null && isFinite(+eta.tzOffsetMin) ? +eta.tzOffsetMin : 540;
@@ -2368,6 +2418,7 @@ function rideStandby(req) {
   var fired = (st.fired = st.fired || {});
   var r = rsEtaFn()(ein);
   if (!r || !r.etaMs) return { v: 1, state: st, ongoing: { title: O.ongoingTitle, text: '' }, alert: null, done: false, nextMs: O.stepMs, notes: ['도착 시각 계산 실패'] };
+  rsCarEtaFix(st, r, now);
   st.etaMs = r.etaMs;
   if (r.xfer) eta.prevXfer = r.xfer; else delete eta.prevXfer;      // s456: 환승 지하철 판단(그 열차 그대로/다음 열차)을 다음 걸음에 되돌려 준다(뒤집힘 방지)
   try { rsMonoPos(st, r, now, notes); } catch (eMk) { notes.push('마커 보정 실패: ' + (eMk && eMk.message)); }
@@ -2500,16 +2551,31 @@ function handleRideStandby(request, env) {
     };
     // 탑승 버튼을 눌렀고 지하철 구간이면 시각표(방금 떠난 차 · 다음 차)를 읽어 붙인다 — 시각표를 못 불러와도 그냥 누른 시각으로 확정한다
     // ★ s192: 같은 때에 서울 실시간 도착정보도 받는다(최대 RS_LIVE_MS) — 받으면 시각표보다 먼저 쓰고, 못 받으면 시각표 그대로
-    var pq = typeof ntEnsure === 'function' ? rsPressQuery(body) : null;
-    var dq = typeof ntEnsure === 'function' && !pq ? rsDetourQuery(body) : null;        // s229: 역까지 이동으로 역에 닿은 걸음 — 가장 빠른 열차를 시각표에서 한 번 읽는다
-    if (dq) return Promise.resolve().then(function () { return ntEnsure(env); }).then(function (nt) { rsAttachDetourTT(body, nt); }, function () { }).then(function () { return run(); }, function () { return run(); });
-    if (pq) {
-      var pTT = Promise.resolve().then(function () { return ntEnsure(env); }).then(function (nt) { rsAttachPressTT(body, nt); }, function () { });
-      var pLV = rsFetchSeoulArrivals(env, pq).then(function (list) { return list; }, function () { return null; });
-      return Promise.all([pTT, pLV]).then(function (r) { rsAttachPressLive(body, r[1]); return run(); }, function () { return run(); });
-    }
-    return run();
+    var rq = rsRoadQuery(body);                                                            // s530: 차로 가는 길(도로)을 한 번 받는다 — 못 받으면 직선 × 1.35 그대로
+    if (rq) return rsFetchRoad(rq).then(function (x) { body.road = x ? { i: rq.i, d: x.d, s: x.s, p: x.p } : { i: rq.i, fail: 1 }; }, function () { body.road = { i: rq.i, fail: 1 }; }).then(function () { return rsAfterRoad(body, run, env); });
+    return rsAfterRoad(body, run, env);
   }, function () { return new Response(JSON.stringify({ error: '요청을 읽지 못함' }), { status: 400, headers: H }); });
 }
+function rsFetchRoad(q) {
+  var url = 'https://router.project-osrm.org/route/v1/driving/' + q.a[1] + ',' + q.a[0] + ';' + q.b[1] + ',' + q.b[0] + '?overview=simplified&geometries=geojson';
+  var to = new Promise(function (res) { setTimeout(function () { res(null); }, 3500); });
+  var f = fetch(url, { headers: { 'User-Agent': 'gildongmu-route-v2/1.0' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    var rt = j && j.code === 'Ok' && j.routes && j.routes[0];
+    if (!rt || !rt.geometry || !Array.isArray(rt.geometry.coordinates) || !(rt.distance > 0)) return null;
+    return { d: rt.distance, s: rt.duration, p: rt.geometry.coordinates.slice(0, 400).map(function (c) { return [c[1], c[0]]; }) };
+  }).catch(function () { return null; });
+  return Promise.race([f, to]);
+}
+function rsAfterRoad(body, run, env) {
+  var pq = typeof ntEnsure === 'function' ? rsPressQuery(body) : null;
+  var dq = typeof ntEnsure === 'function' && !pq ? rsDetourQuery(body) : null;        // s229: 역까지 이동으로 역에 닿은 걸음 — 가장 빠른 열차를 시각표에서 한 번 읽는다
+  if (dq) return Promise.resolve().then(function () { return ntEnsure(env); }).then(function (nt) { rsAttachDetourTT(body, nt); }, function () { }).then(function () { return run(); }, function () { return run(); });
+  if (pq) {
+    var pTT = Promise.resolve().then(function () { return ntEnsure(env); }).then(function (nt) { rsAttachPressTT(body, nt); }, function () { });
+    var pLV = rsFetchSeoulArrivals(env, pq).then(function (list) { return list; }, function () { return null; });
+    return Promise.all([pTT, pLV]).then(function (r) { rsAttachPressLive(body, r[1]); return run(); }, function () { return run(); });
+  }
+  return run();
+}
 
-if (typeof module !== 'undefined') module.exports = { rsBlind: rsBlind, rsDeparted: rsDeparted, rsRecoFresh: rsRecoFresh, rsRtCross: rsRtCross, rsLegReset: rsLegReset, rsMtqSet: rsMtqSet, rsTtNow: rsTtNow, rsMonoPos: rsMonoPos, rideStandby: rideStandby, rsPressQuery: rsPressQuery, rsDetourQuery: rsDetourQuery, rsAttachDetourTT: rsAttachDetourTT, rsDtTarget: rsDtTarget, rsAttachPressTT: rsAttachPressTT, rsPickMs: rsPickMs, rsPickLive: rsPickLive, rsPickLiveX: rsPickLiveX, rsBlLivePickX: rsBlLivePickX, rsRtPickX: rsRtPickX, rsMtBind: rsMtBind, rsMtFor: rsMtFor, rsRtGate: rsRtGate, rsTlErr: rsTlErr, rsRtWatch: rsRtWatch, rsAttachPressLive: rsAttachPressLive, rsFetchSeoulArrivals: rsFetchSeoulArrivals, rsLegsOf: rsLegsOf, rsXwait: rsXwait, rsWait: rsWait, rsNextMs: rsNextMs, rsResync: rsResync, rsFuse: rsFuse, handleRideStandby: handleRideStandby, rsBlAsk: rsBlAsk, rsBlApply: rsBlApply, rsBlLivePick: rsBlLivePick, rsArrivalMs: rsArrivalMs, rsRecMs: rsRecMs, rsBlTable: rsBlTable, rsBlReconcile: rsBlReconcile, rsBlBusPick: rsBlBusPick, rsRtPick: rsRtPick, rsRtArm: rsRtArm, rsRtAsk: rsRtAsk, rsRtApply: rsRtApply, rsBoardLive: rsBoardLive, handleBoardLive: handleBoardLive, RS_BL: { STEP_MS: RS_BL_STEP_MS, AHEAD_MAX_MIN: RS_BL_AHEAD_MAX_MIN }, rsSubwayId: rsSubwayId, rsFetchSeoulPath: rsFetchSeoulPath, rsAlerts: rsAlerts, RIDE_STANDBY_DEFAULTS: RIDE_STANDBY_DEFAULTS };
+if (typeof module !== 'undefined') module.exports = { rsRoadQuery: rsRoadQuery, rsCarRoadLeft: rsCarRoadLeft, rsBlind: rsBlind, rsDeparted: rsDeparted, rsRecoFresh: rsRecoFresh, rsRtCross: rsRtCross, rsLegReset: rsLegReset, rsMtqSet: rsMtqSet, rsTtNow: rsTtNow, rsMonoPos: rsMonoPos, rideStandby: rideStandby, rsPressQuery: rsPressQuery, rsDetourQuery: rsDetourQuery, rsAttachDetourTT: rsAttachDetourTT, rsDtTarget: rsDtTarget, rsAttachPressTT: rsAttachPressTT, rsPickMs: rsPickMs, rsPickLive: rsPickLive, rsPickLiveX: rsPickLiveX, rsBlLivePickX: rsBlLivePickX, rsRtPickX: rsRtPickX, rsMtBind: rsMtBind, rsMtFor: rsMtFor, rsRtGate: rsRtGate, rsTlErr: rsTlErr, rsRtWatch: rsRtWatch, rsAttachPressLive: rsAttachPressLive, rsFetchSeoulArrivals: rsFetchSeoulArrivals, rsLegsOf: rsLegsOf, rsXwait: rsXwait, rsWait: rsWait, rsNextMs: rsNextMs, rsResync: rsResync, rsFuse: rsFuse, handleRideStandby: handleRideStandby, rsBlAsk: rsBlAsk, rsBlApply: rsBlApply, rsBlLivePick: rsBlLivePick, rsArrivalMs: rsArrivalMs, rsRecMs: rsRecMs, rsBlTable: rsBlTable, rsBlReconcile: rsBlReconcile, rsBlBusPick: rsBlBusPick, rsRtPick: rsRtPick, rsRtArm: rsRtArm, rsRtAsk: rsRtAsk, rsRtApply: rsRtApply, rsBoardLive: rsBoardLive, handleBoardLive: handleBoardLive, RS_BL: { STEP_MS: RS_BL_STEP_MS, AHEAD_MAX_MIN: RS_BL_AHEAD_MAX_MIN }, rsSubwayId: rsSubwayId, rsFetchSeoulPath: rsFetchSeoulPath, rsAlerts: rsAlerts, RIDE_STANDBY_DEFAULTS: RIDE_STANDBY_DEFAULTS };

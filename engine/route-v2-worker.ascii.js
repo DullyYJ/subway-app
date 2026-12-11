@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-11s529";
+var ENGINE_VERSION = "route-v2-2026-12-11s530";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -11221,6 +11221,36 @@ function rsRtApply(st, req, now, notes) {
 var RS_CAR_NEAR_M = 500, RS_CAR_ROAD = 1.35, RS_CAR_BUS_LEAD_MS = 60000, RS_CAR_TT_EVERY_MS = 60000, RS_CAR_TT_MISS_MS = 15000, RS_CAR_FIX_SEC = 120;
 function rsCarSpeed(roadM) { return roadM < 1500 ? 5.5 : (roadM < 5000 ? 7.5 : (roadM < 15000 ? 9.7 : 12.5)); }      // m/s \u2014 \ub3c4\ub85c \uac70\ub9ac\ub85c \uace0\ub978 \ud3c9\uade0 \uc18d\ub3c4(20 \u00b7 27 \u00b7 35 \u00b7 45km/h)
 function rsCarEtaSec(effM) { var road = Math.max(0, effM) * RS_CAR_ROAD; return Math.round(road / rsCarSpeed(road)); }
+function rsCarEtaRoad(roadM) { var road = Math.max(0, roadM); return Math.round(road / rsCarSpeed(road)); }
+// \u2605 s530 (YJ: "\ucc28\ub7c9 \uc774\ub3d9 \uac70\ub9ac\ub97c \uc9c1\uc120\uc73c\ub85c \ubcf4\ub294 \uac83 \uac19\uc544 \u2014 \uc2e4\uc81c \ub3c4\ub85c \uae30\uc900\uc73c\ub85c"): \ucc28\ub85c \uac00\ub294 \uae38\uc744 \ud55c \ubc88 \ubc1b\uc544(\uc11c\ubc84\uac00 OSRM \uae38\ucc3e\uae30 \u2014 dt.rd = { p:[[\uc704\ub3c4,\uacbd\ub3c4]\u2026] \uac04\ucd94\ub9b0 \uae38, d: \ub3c4\ub85c \uac70\ub9ac m })
+//   \uac78\uc74c\ub9c8\ub2e4 \ub0b4 \uc704\uce58\ub97c \uadf8 \uae38 \uc704\uc5d0 \ub0b4\ub824 \ub0a8\uc740 \ub3c4\ub85c \uac70\ub9ac = \uae38\uc744 \ub530\ub77c \ub0a8\uc740 \uae38\uc774 \u00d7 (\ub3c4\ub85c \uac70\ub9ac \u00f7 \uac04\ucd94\ub9b0 \uae38 \uae38\uc774) + \uae38 \ub05d \u2192 \uacbd\uc720\uc9c0. \uae38\uc5d0\uc11c 300m \ub118\uac8c \ubc97\uc5b4\ub098\uba74 \ub2e4\uc2dc \ubc1b\ub294\ub2e4(dt.rq).
+//   \uae38\uc744 \ubabb \ubc1b\uc558\uac70\ub098 \ubc1b\uae30 \uc804\uc5d0\ub294 \uc608\uc804\ucc98\ub7fc \uc9c1\uc120 \u00d7 1.35. \ub2e4\uc2dc \ubb3b\uae30\ub294 1\ubd84\uc5d0 \ud55c \ubc88(dt.rqAt).
+var RS_CAR_OFF_M = 300, RS_ROAD_RETRY_MS = 60000;
+function rsRoadQuery(req) {
+  if (!req || !req.state || !req.state.dt || !req.state.dt.car || req.state.dt.arr || !isFinite(+req.nowMs)) return null;
+  var st = req.state, dt = st.dt, now = +req.nowMs;
+  if (dt.rd && !dt.rq) return null;
+  if (rsHas(dt.rqAt) && now - +dt.rqAt < RS_ROAD_RETRY_MS) return null;
+  var tg = rsCarTarget(st); if (!tg) return null;
+  var fx = Array.isArray(req.fixes) && req.fixes.length ? req.fixes[req.fixes.length - 1] : (st.trail && st.trail.length ? st.trail[st.trail.length - 1] : null);
+  if (!fx || !rsHas(fx[0]) || !rsHas(fx[1]) || !rsHas(fx[2]) || now - fx[0] > 30000) return null;
+  return { i: dt.i, a: [+fx[1], +fx[2]], b: [+tg.lat, +tg.lng] };
+}
+function rsCarRoadLeft(dt, q, tg) {
+  var rd = dt.rd; if (!rd || !Array.isArray(rd.p) || rd.p.length < 2 || !q) return null;
+  var p = rd.p, kx = 111320 * Math.cos(q[1] * Math.PI / 180), ky = 110540, i, segL = [], tot = 0, best = 1e18, bk = 0, bt = 0;
+  var X = function (pt) { return [(pt[1] - q[2]) * kx, (pt[0] - q[1]) * ky]; };
+  for (i = 1; i < p.length; i++) {
+    var a = X(p[i - 1]), b = X(p[i]), dx = b[0] - a[0], dy = b[1] - a[1], L2 = dx * dx + dy * dy, L = Math.sqrt(L2);
+    segL.push(L); tot += L;
+    var t = L2 > 0 ? Math.max(0, Math.min(1, (-a[0] * dx - a[1] * dy) / L2)) : 0, px = a[0] + t * dx, py = a[1] + t * dy, d = Math.sqrt(px * px + py * py);
+    if (d < best) { best = d; bk = i - 1; bt = t; }
+  }
+  var left = segL[bk] * (1 - bt); for (i = bk + 1; i < segL.length; i++) left += segL[i];
+  var scale = tot > 0 && rd.d > 0 ? Math.max(1, Math.min(1.5, rd.d / tot)) : 1, end = p[p.length - 1], tail = rsHav(end[0], end[1], tg.lat, tg.lng) * RS_CAR_ROAD;
+  var accm = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0;
+  return { m: Math.max(0, left * scale + tail - accm), off: Math.max(0, best - accm) };
+}
 function rsCarTarget(st) {
   var i = st.dt.i, s = rsStopOf(st, i), nodes = (st.eta && st.eta.nodes) || [], n = nodes[i];
   if (!n || !(n.isSub || n.isBus) || !s || !rsHas(s.lat) || !rsHas(s.lng)) return null;
@@ -11241,10 +11271,16 @@ function rsCarMove(dt, tr, now) {
 function rsCarTick(st, tg, tr, now, req, notes) {
   var dt = st.dt, q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr, car: 1, i: tg.i };
   var due = !dt.arr && !!rsDetourQuery({ state: st, nowMs: now });      // s527: \uc774\ubc88 \uac78\uc74c\uc5d0 \uc2dc\uac01\ud45c\ub97c \ubb3c\uc744 \ucc28\ub840\uc600\ub294\uc9c0(\ub2f5\uc774 \uc548 \uc640\ub3c4 1\ubd84\uc740 \ub2e4\uc2dc \ubb3b\uc9c0 \uc54a\uac8c)
+  var rdue = !dt.arr && !!rsRoadQuery({ state: st, nowMs: now, fixes: req && req.fixes }), rr = req && req.road && req.road.i === dt.i ? req.road : null;      // s530: \ub3c4\ub85c \uae38
+  if (rr && Array.isArray(rr.p) && rr.p.length >= 2 && rsHas(rr.d) && +rr.d > 0) { dt.rd = { p: rr.p.slice(0, 400).map(function (x) { return [Math.round(+x[0] * 1e5) / 1e5, Math.round(+x[1] * 1e5) / 1e5]; }), d: Math.round(+rr.d) }; delete dt.rq; }
+  if (rr || rdue) dt.rqAt = now;
   rsCarMove(dt, tr, now);
   if (q) {
     var d = rsHav(q[1], q[2], tg.lat, tg.lng), acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0, eff = Math.max(0, d - acc);
-    info.distM = Math.round(eff); info.etaSec = rsCarEtaSec(eff); dt.ld = info.distM; dt.le = info.etaSec;      // s512: \ud0d1\uc2b9 \uc2dc\ud2b8 \uc904\uc774 \uc4f4\ub2e4
+    var road = rsCarRoadLeft(dt, q, tg);
+    if (road && road.off > RS_CAR_OFF_M) { if (!dt.rq) notes.push('\ucc28\ub85c \uac00\ub294 \uae38\uc5d0\uc11c \ubc97\uc5b4\ub0a8(' + Math.round(road.off) + 'm) \u2014 \uae38 \ub2e4\uc2dc \ubc1b\uae30'); dt.rq = 1; road = null; }
+    var roadM = road ? road.m : eff * RS_CAR_ROAD;
+    info.distM = Math.round(roadM); info.etaSec = rsCarEtaRoad(roadM); dt.ld = info.distM; dt.le = info.etaSec;      // s512: \ud0d1\uc2b9 \uc2dc\ud2b8 \uc904\uc774 \uc4f4\ub2e4 \u00b7 s530: \ub3c4\ub85c \uac70\ub9ac
     if (!dt.arr) rsCarPlan(st, tg, now, req, due && now - q[0] <= 30000, notes);
     if (!dt.arr && eff <= RS_CAR_NEAR_M && now - q[0] <= 30000) { dt.arr = now; dt.eta = now + info.etaSec * 1000; info.arrived = true; notes.push('\uacbd\uc720\uc9c0 500m \uc548(' + tg.name + ' ' + Math.round(eff) + 'm) \u2014 \ub300\uc911\uad50\ud1b5 \uc2dc\uac01 \uacc4\uc0b0'); }
   }
@@ -11281,6 +11317,20 @@ function rsCarPlan(st, tg, now, req, due, notes) {
     dt.sh = want;
   }
   dt.cdep = dep;
+}
+// s530 (YJ \uc0ac\uc9c4: \ucc28\ub7c9 \uc774\ub3d9 \uc911 \uacbd\uc720\uc9c0 \ub4a4 \uc2dc\uac01\uc774 16:35 \u00b7 16:35 \u00b7 16:35 \ub85c \uac19\uc558\ub2e4): \ucc28\ub85c \uac00\ub294 \ub3d9\uc548 \ub3c4\ucc29 \uc2dc\uac01 \uc5d4\uc9c4(ride-eta)\uc740 \uc0ac\ub78c\uc774 \ucc28\uc5d0 \ud0c4 \uc904 \ubaa8\ub974\uace0
+//   \uc9c0\uae08 \uc704\uce58\ub85c \uc9c0\ud558\ucca0 \uc2dc\uac01\uc744 \ub2e4\uc2dc \uacc4\uc0b0\ud55c\ub2e4 \u2192 \uacbd\uc720\uc9c0\ubd80\ud130 \ub4a4\ub294 rsCarPlan \uc774 \ub9de\ucdb0 \ub454 \uacc4\ud68d \uc2dc\uac01(planMin)\uc744 \uadf8\ub300\ub85c \uc4f4\ub2e4.
+function rsCarEtaFix(st, r, now) {
+  var dt = st.dt; if (!dt || !dt.car || !r || !r.etaMs) return;
+  var eta = st.eta, nodes = eta.nodes || [], tz = eta.tzOffsetMin != null && isFinite(+eta.tzOffsetMin) ? +eta.tzOffsetMin : 540, d0 = Math.floor((now + tz * 60000) / 86400000) * 86400000 - tz * 60000, j;
+  for (j = dt.i; j < nodes.length && j < r.etaMs.length; j++) {
+    var n = nodes[j]; if (!n || !rsHas(n.planMin)) continue;
+    var ms = d0 + (+n.planMin) * 60000;
+    while (ms < now - 43200000) ms += 86400000;
+    while (ms > now + 43200000) ms -= 86400000;
+    r.etaMs[j] = ms;
+    if (r.arr) { var m = Math.floor(((ms + tz * 60000) / 60000) % 1440 + 1440) % 1440, h = Math.floor(m / 60), mi = m % 60; r.arr[j] = (h < 10 ? '0' : '') + h + ':' + (mi < 10 ? '0' : '') + mi; }
+  }
 }
 function rsCarEnd(st, tg, now, tt, notes) {
   var eta = st.eta, nodes = eta.nodes || [], bi = tg.i, dt = st.dt || {}, j, tz = eta.tzOffsetMin != null && isFinite(+eta.tzOffsetMin) ? +eta.tzOffsetMin : 540;
@@ -12648,6 +12698,7 @@ function rideStandby(req) {
   var fired = (st.fired = st.fired || {});
   var r = rsEtaFn()(ein);
   if (!r || !r.etaMs) return { v: 1, state: st, ongoing: { title: O.ongoingTitle, text: '' }, alert: null, done: false, nextMs: O.stepMs, notes: ['\ub3c4\ucc29 \uc2dc\uac01 \uacc4\uc0b0 \uc2e4\ud328'] };
+  rsCarEtaFix(st, r, now);
   st.etaMs = r.etaMs;
   if (r.xfer) eta.prevXfer = r.xfer; else delete eta.prevXfer;      // s456: \ud658\uc2b9 \uc9c0\ud558\ucca0 \ud310\ub2e8(\uadf8 \uc5f4\ucc28 \uadf8\ub300\ub85c/\ub2e4\uc74c \uc5f4\ucc28)\uc744 \ub2e4\uc74c \uac78\uc74c\uc5d0 \ub418\ub3cc\ub824 \uc900\ub2e4(\ub4a4\uc9d1\ud798 \ubc29\uc9c0)
   try { rsMonoPos(st, r, now, notes); } catch (eMk) { notes.push('\ub9c8\ucee4 \ubcf4\uc815 \uc2e4\ud328: ' + (eMk && eMk.message)); }
@@ -12780,16 +12831,31 @@ function handleRideStandby(request, env) {
     };
     // \ud0d1\uc2b9 \ubc84\ud2bc\uc744 \ub20c\ub800\uace0 \uc9c0\ud558\ucca0 \uad6c\uac04\uc774\uba74 \uc2dc\uac01\ud45c(\ubc29\uae08 \ub5a0\ub09c \ucc28 \u00b7 \ub2e4\uc74c \ucc28)\ub97c \uc77d\uc5b4 \ubd99\uc778\ub2e4 \u2014 \uc2dc\uac01\ud45c\ub97c \ubabb \ubd88\ub7ec\uc640\ub3c4 \uadf8\ub0e5 \ub204\ub978 \uc2dc\uac01\uc73c\ub85c \ud655\uc815\ud55c\ub2e4
     // \u2605 s192: \uac19\uc740 \ub54c\uc5d0 \uc11c\uc6b8 \uc2e4\uc2dc\uac04 \ub3c4\ucc29\uc815\ubcf4\ub3c4 \ubc1b\ub294\ub2e4(\ucd5c\ub300 RS_LIVE_MS) \u2014 \ubc1b\uc73c\uba74 \uc2dc\uac01\ud45c\ubcf4\ub2e4 \uba3c\uc800 \uc4f0\uace0, \ubabb \ubc1b\uc73c\uba74 \uc2dc\uac01\ud45c \uadf8\ub300\ub85c
-    var pq = typeof ntEnsure === 'function' ? rsPressQuery(body) : null;
-    var dq = typeof ntEnsure === 'function' && !pq ? rsDetourQuery(body) : null;        // s229: \uc5ed\uae4c\uc9c0 \uc774\ub3d9\uc73c\ub85c \uc5ed\uc5d0 \ub2ff\uc740 \uac78\uc74c \u2014 \uac00\uc7a5 \ube60\ub978 \uc5f4\ucc28\ub97c \uc2dc\uac01\ud45c\uc5d0\uc11c \ud55c \ubc88 \uc77d\ub294\ub2e4
-    if (dq) return Promise.resolve().then(function () { return ntEnsure(env); }).then(function (nt) { rsAttachDetourTT(body, nt); }, function () { }).then(function () { return run(); }, function () { return run(); });
-    if (pq) {
-      var pTT = Promise.resolve().then(function () { return ntEnsure(env); }).then(function (nt) { rsAttachPressTT(body, nt); }, function () { });
-      var pLV = rsFetchSeoulArrivals(env, pq).then(function (list) { return list; }, function () { return null; });
-      return Promise.all([pTT, pLV]).then(function (r) { rsAttachPressLive(body, r[1]); return run(); }, function () { return run(); });
-    }
-    return run();
+    var rq = rsRoadQuery(body);                                                            // s530: \ucc28\ub85c \uac00\ub294 \uae38(\ub3c4\ub85c)\uc744 \ud55c \ubc88 \ubc1b\ub294\ub2e4 \u2014 \ubabb \ubc1b\uc73c\uba74 \uc9c1\uc120 \u00d7 1.35 \uadf8\ub300\ub85c
+    if (rq) return rsFetchRoad(rq).then(function (x) { body.road = x ? { i: rq.i, d: x.d, s: x.s, p: x.p } : { i: rq.i, fail: 1 }; }, function () { body.road = { i: rq.i, fail: 1 }; }).then(function () { return rsAfterRoad(body, run, env); });
+    return rsAfterRoad(body, run, env);
   }, function () { return new Response(JSON.stringify({ error: '\uc694\uccad\uc744 \uc77d\uc9c0 \ubabb\ud568' }), { status: 400, headers: H }); });
+}
+function rsFetchRoad(q) {
+  var url = 'https://router.project-osrm.org/route/v1/driving/' + q.a[1] + ',' + q.a[0] + ';' + q.b[1] + ',' + q.b[0] + '?overview=simplified&geometries=geojson';
+  var to = new Promise(function (res) { setTimeout(function () { res(null); }, 3500); });
+  var f = fetch(url, { headers: { 'User-Agent': 'gildongmu-route-v2/1.0' } }).then(function (r) { return r.ok ? r.json() : null; }).then(function (j) {
+    var rt = j && j.code === 'Ok' && j.routes && j.routes[0];
+    if (!rt || !rt.geometry || !Array.isArray(rt.geometry.coordinates) || !(rt.distance > 0)) return null;
+    return { d: rt.distance, s: rt.duration, p: rt.geometry.coordinates.slice(0, 400).map(function (c) { return [c[1], c[0]]; }) };
+  }).catch(function () { return null; });
+  return Promise.race([f, to]);
+}
+function rsAfterRoad(body, run, env) {
+  var pq = typeof ntEnsure === 'function' ? rsPressQuery(body) : null;
+  var dq = typeof ntEnsure === 'function' && !pq ? rsDetourQuery(body) : null;        // s229: \uc5ed\uae4c\uc9c0 \uc774\ub3d9\uc73c\ub85c \uc5ed\uc5d0 \ub2ff\uc740 \uac78\uc74c \u2014 \uac00\uc7a5 \ube60\ub978 \uc5f4\ucc28\ub97c \uc2dc\uac01\ud45c\uc5d0\uc11c \ud55c \ubc88 \uc77d\ub294\ub2e4
+  if (dq) return Promise.resolve().then(function () { return ntEnsure(env); }).then(function (nt) { rsAttachDetourTT(body, nt); }, function () { }).then(function () { return run(); }, function () { return run(); });
+  if (pq) {
+    var pTT = Promise.resolve().then(function () { return ntEnsure(env); }).then(function (nt) { rsAttachPressTT(body, nt); }, function () { });
+    var pLV = rsFetchSeoulArrivals(env, pq).then(function (list) { return list; }, function () { return null; });
+    return Promise.all([pTT, pLV]).then(function (r) { rsAttachPressLive(body, r[1]); return run(); }, function () { return run(); });
+  }
+  return run();
 }
 
 
