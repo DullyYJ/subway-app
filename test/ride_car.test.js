@@ -107,5 +107,30 @@ t('s530 차로 가는 동안 경유지부터 뒤 시각은 맞춰 둔 계획 시
     const em = st.etaMs; for (let j = 6; j < em.length; j++) assert.ok(em[j] > em[j - 1], k + ': ' + j + ' 시간순 ' + em.slice(5).map(x => new Date(x + 9 * 3600e3).toISOString().slice(11, 16)).join(' '));
   }
 });
-console.log('ride_car: pass ' + pass + ' fail ' + fail);
-process.exit(fail ? 1 : 0);
+// s531: 한번 받은 도로는 경유지마다 저장해 두고, 지금 위치가 그 길에서 150m 안이면 다시 받지 않고 쓴다
+const mkDB = () => { const m = new Map(); return { m, prepare: (sql) => ({ bind: (...a) => ({ first: async () => /SELECT/.test(sql) ? (m.has(a[0]) ? { v: m.get(a[0]) } : null) : null, run: async () => { if (/INSERT/.test(sql)) m.set(a[0], a[1]); else if (/UPDATE/.test(sql)) m.set(a[2], a[0]); } }), run: async () => {} }) }; };
+const roadP = [[37.5955, 126.6735], [37.58, 126.68], [37.565, 126.70], [37.5381, 126.7186]];
+const runAsync = async () => {
+  const day = 86400000, now = Date.UTC(2026, 11, 11);
+  assert.strictEqual(E.rsRoadKey([37.538149, 126.718611]), 'road:37.5381,126.7186');
+  assert.ok(E.rsRoadPick([{ d: 9940, s: 900, p: roadP, t: now }], [37.5801, 126.6803], now), '길 위(출발점 아님)에서도 저장된 길 사용');
+  assert.ok(!E.rsRoadPick([{ d: 9940, s: 900, p: roadP, t: now }], [37.60, 126.72], now), '길에서 멀면 사용 안 함');
+  assert.ok(!E.rsRoadPick([{ d: 9940, s: 900, p: roadP, t: now - 61 * day }], [37.58, 126.68], now), '60일 넘은 길 버림');
+  let L = []; for (let k = 0; k < 10; k++) L = E.rsRoadPut(L, { d: 1000 + k, s: 100, p: roadP }, now + k);
+  assert.strictEqual(L.length, 8); assert.strictEqual(L[0].d, 1009);
+  const og = global.fetch; let calls = 0;
+  global.fetch = async () => { calls++; return { ok: true, json: async () => ({ code: 'Ok', routes: [{ distance: 9940, duration: 900, geometry: { coordinates: roadP.map(x => [x[1], x[0]]) } }] }) }; };
+  try {
+    const env = { DB: mkDB() }, q1 = { i: 5, a: [37.5955, 126.6735], b: [37.5381, 126.7186] };
+    const x1 = await E.rsRoadGet(env, q1, now); assert.ok(x1 && x1.d === 9940 && calls === 1, 'first fetch');
+    const x2 = await E.rsRoadGet(env, { i: 5, a: [37.5651, 126.7001], b: q1.b }, now + 1000); assert.ok(x2 && x2.d === 9940 && calls === 1, '저장된 길 재사용(받지 않음)');
+    await E.rsRoadGet(env, { i: 5, a: [37.62, 126.65], b: q1.b }, now + 2000); assert.strictEqual(calls, 2, '길 밖이면 새로 받음');
+    assert.strictEqual(JSON.parse(env.DB.m.get('road:37.5381,126.7186')).length, 2);
+    const x3 = await E.rsRoadGet({}, q1, now); assert.ok(x3 && calls === 3, 'DB 없으면 그냥 받음');
+    const bad = { DB: { prepare: () => ({ run: async () => { throw new Error('x'); }, bind: () => ({ first: async () => { throw new Error('x'); }, run: async () => { throw new Error('x'); } }) }) } };
+    const x4 = await E.rsRoadGet(bad, q1, now); assert.ok(x4 && calls === 4, 'DB 오류면 그냥 받음');
+    pass++; console.log('  ok  ', 's531 도로 길 저장 · 재사용 · 8개 · 60일 · DB 없거나 오류면 그냥 받기');
+  } catch (e) { fail++; console.log('  FAIL', 's531 도로 길 저장', '\n      ', String(e && e.stack).split('\n').slice(0, 3).join(' | ')); }
+  finally { global.fetch = og; }
+};
+runAsync().then(() => { console.log('ride_car: pass ' + pass + ' fail ' + fail); process.exit(fail ? 1 : 0); });
