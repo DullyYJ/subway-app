@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-11s531";
+var ENGINE_VERSION = "route-v2-2026-12-11s532";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -21918,6 +21918,10 @@ function rheadTrkCells(pts, th, ea) {
       c.t = (pt.ld && pt.ldRole === 'arr' && pt.ldDur) ? at + ' \u00b7 \ucd1d ' + pt.ldDur : at; c.tc = pt.ld ? 'gold' : 'sub'; c.ts = pt.ld ? 10 : 9; c.tb = true; }
     c.ti = myTi;
     if (!walk && pt.lpb != null) c.lp = { a: 'call', v: 'bp.lp.' + pt.lpb };      // s508 (YJ: \ubc84\uc2a4 \ud0c0\ub294 \uc815\ub958\uc7a5 \uc6d0\uc744 1~2\ucd08 \uafb9 \ub204\ub974\uba74 \ud0c8 \ubc84\uc2a4\ub97c \ub2e4\uc2dc \uace0\ub974\uac8c): \ubc84\uc2a4 \uad6c\uac04 \ubc88\ud638(0\ubd80\ud130) \u2014 \uc571\uc740 \uafb9 \ub204\ub984\ub9cc \uc7ac\uc11c \uc774 \ud589\ub3d9\uc744 \ubcf4\ub0b8\ub2e4
+    else if (!walk && pi !== 0 && pt.la != null && pt.lo != null && pt.nm) {      // s532 (YJ: \ucd9c\ubc1c\uc9c0\ub97c \ube80 \uacbd\uc720\uc9c0 \uc6d0\uc744 2.5\ucd08 \uafb9 \ub204\ub974\uba74 \uc6d0\uc774 \ucee4\uc9c0\uba70 \uc67c\ucabd [\ub9db\uc9d1 \ubcf4\uae30] \u00b7 \uc624\ub978\ucabd [\ubaa9\uc801\uc9c0\ub85c \ubcc0\uacbd]): \uc571\uc740 \ub20c\ub9bc \uc2dc\uac04 \u00b7 \uadf8\ub9bc\ub9cc
+      var qid = Number(pt.la).toFixed(6) + ',' + Number(pt.lo).toFixed(6) + ',' + (pt.sty === 1 ? 's' : 'b') + ',' + String(pt.lineNm || '').replace(/[,|]/g, '').slice(0, 30);
+      c.lq = { f: { a: 'call', v: 'nd.food', id: qid, t: String(pt.nm).slice(0, 40) }, d: { a: 'call', v: 'nd.dest', id: qid, t: String(pt.nm).slice(0, 40) } };
+    }
     cells.push(c);
   });
   return cells;
@@ -22035,7 +22039,7 @@ function rheadTrackScreen(inp) {
   if (mk) {
     node.mk = mk;
     var here = mk.r >= mk.hh ? mk.t : mk.f;                    // \uc6f9 htl-passed \u00b7 htl-gps-here: \uc2dc\uac04 \uae30\uc900\uc740 \uc5ed\uc5d0 90% \ub2e4\uac00\uac00\uc57c \ub2e4\uc74c \uce78\uc73c\ub85c \ub118\uc5b4\uac04\ub2e4(\ucd9c\ubc1c \uce78\uc740 \uac74\ub4dc\ub9ac\uc9c0 \uc54a\ub294\ub2e4)
-    if (here > 0 && here < cells.length) { for (var pi2 = 0; pi2 < here; pi2++) { cells[pi2].ps = true; delete cells[pi2].lp; } cells[here].hr = true; }      // s508: \uc9c0\ub09c \uce78\uc740 \ub2e4\uc2dc \uace0\ub974\uc9c0 \uc54a\ub294\ub2e4 \u00b7 s257 (YJ: \uccab \uc5ed\u00b7\uc815\ub958\uc7a5\ub3c4 \uc9c0\ub098\uac00\uba74 \ud68c\uc0c9) \u2014 \ucd9c\ubc1c \uce78\ub3c4 \ub9c8\ucee4\uac00 \uc9c0\ub098\uac00\uba74 \ud68c\uc0c9
+    if (here > 0 && here < cells.length) { for (var pi2 = 0; pi2 < here; pi2++) { cells[pi2].ps = true; delete cells[pi2].lp; delete cells[pi2].lq; } cells[here].hr = true; }      // s508: \uc9c0\ub09c \uce78\uc740 \ub2e4\uc2dc \uace0\ub974\uc9c0 \uc54a\ub294\ub2e4 \u00b7 s257 (YJ: \uccab \uc5ed\u00b7\uc815\ub958\uc7a5\ub3c4 \uc9c0\ub098\uac00\uba74 \ud68c\uc0c9) \u2014 \ucd9c\ubc1c \uce78\ub3c4 \ub9c8\ucee4\uac00 \uc9c0\ub098\uac00\uba74 \ud68c\uc0c9
   }
   var out = { ok: true, v: 1, screen: 'rhead', cover: 'tab', bg: 'card', head: [node], body: [{ t: 'spacer', h: 0 }], info: { part: 'k', n: cells.length, w: w } };
   out.rev = 'r' + RHEAD_SCREEN_V + 'k:' + rheadHash(JSON.stringify(cells) + (mk ? JSON.stringify(mk) : ''));

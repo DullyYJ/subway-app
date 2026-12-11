@@ -597,6 +597,10 @@ function rheadTrkCells(pts, th, ea) {
       c.t = (pt.ld && pt.ldRole === 'arr' && pt.ldDur) ? at + ' · 총 ' + pt.ldDur : at; c.tc = pt.ld ? 'gold' : 'sub'; c.ts = pt.ld ? 10 : 9; c.tb = true; }
     c.ti = myTi;
     if (!walk && pt.lpb != null) c.lp = { a: 'call', v: 'bp.lp.' + pt.lpb };      // s508 (YJ: 버스 타는 정류장 원을 1~2초 꾹 누르면 탈 버스를 다시 고르게): 버스 구간 번호(0부터) — 앱은 꾹 누름만 재서 이 행동을 보낸다
+    else if (!walk && pi !== 0 && pt.la != null && pt.lo != null && pt.nm) {      // s532 (YJ: 출발지를 뺀 경유지 원을 2.5초 꾹 누르면 원이 커지며 왼쪽 [맛집 보기] · 오른쪽 [목적지로 변경]): 앱은 눌림 시간 · 그림만
+      var qid = Number(pt.la).toFixed(6) + ',' + Number(pt.lo).toFixed(6) + ',' + (pt.sty === 1 ? 's' : 'b') + ',' + String(pt.lineNm || '').replace(/[,|]/g, '').slice(0, 30);
+      c.lq = { f: { a: 'call', v: 'nd.food', id: qid, t: String(pt.nm).slice(0, 40) }, d: { a: 'call', v: 'nd.dest', id: qid, t: String(pt.nm).slice(0, 40) } };
+    }
     cells.push(c);
   });
   return cells;
@@ -714,7 +718,7 @@ function rheadTrackScreen(inp) {
   if (mk) {
     node.mk = mk;
     var here = mk.r >= mk.hh ? mk.t : mk.f;                    // 웹 htl-passed · htl-gps-here: 시간 기준은 역에 90% 다가가야 다음 칸으로 넘어간다(출발 칸은 건드리지 않는다)
-    if (here > 0 && here < cells.length) { for (var pi2 = 0; pi2 < here; pi2++) { cells[pi2].ps = true; delete cells[pi2].lp; } cells[here].hr = true; }      // s508: 지난 칸은 다시 고르지 않는다 · s257 (YJ: 첫 역·정류장도 지나가면 회색) — 출발 칸도 마커가 지나가면 회색
+    if (here > 0 && here < cells.length) { for (var pi2 = 0; pi2 < here; pi2++) { cells[pi2].ps = true; delete cells[pi2].lp; delete cells[pi2].lq; } cells[here].hr = true; }      // s508: 지난 칸은 다시 고르지 않는다 · s257 (YJ: 첫 역·정류장도 지나가면 회색) — 출발 칸도 마커가 지나가면 회색
   }
   var out = { ok: true, v: 1, screen: 'rhead', cover: 'tab', bg: 'card', head: [node], body: [{ t: 'spacer', h: 0 }], info: { part: 'k', n: cells.length, w: w } };
   out.rev = 'r' + RHEAD_SCREEN_V + 'k:' + rheadHash(JSON.stringify(cells) + (mk ? JSON.stringify(mk) : ''));
