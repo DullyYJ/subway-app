@@ -66,7 +66,7 @@ public class RideLocalJvmTest {
             diffs = 0; samples.clear();
             try { cmp(ScreenCore.parse(resp), RideStandbyJ.rideStandby(stdIns.get(k)), "step"); } catch (Throwable t) { f += bad("parse " + t); }
             if (diffs != 0) f += bad("step 결과가 엔진과 다르다 #" + k + " " + samples);
-            boolean press = "press".equals(stdIns.get(k).get("act")), dq = RideStandbyJ.detourQuery(stdIns.get(k)) != null, q = RideStandbyJ.pressQuery(stdIns.get(k)) != null || dq;      // s527: 차로 가는 동안 1분마다 시각표(detourQuery)도 서버를 부른다
+            boolean press = "press".equals(stdIns.get(k).get("act")), dq = RideStandbyJ.detourQuery(stdIns.get(k)) != null || RideStandbyJ.roadQuery(stdIns.get(k)) != null, q = RideStandbyJ.pressQuery(stdIns.get(k)) != null || dq;      // s527: 차로 가는 동안 1분마다 시각표(detourQuery)도 서버를 부른다
             if (RideLocal.needsTable(body) != q) f += bad("needsTable 이 pressQuery · detourQuery 와 다르다 #" + k);
             if (!press && !dq && RideLocal.needsTable(body)) f += bad("press · 시각표 아닌 걸음이 서버를 부른다 #" + k);
         }
