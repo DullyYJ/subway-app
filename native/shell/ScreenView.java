@@ -1848,6 +1848,10 @@ public class ScreenView extends View {
         ty += 20f;
         if (it.t1.length() > 0) { setText(ScreenCore.BR_ID, false, pal[R_SUB]); cv.drawText(it.t1, bx, base(ty + 3f, 15f, 0), tp); ty += 18f; }
         for (int i = 0; i < it.sa.length; i++) { setText(ScreenCore.BR_NOTE, true, "me".equals(it.ck[i]) ? C_ME : C_NA); cv.drawText(it.sa[i], bx, base(ty, 17f, 0), tp); ty += 17f; }
+        if (it.brTm.length() > 0) {                                                                          // s528: 기준 정류장에서 걸리는 시간 — [선택] 왼쪽에 오른쪽 맞춤
+            setText(ScreenCore.BR_TM, true, it.top ? C_ME : pal[R_TEXT]); tp.setTextAlign(Paint.Align.RIGHT);
+            cv.drawText(it.brTm, (it.label.length() > 0 ? it.sx : x + w - ScreenCore.BR_PADX) - 6f, base(cy - 9f, 18f, 0), tp); tp.setTextAlign(Paint.Align.LEFT);
+        }
         if (it.label.length() > 0) {
             if ("s".equals(it.tag)) { pill(cv, it.sx, cy - 9f, it.sw, 18f, alpha(C_DOWN, 0.22f), 0); setText(ScreenCore.BR_LAB, true, 0xFFC77700); }
             else setText(ScreenCore.BR_LAB, true, alpha(C_NA, 0.9f));

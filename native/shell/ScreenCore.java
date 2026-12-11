@@ -967,6 +967,7 @@ public final class ScreenCore {
             n.value = optStr(m, "k", "na", 4); n.ci = Math.round(optNum(m, "i", 0f, 0f, 1000f)); n.name = optStr(m, "nm", "", 60); n.label = optStr(m, "id", "", 20);
             n.hint = optStr(m, "fl", "", 2); n.big = optNum(m, "ar", 0f, 0f, 1f) > 0f; n.badge = optStr(m, "mk", "", 4);
             n.on = optNum(m, "here", 0f, 0f, 1f) > 0f; n.mine = optNum(m, "mine", 0f, 0f, 1f) > 0f; n.tag = optStr(m, "ps", "", 1); n.sub = optStr(m, "lab", "", 10);
+            n.s = optStr(m, "tm", "", 12);                                                                    // s528: 기준 정류장에서 여기까지 걸리는 시간(엔진이 정한 글)
             n.act = act(m.get("act"), true);
             Object no = m.get("notes");
             if (no != null) for (Object x : asArr(no, "brs.notes")) {
@@ -1220,7 +1221,7 @@ public final class ScreenCore {
 
     /** 노선 상세(웹 .brs-*): 머리 52 · 제목 · 구간 머리 34 · 회차 28 · 정류장 줄 56+ (레일 폭 5 · 점 9 · 버스 21 · 내 위치 15). */
     public static final float BR_HEAD_H = 52f, BR_BADGE_H = 28f, BR_PADX = 16f, BR_TIT = 14f, BR_CHIP = 11.5f, BR_CHIP_PX = 9f, BR_CHIP_PY = 4f, BR_CHIP_GAP = 6f,
-            BR_SEC_H = 34f, BR_TURN_H = 34f, BR_ROW_MIN = 56f, BR_ROW_PY = 10f, BR_NAME = 15f, BR_ID = 11.5f, BR_NOTE = 12f, BR_RAIL_X = 26f, BR_BODY_X = 48f, BR_LAB = 11f;
+            BR_SEC_H = 34f, BR_TURN_H = 34f, BR_ROW_MIN = 56f, BR_ROW_PY = 10f, BR_NAME = 15f, BR_ID = 11.5f, BR_NOTE = 12f, BR_RAIL_X = 26f, BR_BODY_X = 48f, BR_LAB = 11f, BR_TM = 12f;
     public static final String BC_RETRY = "\uB2E4\uC2DC \uC2DC\uB3C4 \u203A";                     // '다시 시도 ›'
     public static final float BC_RAD = 18f, BC_PADX = 16f, BC_PADT = 16f, BC_PADB = 12f, BC_NAME = 17f, BC_NAME_LH = 1.3f, BC_BADGE = 21f, BC_BADGE_GAP = 7f, BC_ORIG = 11f, BC_LM = 11f, BC_LM_LH = 1.4f,  BC_DIST = 11f, BC_DIST_PX = 9f, BC_DIST_H = 20f,
             BC_GAP = 8f, BC_EDIT_W = 18f, BC_STAR_W = 24f, BC_X_W = 20f, BC_MAP_W = 19f, BC_ROW_PY = 11f, BC_ROW_PX = 14f, BC_ROW_GAP = 10f, BC_NO = 17f, BC_NO_LH = 1.1f, BC_DIR = 11f, BC_ARR = 14f, BC_ARR_LH = 1.3f,
@@ -1262,6 +1263,7 @@ public final class ScreenCore {
     /** 그릴 조각 하나. 좌표는 속한 영역(머리 또는 본문) 안의 dp. */
     public static final class Item {
         public int kind;
+        public String brTm = "";                           // s528: 노선 상세 정류장 줄 — 기준 정류장에서 여기까지 걸리는 시간
         public List<Item> rows; public float pickMax;     // pickl: 고르기 목록의 줄들(칸 안 좌표) · 줄 높이 · 안에서 밀 수 있는 최대 거리
         public boolean fold, open; public int onIdx; public float collH, openH;       // pickl 접기(s307): 접을 수 있나 · 펼쳐 있나 · 고른 줄 번호 · 접힌 높이 · 펼친 높이
         public float x, y, w, h;
@@ -1895,12 +1897,13 @@ public final class ScreenCore {
         it.dk = "s"; it.value = n.value; it.ti = n.ci; it.go = n.hint; it.pub = n.big; it.badge = n.badge; it.on = n.on; it.top = n.mine; it.tag = n.tag; it.label = n.sub;
         it.t1 = n.label;
         float labW = m.width(n.sub, BR_LAB, true) + 16f; it.sw = labW; it.sx = ox + w - BR_PADX - labW;
-        float nameW = Math.max(40f, it.sx - 8f - (ox + BR_BODY_X));
+        it.brTm = n.s == null ? "" : n.s; float tmW = it.brTm.length() > 0 ? m.width(it.brTm, BR_TM, true) + 10f : 0f;      // s528: 걸리는 시간은 [선택] 왼쪽
+        float nameW = Math.max(40f, it.sx - 8f - tmW - (ox + BR_BODY_X));
         it.lines = new String[] { ellipsize(n.name, nameW, BR_NAME, true, m) }; it.size = BR_NAME;
         int nc = n.items.size();
         it.sa = new String[nc]; it.ck = new String[nc];
         float noteW = Math.max(40f, w - BR_BODY_X - BR_PADX);
-        StringBuilder sg = new StringBuilder("s|").append(n.ci).append('|').append(n.name).append('|').append(n.badge).append(n.on ? "h" : "").append(n.mine ? "m" : "").append('|').append(n.tag).append('|').append(n.sub);
+        StringBuilder sg = new StringBuilder("s|").append(n.ci).append('|').append(n.name).append('|').append(n.badge).append(n.on ? "h" : "").append(n.mine ? "m" : "").append('|').append(n.tag).append('|').append(n.sub).append('|').append(it.brTm);
         for (int i = 0; i < nc; i++) { it.sa[i] = ellipsize(n.items.get(i).s, noteW, BR_NOTE, true, m); it.ck[i] = n.items.get(i).value; sg.append('|').append(it.sa[i]); }
         float bodyH = 20f + (n.label.length() > 0 ? 3f + 15f : 0f) + nc * 17f;
         it.h = Math.max(BR_ROW_MIN, BR_ROW_PY * 2f + bodyH) + 1f;

@@ -3987,7 +3987,9 @@ public class ShellActivity extends Activity {
     // ═════════════ 노선 상세(웹 busRouteModal): 정류장 줄 + 지금 버스 위치 ═════════════
     // 정류장 목록은 한 번 받으면 7일 동안 기기에 두고(바로 그린다), 버스 위치는 항상 새로 받은 값만 보인다(8초마다 · 이 화면이 앞에 있을 때만).
     // 새 화면이 와도 모양이 같으면 바뀐 줄만 다시 그린다(ScreenView.dirtyOnly). 화면을 벗어나거나 앱이 뒤로 가면 타이머는 즉시 멈춘다.
-    private static final long BR_POLL_MS = 8000L, BR_CACHE_MS = 7L * 24L * 3600000L;
+    // s529 (YJ: 버스 위치를 볼 때 API 를 계속 받으면 낭비 — 거리 · 속도로 알아서 옮겨): 위치 API 는 1분에 한 번(새로고침 단추는 바로) ·
+    //   그 사이 10초마다 받은 위치를 그대로 엔진에 보내 받은 뒤 지난 시간만큼 버스를 앞으로 옮긴 화면만 다시 받는다(공공 API 는 부르지 않는다).
+    private static final long BR_POLL_MS = 60000L, BR_TICK_MS = 10000L, BR_CACHE_MS = 7L * 24L * 3600000L;
     private volatile int brGen; private boolean brShown, brBusy, brTicking, brKeep; private long brAt, brBusyAt;
     private boolean brAlive(int gen) { return gen == brGen && sheet != null && sheet.isShowing() && ShellCore.S_MAPBR.equals(sheetName); }
     private boolean brShowing() { return resumed && brAlive(brGen); }
@@ -3996,12 +3998,13 @@ public class ShellActivity extends Activity {
         brTicking = false;
         if (!brShowing()) return;                                                       // 앞에 없으면 다시 걸지 않는다 — 돌아오면 brResume 이 건다
         if (brBusy && System.currentTimeMillis() - brBusyAt < 20000L) { brArm(); return; }
-        brPoll(); brArm();
+        if (System.currentTimeMillis() - brAt >= BR_POLL_MS) brPoll(); else brRound(brGen, false);       // s529: 1분이 안 됐으면 위치는 그대로 두고 옮긴 화면만
+        brArm();
     } };
-    private void brArm() { if (!brTicking && brShowing()) { brTicking = true; main.postDelayed(brTick, BR_POLL_MS); } }
+    private void brArm() { if (!brTicking && brShowing()) { brTicking = true; main.postDelayed(brTick, BR_TICK_MS); } }
     private void brResume() {
         if (!brShowing()) return;
-        if (System.currentTimeMillis() - brAt > BR_POLL_MS) brPoll();
+        if (System.currentTimeMillis() - brAt > BR_POLL_MS) brPoll(); else brRound(brGen, false);
         brArm();
     }
     private void brPoll() { map.dropPositions(); brBusy = true; brBusyAt = System.currentTimeMillis(); brAt = brBusyAt; brFlight.remove("gp"); brFlight.remove("tp"); brRound(brGen, true); }

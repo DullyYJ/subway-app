@@ -713,7 +713,12 @@ public final class MapCore {
     /** 7일 캐시에서 되살린 정류장 목록(엔진이 준 모양 그대로): 있으면 정류장을 기다리지 않고 바로 그린다. */
     public void useCachedStations(String stnJson, String via, String cc) { brStnJson = stnJson == null ? "" : stnJson; brVia = via == null ? "" : via; brCc = cc == null ? "" : cc; }
     public void dropPositions() { brRes.remove("gp"); brRes.remove("tp"); brNeed.clear(); }
-    public void addBrRes(String k, String body) { if (k != null && k.matches("[a-z]{2}")) brRes.put(k, body == null ? "" : (body.length() > 200000 ? body.substring(0, 200000) : body)); }
+    /** s529: 버스 위치를 받은 시각 — 그 뒤로 지난 초(el)를 엔진에 보내면 엔진이 거리 · 속도로 버스를 앞으로 옮겨 그린다(위치 API 는 1분에 한 번). */
+    public long brPosAt;
+    public void addBrRes(String k, String body) {
+        if (k != null && k.matches("[a-z]{2}")) brRes.put(k, body == null ? "" : (body.length() > 200000 ? body.substring(0, 200000) : body));
+        if ("gp".equals(k) || "tp".equals(k)) brPosAt = System.currentTimeMillis();
+    }
     public String brRequest(int cap, String theme) {
         StringBuilder b = new StringBuilder("{\"cap\":").append(cap).append(",\"f\":{\"part\":\"br\",\"th\":").append(ShellCore.q(theme(theme)));
         b.append(",\"br\":{\"rid\":").append(ShellCore.q(brRid)).append(",\"no\":").append(ShellCore.q(brNo)).append(",\"tp\":").append(ShellCore.q(brTp)).append(",\"src\":").append(ShellCore.q(brSrc));
@@ -722,6 +727,7 @@ public final class MapCore {
         if (brMe != null) b.append(",\"me\":[").append(brMe[0]).append(',').append(brMe[1]).append(']');
         if (brStnJson.length() > 0) b.append(",\"stn\":").append(brStnJson).append(",\"via\":").append(ShellCore.q(brVia));
         b.append(",\"sel\":").append(brSel);
+        if (brPosAt > 0L && (brRes.containsKey("gp") || brRes.containsKey("tp"))) b.append(",\"el\":").append(Math.max(0L, Math.min(600L, (System.currentTimeMillis() - brPosAt) / 1000L)));
         if (pkName.length() > 0) b.append(",\"pk\":{\"n\":").append(ShellCore.q(pkName)).append(",\"i\":").append(ShellCore.q(pkId)).append('}');
         b.append(",\"res\":{");
         boolean first = true;
