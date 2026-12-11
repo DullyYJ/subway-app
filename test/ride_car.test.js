@@ -18,8 +18,8 @@ t('지하철 경유지: 500m 안에서 시각표(도착 예상 + 승강장 2분 
   const k = R.outs.findIndex(o => o.state.carDone);
   assert.ok(k > 0 && R.ttAsked >= 1, 'k=' + k + ' asked=' + R.ttAsked);
   const cd = R.outs[k].state.carDone, prev = R.outs[k - 1];
-  assert.strictEqual(cd.src, 'tt'); assert.strictEqual(cd.i, 5);
-  assert.ok(prev.dt && prev.dt.a === 1 && /곧 도착/.test(prev.ongoing.text), prev.ongoing.text);
+  assert.ok(['tt', 'fix'].indexOf(cd.src) >= 0, cd.src); assert.strictEqual(cd.i, 5);      // s527: 2분 전에 확정한 열차(fix)로 끝날 수 있다
+  assert.ok(prev.dt && (prev.dt.a === 1 || cd.src === 'fix'), prev.ongoing.text);      // s527: 확정한 열차가 있으면 500m 안에 든 걸음에서 바로 끝난다
   const nd = R.outs[k].state.eta.nodes, dm = Math.floor(((cd.dep / 60000 + 540) % 1440));
   assert.strictEqual(nd[5].planMin, dm); assert.strictEqual(nd[7].planMin - nd[5].planMin, SC.PLAN[7] - SC.PLAN[5]);
   const w = R.outs.slice(k + 1).find(o => o.state.wait);
@@ -67,6 +67,24 @@ t('s526 차량 이동 중 오버레이: 경유지 앞 칸을 접고 내 위치(�
   assert.ok(c1.n === SC.NAMES[5] && /^\d\d:\d\d$/.test(c1.t) && /▸ /.test(ov.line1), JSON.stringify(c1) + ov.line1);
   const k = R.outs.findIndex(o => o.state.carDone);
   assert.ok(k > 0 && R.outs[k].overlay.cells[0].n !== '내 위치', '차량 이동이 끝나면 원래 칸으로');
+});
+t('s527 차로 가는 동안 경유지 뒤 시각을 미리 맞춘다: 경유지 출발 ≥ 도착 예상 + 승강장 · 뒤 칸은 시간순 · 1분마다 시각표 · 2분 전 확정', () => {
+  const asked = [];
+  const R = SC.run(E.rideStandby, (req) => { const q = E.rsDetourQuery(req); if (q) asked.push(req.nowMs); return q; }, { carI: 5, pressAt: 1 });
+  const k = R.outs.findIndex(o => o.state.carDone);
+  for (let s = 2; s < k; s++) {
+    const st = R.outs[s].state, nd = st.eta.nodes, dt = st.dt;
+    if (!dt || dt.le == null) continue;
+    const atMs = SC.at(7, 51, 0) + s * 5000 + dt.le * 1000 + 120000, atMin = Math.floor(((atMs / 60000 + 540) % 1440));
+    assert.ok(nd[5].planMin >= atMin - 1, s + ': 경유지 출발 ' + nd[5].planMin + ' < 도착+승강장 ' + atMin);
+    for (let j = 6; j < nd.length; j++) if (nd[j].planMin != null && nd[j - 1].planMin != null) assert.ok(nd[j].planMin >= nd[j - 1].planMin, s + ': 시간순 ' + j);
+  }
+  const fxStep = R.outs.findIndex(o => (o.notes || []).some(x => /2분 전 — 다음 대중교통 시각 확정/.test(x)));
+  assert.ok(fxStep > 0 && fxStep <= k, '2분 전 확정 ' + fxStep + ' / 끝 ' + k);
+  const fxAt = SC.at(7, 51, 0) + fxStep * 5000;
+  assert.ok(asked.filter(ms => ms < fxAt).length >= 3, '확정 전 1분마다 물음 ' + asked.length);
+  assert.ok(asked.filter(ms => ms > fxAt).length <= 1, '확정 뒤에는 거의 묻지 않음 ' + JSON.stringify(asked.map(x => (x - fxAt) / 1000)));
+  assert.strictEqual(R.outs[k].state.carDone.src, 'fix');
 });
 console.log('ride_car: pass ' + pass + ' fail ' + fail);
 process.exit(fail ? 1 : 0);
