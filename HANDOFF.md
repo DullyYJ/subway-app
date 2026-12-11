@@ -4747,3 +4747,12 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
   - 엔진 `mapBrAdvance`: el 만큼 정류장 사이 시간을 따라 버스를 앞으로(끝은 넘지 않음). 내 정류장 'N정거장 전 · 약 M분'도 1.5분 × 정류장 수 대신 정류장 사이 거리 합.
 - 시험: map_engine(+4), shell_native(1분 · 10초 · el).
 - 엔진 `route-v2-2026-12-11s529`. 앱 새 빌드 필요(시간 글 그리기 · 갱신 주기).
+
+## 2026-12-11 s530 — 차량 이동 거리 · 시간을 실제 도로 기준으로 · 경유지 뒤 시각 뭉침 수정
+- YJ: "차량 이동 거리를 직선으로 보는 것 같아 — 실제 도로 기준으로." 
+  - `rsRoadQuery`(자바 `roadQuery`): 차량 이동 중 길이 없거나(dt.rd) 벗어났으면(dt.rq) 1분에 한 번 '지금 위치 → 경유지' 길을 묻는다(dt.rqAt — 답이 없어도 찍는다). 앱 `RideLocal.needsTable` 이 그 걸음만 서버로.
+  - 서버 핸들러: `rsFetchRoad` — OSRM 공개 길찾기(router.project-osrm.org, 3.5초 제한, overview=simplified · geojson) → body.road = { i, d(도로 m), s(초), p:[[위도,경도]…] } · 실패면 { i, fail:1 }. ⚠ 공개 데모 서버(초당 1회 · 많이 쓰면 막힐 수 있음) — 사용자가 늘면 자체 OSRM 이나 유료 길찾기로 바꿀 것.
+  - `rsCarRoadLeft`: 내 위치를 길 위에 내려 남은 길 × (도로 거리 ÷ 간추린 길 길이, 1~1.5) + 길 끝 → 경유지(직선 × 1.35). 길에서 300m 넘게 벗어나면 dt.rq(다시 받기) · 그동안 직선 × 1.35. dt.ld(남은 km) · dt.le(분)이 이 값. 500m 도착 판단은 그대로 직선.
+- YJ 사진: 차량 이동 중 경유지 뒤 시각이 16:35 · 16:35 · 16:35 로 뭉쳤다 — 도착 시각 엔진(ride-eta)이 차에 탄 줄 모르고 지금 위치로 지하철 시각을 다시 계산한 탓. `rsCarEtaFix`(자바 `carEtaFix`): 차량 이동 중이면 경유지부터 뒤 etaMs · arr 를 rsCarPlan 이 맞춘 planMin 그대로.
+- 시험: ride_car +2(길 따라 · 벗어남 · 시간순), ride_local 차량 + 도로 시나리오 2개(자바 = JS), RideLocalJvmTest needsTable 에 roadQuery.
+- 엔진 `route-v2-2026-12-11s530`. 앱 새 빌드 필요.
