@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-11s526";
+var ENGINE_VERSION = "route-v2-2026-12-11s527";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -10986,10 +10986,17 @@ function rsDtTarget(st) {
 }
 // \uc2dc\uac01\ud45c \uc9c8\ubb38: \uc5ed\uc5d0 \ub2ff\uc558\uace0 \uc544\uc9c1 \uc774\uc5b4 \ubd99\uc774\uae30 \uc804\uc774\uba74 { i, line, from, to, atMin, baseMs } \u2014 atMin \uc740 \uc2b9\uac15\uc7a5\uae4c\uc9c0 \uac00\ub294 \uc2dc\uac04\uc744 \ub354\ud55c \ubd84
 function rsDetourQuery(req) {
-  if (!req || !req.state || !req.state.eta || !req.state.dt || !req.state.dt.arr || !isFinite(+req.nowMs)) return null;
+  if (!req || !req.state || !req.state.eta || !req.state.dt || !(req.state.dt.arr || req.state.dt.car) || !isFinite(+req.nowMs)) return null;
   var st = req.state, i = st.dt.i, nodes = st.eta.nodes || [], n = nodes[i], nx = nodes[i + 1];
   if (!n || !n.isSub || n.isBus || !n.lineName || !n.name) return null;
   var tz = st.eta.tzOffsetMin != null && isFinite(+st.eta.tzOffsetMin) ? +st.eta.tzOffsetMin : 540, at = (st.dt.car && rsHas(st.dt.eta) ? Math.max(+st.dt.eta, +req.nowMs) : +req.nowMs) + RS_DT_PLATFORM_SEC * 1000;      // s511: \ucc28\ub85c \uac00\ub294 \uc911\uc774\uba74 \uacbd\uc720\uc9c0 \ub3c4\ucc29 \uc608\uc0c1 \uc2dc\uac01 \uae30\uc900
+  if (st.dt.car) {                                                  // s527: \ucc28\ub85c \uac00\ub294 \ub3d9\uc548\uc5d0\ub3c4 1\ubd84\ub9c8\ub2e4(\ub3c4\ucc29 \uc608\uc0c1 \uc2dc\uac01\uc774 \uc9c0\uae08 \uc7a1\uc544 \ub454 \uc5f4\ucc28\ub97c \ub193\uce58\uac8c \ub418\uba74 15\ucd08 \ub9cc\uc5d0) \uc2dc\uac01\ud45c\ub97c \ub2e4\uc2dc \ubcf8\ub2e4 \u00b7 \ud655\uc815(2\ubd84 \uc804) \ub4a4\uc5d0\ub294 \ub193\uce58\uc9c0 \uc54a\ub294 \ud55c \ubb3b\uc9c0 \uc54a\ub294\ub2e4
+    var dt = st.dt, now = +req.nowMs;
+    if (!dt.arr) { if (!rsHas(dt.le)) return null; at = now + (+dt.le) * 1000 + RS_DT_PLATFORM_SEC * 1000; }
+    var held = rsHas(dt.pdep) && at <= +dt.pdep, pq = rsHas(dt.pq) ? +dt.pq : null;
+    if (dt.arr) { if (held) return null; }
+    else if (held ? (dt.fx || (pq != null && now - pq < RS_CAR_TT_EVERY_MS)) : (pq != null && now - pq < (rsHas(dt.pdep) ? RS_CAR_TT_MISS_MS : RS_CAR_TT_EVERY_MS))) return null;
+  }
   return { i: i, line: n.lineName, from: n.name, to: (nx && nx.name) || '', atMin: Math.floor((((at / 60000 + tz) % 1440) + 1440) % 1440), baseMs: at };
 }
 function rsAttachDetourTT(req, nt) {
@@ -11211,7 +11218,7 @@ function rsRtApply(st, req, now, notes) {
 //   st.dt = { i(\uacbd\uc720\uc9c0 \ub178\ub4dc), name, at, car:1, arr?(500m \uc548\uc5d0 \ub4e0 \uc2dc\uac01), eta?(\uadf8\ub54c \ucd94\uc815\ud55c \ub3c4\ucc29 \uc2dc\uac01) } \u00b7 eta.carBd = i(\uad6c\uac04 \uc2b9\ucc28 \ub178\ub4dc\ub97c \uacbd\uc720\uc9c0\ub85c). \uc2dc\uc791\uc740 ride-start(r.car).
 //   \ucc28\ub85c \uac00\ub294 \ub3d9\uc548: \ucc98\uc74c \ud0c8 \ucc28 \ub300\uae30 \u00b7 \ud658\uc2b9 \ub300\uae30 \u00b7 \uc601\uc810 \u00b7 \uc774\ud0c8 \u00b7 \ud558\ucc28 \uc54c\ub9bc\uc744 \uc270\ub2e4(\uc5ed\uae4c\uc9c0 \uc774\ub3d9\uacfc \uac19\ub2e4). 500m \uc548: \uc9c0\ud558\ucca0\uc774\uba74 \ub3c4\ucc29 \uc608\uc0c1 + \uc2b9\uac15\uc7a5 2\ubd84 \ub4a4 \uc2dc\uac01\ud45c \uccab \uc5f4\ucc28, \ubc84\uc2a4\uba74 \uacc4\ud68d(\ub193\uce58\uba74 \ub3c4\ucc29 1\ubd84 \ub4a4)\uc73c\ub85c
 //   \uacbd\uc720\uc9c0 \ub4a4 \uacc4\ud68d \uc2dc\uac01\uc744 \ubc00\uac70\ub098 \ub2f9\uae34 \ub4a4 \ucc28\ub7c9 \uc774\ub3d9\uc744 \ub05d\ub0b8\ub2e4 \u2192 \ub2e4\uc74c \uac78\uc74c\ubd80\ud130 \uacbd\uc720\uc9c0\uc5d0\uc11c \ucc98\uc74c \ud0c8 \ucc28 \ub300\uae30([\ud0d1\uc2b9] \uc54c\uc57d \u00b7 \uc2e4\uc2dc\uac04 \ubcf4\uc815 \u00b7 \ud0d1\uc2b9 \ud310\uc815)\uac00 \uc608\uc804 \uadf8\ub300\ub85c \uc774\uc5b4\uc9c4\ub2e4.
-var RS_CAR_NEAR_M = 500, RS_CAR_ROAD = 1.35, RS_CAR_BUS_LEAD_MS = 60000;
+var RS_CAR_NEAR_M = 500, RS_CAR_ROAD = 1.35, RS_CAR_BUS_LEAD_MS = 60000, RS_CAR_TT_EVERY_MS = 60000, RS_CAR_TT_MISS_MS = 15000, RS_CAR_FIX_SEC = 120;
 function rsCarSpeed(roadM) { return roadM < 1500 ? 5.5 : (roadM < 5000 ? 7.5 : (roadM < 15000 ? 9.7 : 12.5)); }      // m/s \u2014 \ub3c4\ub85c \uac70\ub9ac\ub85c \uace0\ub978 \ud3c9\uade0 \uc18d\ub3c4(20 \u00b7 27 \u00b7 35 \u00b7 45km/h)
 function rsCarEtaSec(effM) { var road = Math.max(0, effM) * RS_CAR_ROAD; return Math.round(road / rsCarSpeed(road)); }
 function rsCarTarget(st) {
@@ -11233,17 +11240,47 @@ function rsCarMove(dt, tr, now) {
 }
 function rsCarTick(st, tg, tr, now, req, notes) {
   var dt = st.dt, q = tr.length ? tr[tr.length - 1] : null, info = { name: tg.name, distM: null, etaSec: null, arrived: !!dt.arr, car: 1, i: tg.i };
+  var due = !dt.arr && !!rsDetourQuery({ state: st, nowMs: now });      // s527: \uc774\ubc88 \uac78\uc74c\uc5d0 \uc2dc\uac01\ud45c\ub97c \ubb3c\uc744 \ucc28\ub840\uc600\ub294\uc9c0(\ub2f5\uc774 \uc548 \uc640\ub3c4 1\ubd84\uc740 \ub2e4\uc2dc \ubb3b\uc9c0 \uc54a\uac8c)
   rsCarMove(dt, tr, now);
   if (q) {
     var d = rsHav(q[1], q[2], tg.lat, tg.lng), acc = q[3] != null && isFinite(q[3]) ? Math.min(+q[3], 50) : 0, eff = Math.max(0, d - acc);
     info.distM = Math.round(eff); info.etaSec = rsCarEtaSec(eff); dt.ld = info.distM; dt.le = info.etaSec;      // s512: \ud0d1\uc2b9 \uc2dc\ud2b8 \uc904\uc774 \uc4f4\ub2e4
+    if (!dt.arr) rsCarPlan(st, tg, now, req, due && now - q[0] <= 30000, notes);
     if (!dt.arr && eff <= RS_CAR_NEAR_M && now - q[0] <= 30000) { dt.arr = now; dt.eta = now + info.etaSec * 1000; info.arrived = true; notes.push('\uacbd\uc720\uc9c0 500m \uc548(' + tg.name + ' ' + Math.round(eff) + 'm) \u2014 \ub300\uc911\uad50\ud1b5 \uc2dc\uac01 \uacc4\uc0b0'); }
   }
   if (dt.arr) {
-    var tt = req && req.dtTT && req.dtTT.i === dt.i ? req.dtTT : null;
-    if (!tg.sub || tt || now - dt.arr >= RS_DT_TT_WAIT_MS) { rsCarEnd(st, tg, now, tt, notes); return null; }
+    var tt = req && req.dtTT && req.dtTT.i === dt.i ? req.dtTT : null, at0 = (rsHas(dt.eta) ? Math.max(+dt.eta, now) : now) + RS_DT_PLATFORM_SEC * 1000;
+    var held = tg.sub && rsHas(dt.pdep) && at0 <= +dt.pdep;      // s527: 2\ubd84 \uc804\uc5d0 \ud655\uc815\ud574 \ub454 \uc5f4\ucc28\ub97c \uc544\uc9c1 \ud0c8 \uc218 \uc788\uc73c\uba74 \ub2e4\uc2dc \ubb3b\uc9c0 \uc54a\uace0 \uadf8 \uc5f4\ucc28\ub85c
+    if (!tg.sub || tt || held || now - dt.arr >= RS_DT_TT_WAIT_MS) { rsCarEnd(st, tg, now, tt, notes); return null; }
   }
   return info;
+}
+// \u2605 s527 (YJ: "\uacbd\uc720\uc9c0 \ub4a4 \uc2dc\uac01\uc744 \ubbf8\ub9ac \uc2dc\uac04\uc21c\uc73c\ub85c \ub9de\ucdb0 \ubcf4\uc5ec \uc918 \u00b7 \ucc28\ub85c \uac00\ub294 \ub3d9\uc548\uc5d0\ub3c4 GPS \ub85c \ub300\uc911\uad50\ud1b5 \ud0c8 \uc2dc\uac01\uc744 \uacc4\uc18d \ub9de\ucd94\uace0 \u00b7 \ub3c4\ucc29 2\ubd84 \uc804\uc5d4 \ub2e4\uc74c \ub300\uc911\uad50\ud1b5 \uc2dc\uac01\uc744 \ud655\uc815"):
+//   \uac78\uc74c\ub9c8\ub2e4 '\uacbd\uc720\uc9c0 \ub3c4\ucc29 \uc608\uc0c1(\uac70\ub9ac\ub85c \ucd94\uc815) + \uc2b9\uac15\uc7a5 2\ubd84(\ubc84\uc2a4\ub294 1\ubd84)'\uc73c\ub85c \ud0c8 \uc218 \uc788\ub294 \ucc28\ub97c \uc815\ud574 \uacbd\uc720\uc9c0\ubd80\ud130 \ub4a4 \uacc4\ud68d \uc2dc\uac01\uc744 \uadf8\ub9cc\ud07c \ubc00\uac70\ub098 \ub2f9\uaca8 \ub454\ub2e4(dt.sh = \uc9c0\uae08\uae4c\uc9c0 \uc62e\uae34 \ubd84).
+//   \uc9c0\ud558\ucca0\uc740 1\ubd84\ub9c8\ub2e4 \uc2dc\uac01\ud45c \uccab \uc5f4\ucc28(dt.pdep)\ub97c \ub2e4\uc2dc \ubb3b\uace0, \uc2dc\uac01\ud45c\uac00 \uc5c6\uc73c\uba74 \uacc4\ud68d \uc2dc\uac01(\ub193\uce58\uba74 \uc2b9\uac15\uc7a5 \ub4a4 5\ubd84), \ubc84\uc2a4\ub294 \uacc4\ud68d \uc2dc\uac01(\ub193\uce58\uba74 \ub3c4\ucc29 1\ubd84 \ub4a4) \u2014 \ub05d\ub0bc \ub54c(rsCarEnd)\uc640 \uac19\uc740 \uaddc\uce59.
+//   \ub3c4\ucc29 2\ubd84 \uc804(dt.fx)\uc5d0\ub294 \uadf8 \uc2dc\uac01\uc73c\ub85c \ud655\uc815\ud574 \ub354 \ubc14\uafb8\uc9c0 \uc54a\ub294\ub2e4(\uadf8 \ucc28\ub97c \ub193\uce58\uac8c \ub420 \ub54c\ub9cc \ub2e4\uc2dc \uacc4\uc0b0). 500m \uc548\uc5d0 \ub4e4\uba74 \ud655\uc815\ud55c \uc5f4\ucc28\ub85c \ucc28\ub7c9 \uc774\ub3d9\uc744 \ub05d\ub0b8\ub2e4.
+function rsCarPlan(st, tg, now, req, due, notes) {
+  var dt = st.dt, eta = st.eta, nodes = eta.nodes || [], bi = tg.i, nb = nodes[bi];
+  if (!rsHas(dt.le) || !nb || !rsHas(nb.planMin) || !st.etaMs || !rsHas(st.etaMs[bi])) return;
+  var tz = eta.tzOffsetMin != null && isFinite(+eta.tzOffsetMin) ? +eta.tzOffsetMin : 540, at = now + (+dt.le) * 1000 + (tg.sub ? RS_DT_PLATFORM_SEC * 1000 : RS_CAR_BUS_LEAD_MS);
+  var tt = req && req.dtTT && req.dtTT.i === dt.i ? req.dtTT : null;
+  if (tg.sub && (tt || due)) {
+    dt.pq = now; delete dt.pdep;
+    if (tt && rsHas(tt.depMin) && tt.nowM != null) { var dd = tt.depMin - tt.nowM; if (dd < -720) dd += 1440; if (dd > 720) dd -= 1440; if (dd >= 0 && dd <= 45) { dt.pdep = (at - (at % 60000)) + dd * 60000 + 30000; if (dt.pdep < at) dt.pdep = at; } }
+  }
+  if (!dt.fx && dt.le <= RS_CAR_FIX_SEC) { dt.fx = now; notes.push('\uacbd\uc720\uc9c0 \ub3c4\ucc29 2\ubd84 \uc804 \u2014 \ub2e4\uc74c \ub300\uc911\uad50\ud1b5 \uc2dc\uac01 \ud655\uc815'); }
+  if (dt.fx && rsHas(dt.cdep) && at <= +dt.cdep) return;                    // \ud655\uc815 \ub4a4\uc5d0\ub294 \ub193\uce58\uc9c0 \uc54a\ub294 \ud55c \uadf8\ub300\ub85c
+  var sh = rsHas(dt.sh) ? +dt.sh : 0, plan0 = +st.etaMs[bi] - sh * 60000, pm0 = +nb.planMin - sh, dep;
+  if (tg.sub && rsHas(dt.pdep) && +dt.pdep >= at) dep = +dt.pdep;
+  else if (plan0 >= at) dep = plan0;
+  else dep = at + (tg.sub ? RS_DT_FALLBACK_MS : 0);
+  var want = rsDtPlanMin(dep, tz, pm0) - pm0, dl = want - sh, j;
+  if (dl !== 0) {
+    for (j = bi; j < nodes.length; j++) if (nodes[j] && rsHas(nodes[j].planMin)) nodes[j].planMin = +nodes[j].planMin + dl;
+    for (j = bi; j < st.etaMs.length; j++) if (rsHas(st.etaMs[j])) st.etaMs[j] = +st.etaMs[j] + dl * 60000;
+    dt.sh = want;
+  }
+  dt.cdep = dep;
 }
 function rsCarEnd(st, tg, now, tt, notes) {
   var eta = st.eta, nodes = eta.nodes || [], bi = tg.i, dt = st.dt || {}, j, tz = eta.tzOffsetMin != null && isFinite(+eta.tzOffsetMin) ? +eta.tzOffsetMin : 540;
@@ -11253,6 +11290,7 @@ function rsCarEnd(st, tg, now, tt, notes) {
     var dd = tt.depMin - tt.nowM; if (dd < -720) dd += 1440; if (dd > 720) dd -= 1440;
     if (dd >= 0 && dd <= 45) { dep = (plat - (plat % 60000)) + dd * 60000 + 30000; if (dep < plat) dep = plat; src = 'tt'; }
   }
+  if (dep == null && tg.sub && rsHas(dt.pdep) && +dt.pdep >= plat) { dep = +dt.pdep; src = 'fix'; }      // s527: 2\ubd84 \uc804\uc5d0 \ud655\uc815\ud55c \uc5f4\ucc28
   if (dep == null) { if (planDep != null && planDep >= plat) { dep = planDep; src = 'plan'; } else { dep = plat + (tg.sub ? RS_DT_FALLBACK_MS : 0); src = 'wait'; } }
   var nb = nodes[bi];
   if (nb && rsHas(nb.planMin)) {
@@ -11262,7 +11300,7 @@ function rsCarEnd(st, tg, now, tt, notes) {
   }
   delete st.dt; delete st.waitChk; delete st.waitT0;
   st.carDone = { at: now, i: bi, dep: dep, src: src }; st.offOn = 0; st.offAlertAt = 0; st.rsOpen = now + 20000;
-  notes.push('\ucc28\ub7c9 \uc774\ub3d9 \ub05d \u2014 ' + tg.name + ' ' + (src === 'tt' ? '\uc2dc\uac01\ud45c \uccab \uc5f4\ucc28' : src === 'plan' ? '\uacc4\ud68d \uc2dc\uac01' : (tg.sub ? '\uc2b9\uac15\uc7a5 \ub3c4\ucc29 \ub4a4 5\ubd84' : '\ub3c4\ucc29 1\ubd84 \ub4a4')) + '\uc73c\ub85c \ub9de\ucda4 \u00b7 \ucc98\uc74c \ud0c8 \ucc28 \ub300\uae30\ub85c');
+  notes.push('\ucc28\ub7c9 \uc774\ub3d9 \ub05d \u2014 ' + tg.name + ' ' + (src === 'tt' ? '\uc2dc\uac01\ud45c \uccab \uc5f4\ucc28' : src === 'fix' ? '2\ubd84 \uc804\uc5d0 \ud655\uc815\ud55c \uc5f4\ucc28' : src === 'plan' ? '\uacc4\ud68d \uc2dc\uac01' : (tg.sub ? '\uc2b9\uac15\uc7a5 \ub3c4\ucc29 \ub4a4 5\ubd84' : '\ub3c4\ucc29 1\ubd84 \ub4a4')) + '\uc73c\ub85c \ub9de\ucda4 \u00b7 \ucc98\uc74c \ud0c8 \ucc28 \ub300\uae30\ub85c');
 }
 // \ud55c \uac78\uc74c: \ub0a8\uc740 \uac70\ub9ac\u00b7\uc2dc\uac04\uc744 \uacc4\uc0b0\ud558\uace0, \ub2ff\uc558\uc73c\uba74 \uc774\uc5b4 \ubd99\uc778\ub2e4. \ub3cc\ub824\uc8fc\ub294 \uac12 = { name, distM, etaSec, arrived } \ub610\ub294 null(\ud574\uc81c\ub428)
 function rsDtTick(st, tr, now, req, notes) {
