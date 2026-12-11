@@ -4764,3 +4764,10 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
   - 없으면 OSRM에서 받아 저장. 경유지마다 최근 쓴 8개(`RS_ROAD_KEEP`)까지, 60일(`RS_ROAD_TTL_MS`) 안 쓴 길은 버린다.
   - DB가 없거나 오류면 예전처럼 매번 받는다.
 - 앱 변경 없음(서버만). 엔진 `route-v2-2026-12-11s531`. 시험: test/ride_car.test.js s531.
+
+## 2026-12-11 s532 — 경유지 원 2.5초 꾹: [맛집 보기] · [목적지로 변경]
+- YJ: "출발지를 제외하고 각 경유지를 2.5초 누르면 원이 커지고 원형태의 버튼으로 변하면서 왼쪽은 맛집보기 오른쪽은 목적지로 변경 — 자연스럽게 애니메이션"
+- 엔진 rhead.js `rheadTrkCells`: 역 · 정류장 칸(출발점 · 걷기 · 1초 버스 고르기 칸 제외)에 `lq: { f: call nd.food, d: call nd.dest }` — id = `위도,경도,s|b,노선`, t = 이름. 지난 칸은 지운다.
+- 앱 ScreenCore: cell `lq` → Item `fqa` · `dqa`. ScreenView: 0.35초부터 점이 커지며 고리가 차오르고 2.5초에 진동 + 펼침(뒤 어둡게 · 가운데 원 튕기듯 · 이름 알약 · 두 단추가 원에서 양옆으로). 단추 밖을 누르면 접힘. 경로가 바뀌면(bandSig) 닫힘.
+- ShellActivity `nodeMenu`: 맛집 = `foodPin` 으로 그 곳 주변 맛집 탭(탭을 떠나면 도착지 기준으로 돌아감) · 목적지 = setStation/setBusStop(DEST) 후 goRoute(안내 중이면 rideLocked).
+- 엔진 `route-v2-2026-12-11s532`. 앱 새 빌드 필요.
