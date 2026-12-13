@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-14s535";
+var ENGINE_VERSION = "route-v2-2026-12-14s536";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -9344,6 +9344,7 @@ function _rideEtaCore(input) {
 
   var xfMain = _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, anchor.idx + 1, liveHit, input, O, notes);      // s456: \ubc84\uc2a4 \u2192 \uc9c0\ud558\ucca0 \ud658\uc2b9 \uc2b9\ucc28\uc5ed\uc740 \uc2dc\uac01\ud45c\ub300\ub85c
 
+  _reFixGap(out, planMs, valid, isLegStart, nodes, input.frozen, notes, passesIn);      // s536: \uc544\uc9c1 \uc9c0\ub098\uc9c0 \uc54a\uc740 \uc9c0\ud558\ucca0 \uc5ed \uc0ac\uc774 \uc2dc\uac04\uc740 \uc2dc\uac01\ud45c \uac04\uaca9 \uace0\uc815
   _reNrtFreeze(out, nodes, passesIn, input.frozen, O, nowMs, notes, planMs, isLegStart);
   var rMain = _reFinish(out, tz, O, anchor.idx, level, notes, n, nowMs, input.frozen);
   if (xfMain) rMain.xfer = xfMain;
@@ -9388,6 +9389,21 @@ function _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, k0, liveHit,
   return xf;
 }
 
+// \u2605 s536 (YJ 12-14: "\uc5ed\uac04 \uac78\ub9ac\ub294 \uc2dc\uac04\ub3c4 \uace0\uc815 \u2014 \uac04\uaca9 \uace0\uc815\uc740 \uc544\uc9c1 \uc9c0\ub098\uc9c0 \uc54a\uc740 \uc5ed\uc5d0, \uc2e4\uc81c \ud0c0\uace0 \uac08 \ub54c\ub294 \uc608\uc804\ucc98\ub7fc GPS \uc601\uc810\uc73c\ub85c"): \uc9c0\ud558\ucca0 \uac19\uc740 \uad6c\uac04\uc5d0\uc11c \uc544\uc9c1 \uc9c0\ub098\uc9c0 \uc54a\uc740 \uc5ed(\uac00\uc7a5 \ub4a4 \ud1b5\uacfc\ubcf4\ub2e4 \ub4a4)\uc758 \uc2dc\uac01\uc740
+//   '\uc55e \uc5ed \uc2dc\uac01 + \uc608\uc815(\uc2dc\uac01\ud45c) \uac04\uaca9'\ubcf4\ub2e4 \uc774\ub974\uac8c \ubcf4\uc774\uc9c0 \uc54a\ub294\ub2e4 \u2014 \uc9c0\ub09c \uc5ed(GPS \uc601\uc810\uc73c\ub85c \uc7a1\ud78c \uc2dc\uac01)\uc774 \uae30\uc900\uc774 \ub418\uace0 \uadf8 \ub4a4\ub294 \uc2dc\uac01\ud45c \uac04\uaca9\ub300\ub85c(\uacc4\uc591 06:20 \u2192 \uade4\ud604 06:21 \ucc98\ub7fc \uac04\uaca9\uc774 \uc904\ub358 \uac83). \ub2a6\uc5b4\uc9c0\ub294 \ucabd\uc740 \uadf8\ub300\ub85c \ubbfc\ub2e4. \uc7a0\uadfc \uc5ed \u00b7 \uc9c0\ub09c \uc5ed\uc740 \uac74\ub4dc\ub9ac\uc9c0 \uc54a\ub294\ub2e4.
+function _reFixGap(out, planMs, valid, isLegStart, nodes, frozen, notes, passes) {
+  var n = out.length, k, pk = -1, fx = 0, maxP = -1, sub = function (q) { return !!(q && q.isSub && !q.isBus && !q.isWalk); };
+  for (k = 0; k < (passes || []).length; k++) { var pp = passes[k], ix = +(pp && pp.idx); if (isFinite(ix) && ix > maxP) maxP = ix; }
+  for (k = 0; k < n; k++) {
+    if (!valid[k] || out[k] == null) continue;
+    if (pk >= 0 && k > maxP && !isLegStart[k] && sub(nodes[k]) && sub(nodes[pk]) && planMs[k] != null && planMs[pk] != null && !(frozen && frozen[k] != null && isFinite(+frozen[k]))) {
+      var lo = out[pk] + Math.max(0, planMs[k] - planMs[pk]);
+      if (out[k] < lo - 500) { out[k] = lo; fx++; }
+    }
+    pk = k;
+  }
+  if (fx) notes.push('\uc9c0\ud558\ucca0 \uc5ed \uc0ac\uc774 \uc2dc\uac04 \uc2dc\uac01\ud45c \uace0\uc815 ' + fx + '\uacf3');
+}
 // \u2605 2026-11-02 s379: \uc2e4\uc2dc\uac04 \uc704\uce58\uac00 \uc788\ub294 \ub178\uc120(\uc11c\uc6b8 \ub3c4\ucc29\uc815\ubcf4 subwayId \uac00 \uc788\ub294 \ub178\uc120) \u2014 ride-standby RS_SUBWAY_ID \uc640 \uac19\uc740 \ud45c. \uc774\ub984\uc774 '\uc778\ucc9c1\ud638\uc120'\ucc98\ub7fc \uc811\ub450\uac00 \ubd99\uc73c\uba74 \ud574\ub2f9 \uc5c6\ub2e4(= \uc2e4\uc2dc\uac04 \uc5c6\uc74c).
 var RE_RT_LINES = { '1\ud638\uc120': 1, '2\ud638\uc120': 1, '3\ud638\uc120': 1, '4\ud638\uc120': 1, '5\ud638\uc120': 1, '6\ud638\uc120': 1, '7\ud638\uc120': 1, '8\ud638\uc120': 1, '9\ud638\uc120': 1, '\uacbd\uc758\uc911\uc559\uc120': 1, '\uc218\uc778\ubd84\ub2f9\uc120': 1, '\uacf5\ud56d\ucca0\ub3c4': 1, '\uacbd\ucd98\uc120': 1, '\uc2e0\ubd84\ub2f9\uc120': 1, '\uc11c\ud574\uc120': 1, '\uacbd\uac15\uc120': 1, '\uc2e0\ub9bc\uc120': 1, '\uc6b0\uc774\uc2e0\uc124\uc120': 1 };
 function _reNrtNode(nd) { return !!(nd && nd.isSub && !nd.isBus && !nd.isWalk && nd.lineName && !RE_RT_LINES[nd.lineName] && !RE_RT_LINES[String(nd.lineName).replace(/\ud638\uc120$/, '') + '\ud638\uc120']); }

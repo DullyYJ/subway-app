@@ -709,6 +709,7 @@ function _rideEtaCore(input) {
 
   var xfMain = _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, anchor.idx + 1, liveHit, input, O, notes);      // s456: 버스 → 지하철 환승 승차역은 시각표대로
 
+  _reFixGap(out, planMs, valid, isLegStart, nodes, input.frozen, notes, passesIn);      // s536: 아직 지나지 않은 지하철 역 사이 시간은 시각표 간격 고정
   _reNrtFreeze(out, nodes, passesIn, input.frozen, O, nowMs, notes, planMs, isLegStart);
   var rMain = _reFinish(out, tz, O, anchor.idx, level, notes, n, nowMs, input.frozen);
   if (xfMain) rMain.xfer = xfMain;
@@ -753,6 +754,21 @@ function _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, k0, liveHit,
   return xf;
 }
 
+// ★ s536 (YJ 12-14: "역간 걸리는 시간도 고정 — 간격 고정은 아직 지나지 않은 역에, 실제 타고 갈 때는 예전처럼 GPS 영점으로"): 지하철 같은 구간에서 아직 지나지 않은 역(가장 뒤 통과보다 뒤)의 시각은
+//   '앞 역 시각 + 예정(시각표) 간격'보다 이르게 보이지 않는다 — 지난 역(GPS 영점으로 잡힌 시각)이 기준이 되고 그 뒤는 시각표 간격대로(계양 06:20 → 귤현 06:21 처럼 간격이 줄던 것). 늦어지는 쪽은 그대로 민다. 잠근 역 · 지난 역은 건드리지 않는다.
+function _reFixGap(out, planMs, valid, isLegStart, nodes, frozen, notes, passes) {
+  var n = out.length, k, pk = -1, fx = 0, maxP = -1, sub = function (q) { return !!(q && q.isSub && !q.isBus && !q.isWalk); };
+  for (k = 0; k < (passes || []).length; k++) { var pp = passes[k], ix = +(pp && pp.idx); if (isFinite(ix) && ix > maxP) maxP = ix; }
+  for (k = 0; k < n; k++) {
+    if (!valid[k] || out[k] == null) continue;
+    if (pk >= 0 && k > maxP && !isLegStart[k] && sub(nodes[k]) && sub(nodes[pk]) && planMs[k] != null && planMs[pk] != null && !(frozen && frozen[k] != null && isFinite(+frozen[k]))) {
+      var lo = out[pk] + Math.max(0, planMs[k] - planMs[pk]);
+      if (out[k] < lo - 500) { out[k] = lo; fx++; }
+    }
+    pk = k;
+  }
+  if (fx) notes.push('지하철 역 사이 시간 시각표 고정 ' + fx + '곳');
+}
 // ★ 2026-11-02 s379: 실시간 위치가 있는 노선(서울 도착정보 subwayId 가 있는 노선) — ride-standby RS_SUBWAY_ID 와 같은 표. 이름이 '인천1호선'처럼 접두가 붙으면 해당 없다(= 실시간 없음).
 var RE_RT_LINES = { '1호선': 1, '2호선': 1, '3호선': 1, '4호선': 1, '5호선': 1, '6호선': 1, '7호선': 1, '8호선': 1, '9호선': 1, '경의중앙선': 1, '수인분당선': 1, '공항철도': 1, '경춘선': 1, '신분당선': 1, '서해선': 1, '경강선': 1, '신림선': 1, '우이신설선': 1 };
 function _reNrtNode(nd) { return !!(nd && nd.isSub && !nd.isBus && !nd.isWalk && nd.lineName && !RE_RT_LINES[nd.lineName] && !RE_RT_LINES[String(nd.lineName).replace(/호선$/, '') + '호선']); }
