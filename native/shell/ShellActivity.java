@@ -4410,7 +4410,8 @@ public class ShellActivity extends Activity {
     private void startShare(String text, Uri img, String mime) {
         try {
             Intent send = new Intent(Intent.ACTION_SEND);
-            send.putExtra(Intent.EXTRA_TEXT, text);
+            // 받는 사람이 앱을 알 수 있게 설치 링크를 붙인다. referrer 는 Play Console 에서 '위치 공유로 온 설치'를 따로 보기 위한 표시다.
+            send.putExtra(Intent.EXTRA_TEXT, text + "\n\n길동무로 보냈어요 ▶ https://play.google.com/store/apps/details?id=com.dullyyj.subway&referrer=utm_source%3Dlocshare");
             if (img != null) { send.setType(mime); send.putExtra(Intent.EXTRA_STREAM, img); send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); }
             else send.setType("text/plain");
             Intent chooser = Intent.createChooser(send, "내 위치 공유");
