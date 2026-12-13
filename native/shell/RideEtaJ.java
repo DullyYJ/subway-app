@@ -87,6 +87,22 @@ final class RideEtaJ {
     static boolean ttFlag(Object v) { return Boolean.TRUE.equals(v) || (v instanceof Number && ((Number) v).doubleValue() == 1); }
     static double ttMs(double ms, Object nd, boolean tt) { return tt ? ms + planSec(nd, g(nd, "planMin")) * 1000 : ms; }
     /** s456 (engine _reTtNext): 그 역 시각표(nd.tt = 출발 분 목록)에서 내가 승강장에 닿은 뒤 처음 떠나는 열차 시각(ms) | NaN(없음) */
+    /** s536 (engine _reFixGap): 아직 지나지 않은 지하철 역 시각은 '앞 역 시각 + 예정 간격'보다 이르게 보이지 않는다(지난 역 · 잠근 역 제외) */
+    static boolean subNd(Object q) { return truthy(q) && truthy(g(q, "isSub")) && !truthy(g(q, "isBus")) && !truthy(g(q, "isWalk")); }
+    static void fixGap(double[] out, double[] planMs, boolean[] valid, boolean[] isLegStart, List<Object> nodes, Map<String, Object> frozen, List<Object> notes, List<Object> passes) {
+        int n = out.length, pk = -1, fx = 0; double maxP = -1;
+        if (passes != null) for (Object pp : passes) if (truthy(pp) && fin(g(pp, "idx")) && gn(pp, "idx") > maxP) maxP = gn(pp, "idx");
+        for (int k = 0; k < n; k++) {
+            if (!valid[k] || Double.isNaN(out[k])) continue;
+            boolean fz = frozen != null && frozen.get(String.valueOf(k)) != null && fin(frozen.get(String.valueOf(k)));
+            if (pk >= 0 && k > maxP && !isLegStart[k] && subNd(nodes.get(k)) && subNd(nodes.get(pk)) && !Double.isNaN(planMs[k]) && !Double.isNaN(planMs[pk]) && !fz) {
+                double lo = out[pk] + Math.max(0, planMs[k] - planMs[pk]);
+                if (out[k] < lo - 500) { out[k] = lo; fx++; }
+            }
+            pk = k;
+        }
+        if (fx != 0) notes.add("지하철 역 사이 시간 시각표 고정 " + fx + "곳");
+    }
     /** s535 (engine _reTtEarly): 승강장에 닿은 뒤 처음 떠나는 열차 중 계획 열차보다 이른 것 | NaN */
     static double ttEarly(Object nd, double reachMs, double planMsK) {
         List<Object> tt = l(g(nd, "tt")); double pm = truthy(nd) ? gn(nd, "planMin") : Double.NaN, best = Double.NaN;
@@ -612,6 +628,7 @@ final class RideEtaJ {
         Map<String, Object> xfMain = xferTT(out, planMs, valid, isLegStart, nodes, boardIdx, anchor.idx + 1, liveHit, input, notes);      // s456: 버스 → 지하철 환승 승차역은 시각표대로
 
         Map<String, Object> frozenIn = m(input.get("frozen"));
+        fixGap(out, planMs, valid, isLegStart, nodes, frozenIn, notes, passesIn);      // s536
         nrtFreeze(out, nodes, passesIn, frozenIn, nowMs, notes, planMs, valid, isLegStart);
         Map<String, Object> rMain = finish(out, tz, anchor.idx, level, notes, n, nowMs, frozenIn);
         if (xfMain != null) rMain.put("xfer", xfMain);
