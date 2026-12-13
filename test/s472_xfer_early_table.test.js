@@ -64,7 +64,7 @@ const within = (v, lo, hi, what) => assert.ok(v != null && v >= lo && v <= hi, w
 const hasNote = (R, re) => R.notes.some(n => re.test(n));
 
 console.log('시각표 답이 계획 승차(' + BOARD_REL + '초)보다 일찍 — 걷는 사이 놓치는 차');
-const E = run((b, now) => ({ ms: b.fromMs + 30000, src: 'table' }));       // 물은 시각(지금+1분) 직후 차 = 계획보다 2분 이상 이르다
+const E = run((b, now) => ({ ms: Math.max(now + 60000, PLAN[4] - 480000), src: 'table' }));       // s535: 이제 엔진은 '승강장에 설 수 있는 시각'부터 묻는다 — 그래도 서버가 계획보다 8분 이른 차를 주면 버린다
 t('받지 않고 계획대로: 승차 예정 전에는 현재역이 내린 역(4번)에 머문다', () => {
   for (let s = 490; s <= 690; s += 10) { const ci = E.ciAt(s); assert.ok(ci != null && ci <= NODE.alight, 't=' + s + ' curIdx=' + ci + ' alerts=' + JSON.stringify(E.alerts)); }
   assert.ok(hasNote(E, /계획 승차보다 \d+초 일러/), '버렸다는 기록 없음: ' + E.notes.filter(n => /환승 다음 차/.test(n)).join(' / '));
