@@ -4464,6 +4464,7 @@ public class ShellActivity extends Activity {
         homeTickOn = true;
         quietFix();
         pollHomeTalks();
+        pollRide();      // s535 (YJ: 오버레이에서 앱을 열면 마커가 늦게 따라온다): 앱이 앞으로 오면 5초를 기다리지 않고 서비스가 가진 지금 상태를 바로 옮긴다
         main.postDelayed(new Runnable() {
             @Override public void run() {
                 if (!homeVisible() || !resumed) { homeTickOn = false; return; }        // s497 배터리: 앱이 뒤로 가면 5초마다 받기를 멈춘다(onResume 이 다시 건다)

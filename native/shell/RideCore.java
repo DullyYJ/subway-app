@@ -652,7 +652,26 @@ public final class RideCore {
         return 0L;
     }
     /** 결과 카드의 내 위치 { cur, pos, arr } (엔진 r.lv). */
-    public String lvJson() { return "{\"cur\":" + cur + ",\"pos\":" + posJson + ",\"arr\":" + arrJson + waitJson() + (dtJson.length() > 2 ? ",\"dt\":" + dtJson : "") + "}"; }
+    public String lvJson() { return "{\"cur\":" + cur + ",\"pos\":" + posJson + ",\"arr\":" + arrJson + waitJson() + (dtJson.length() > 2 ? ",\"dt\":" + dtJson : "") + nnJson() + "}"; }
+    /** s535 (YJ: 오버레이와 앱 화면이 같은 근본 데이터에서): 안내 엔진 노드 이름 ,"nn":["내 위치","검단…",…] — 앱 타임라인(rhead)이 칸을 이름으로 맞춘다. 상태가 없으면 "". */
+    private String nnSrc = null, nnOut = "";
+    @SuppressWarnings("unchecked")
+    private String nnJson() {
+        String s = stateJson;
+        if (s == nnSrc) return nnOut;
+        nnSrc = s; nnOut = "";
+        try {
+            if (s == null || s.length() < 3) return nnOut;
+            Object o = ScreenCore.parseSaved(s);
+            if (!(o instanceof Map) || !(((Map<String, Object>) o).get("eta") instanceof Map)) return nnOut;
+            Object no = ((Map<String, Object>) ((Map<String, Object>) o).get("eta")).get("nodes");
+            if (!(no instanceof List)) return nnOut;
+            java.util.List<Object> names = new java.util.ArrayList<Object>();
+            for (Object x : (List<Object>) no) { Object nm = x instanceof Map ? ((Map<String, Object>) x).get("name") : null; names.add(nm == null ? "" : String.valueOf(nm)); if (names.size() >= 62) break; }
+            if (names.size() > 1) nnOut = ",\"nn\":" + HomeSearchCore.toJson(names);
+        } catch (Exception e) { nnOut = ""; }
+        return nnOut;
+    }
     /** 승차 대기 중이면 ,"wait":{"i":노드[,"lat":탑승 지점,"lng":…][,"me":[내 위도,경도]]} — 아니면 "". 거리(m)는 엔진(result.js)이 이 값으로 잰다(s271). */
     private String waitJson() {
         if (waitI < 1) return "";

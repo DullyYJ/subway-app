@@ -2900,6 +2900,7 @@ public class ScreenView extends View {
         if (sameRoute && k.f < mkFloorF) return;                 // s294 (YJ: 도착이 판정된 역은 다음 역으로 가면 무슨 일이 있어도 되돌아가지 못한다): 같은 경로에서 이미 지나간 칸보다 뒤 칸으로 가라는 값은 버린다
         mkFloorF = sameRoute ? Math.max(mkFloorF, k.f) : k.f; mkFloorN = k.n;
         if (!mkHas || !keep || k.ms <= 0f) { mkHas = true; mkFromX = mkToX = to; mkMs = 0f; mkT0 = now; mkBack = 0; }
+        else if (Math.abs(to - mkCurX(now)) > Math.max(90f, Math.abs(k.x1 - k.x0) * 1.5f) && to > mkCurX(now)) { mkFromX = mkToX = to; mkMs = 0f; mkT0 = now; mkBack = 0; }      // s535 (YJ: 오버레이에서 앱을 열면 마커가 늦게 따라온다): 한 칸 반 넘게 앞으로 밀린 값(앱이 뒤에 있던 동안 지난 역)은 미끄러지지 않고 곧바로 놓는다
         else if (Math.abs(to - mkToX) > 0.01f) {
             float back = mkToX - to;                                                     // 뒤로 가는 값: GPS 흔들림으로 역에 서 있다 0.05~0.2 구간 되돌아가는 것은 걸러 낸다(웹 역주행 가드 _markerMaxProg).
             if (back > 0.01f && back <= Math.max(24f, Math.abs(k.x1 - k.x0)) * 0.5f && ++mkBack < 3) return;       // 같은 방향의 뒤로 가는 값이 세 번 이어지면(약 15초) 진짜 되돌림으로 받아들인다

@@ -87,6 +87,17 @@ final class RideEtaJ {
     static boolean ttFlag(Object v) { return Boolean.TRUE.equals(v) || (v instanceof Number && ((Number) v).doubleValue() == 1); }
     static double ttMs(double ms, Object nd, boolean tt) { return tt ? ms + planSec(nd, g(nd, "planMin")) * 1000 : ms; }
     /** s456 (engine _reTtNext): 그 역 시각표(nd.tt = 출발 분 목록)에서 내가 승강장에 닿은 뒤 처음 떠나는 열차 시각(ms) | NaN(없음) */
+    /** s535 (engine _reTtEarly): 승강장에 닿은 뒤 처음 떠나는 열차 중 계획 열차보다 이른 것 | NaN */
+    static double ttEarly(Object nd, double reachMs, double planMsK) {
+        List<Object> tt = l(g(nd, "tt")); double pm = truthy(nd) ? gn(nd, "planMin") : Double.NaN, best = Double.NaN;
+        if (tt == null || !fin(pm)) return Double.NaN;
+        for (int j = 0; j < tt.size(); j++) {
+            double t = num(tt.get(j)); if (!fin(t)) continue;
+            double ms = planMsK + fold(t - pm) * 60000;
+            if (ms >= reachMs && ms < planMsK - 30000 && planMsK - ms <= 3600000 && (Double.isNaN(best) || ms < best)) best = ms;
+        }
+        return best;
+    }
     static double ttNext(Object nd, double reachMs, double planMsK) {
         List<Object> tt = l(g(nd, "tt")); double pm = truthy(nd) ? gn(nd, "planMin") : Double.NaN, best = Double.NaN;
         if (tt == null || !fin(pm)) return Double.NaN;
@@ -557,7 +568,7 @@ final class RideEtaJ {
         if (liveBest != null) {
             int lbi = (int) gn(liveBest, "idx");
             double dLv = (ttMs(gn(liveBest, "ms"), nodes.get(lbi), ttFlag(g(liveBest, "tt"))) - out[lbi]) / 1000;      // s456: 시각표 답(tt)은 예정 초 자리로
-            if (Math.abs(dLv) >= liveMinSec && Math.abs(dLv) <= liveMaxSec) {
+            if (Math.abs(dLv) >= liveMinSec && Math.abs(dLv) <= (truthy(g(liveBest, "xw")) ? 3600 : liveMaxSec)) {      // s535: 환승 다음 차 답(xw)은 15분 넘게도
                 for (int kx = lbi; kx < n; kx++) if (!Double.isNaN(out[kx])) out[kx] += dLv * 1000;
                 liveHit = lbi;
                 notes.add("실시간 도착정보 " + nameOr(nodes.get(lbi), lbi) + ": " + (dLv > 0 ? "+" : "") + ns(round(dLv)) + "초 반영");
@@ -612,12 +623,26 @@ final class RideEtaJ {
      * 시각표를 모르면 닿는 시각보다 이르지 않게만. 돌려주는 값 { 역번호: 0(그대로) | 1(다음 열차 · 모름) } 은 다음 걸음에 input.prevXfer 로 돌아와 판단을 붙든다(xferHystSec).
      */
     static Map<String, Object> xferTT(double[] out, double[] planMs, boolean[] valid, boolean[] isLegStart, List<Object> nodes, int boardIdx, int k0, int liveHit, Map<String, Object> input, List<Object> notes) {
-        int n = out.length, xKeep = 0, xNext = 0; Map<String, Object> xf = null, pxAll = m(input.get("prevXfer")); double hy = Math.max(0, xferHystSec) * 1000;
+        int n = out.length, xKeep = 0, xNext = 0, xEarly = 0; Map<String, Object> xf = null, pxAll = m(input.get("prevXfer")); double hy = Math.max(0, xferHystSec) * 1000;
         for (int kx = Math.max(0, k0); kx < n; kx++) {
             if (!valid[kx] || Double.isNaN(out[kx]) || !isLegStart[kx] || kx <= boardIdx || !truthy(g(nodes.get(kx), "isSub")) || truthy(g(nodes.get(kx), "isBus")) || liveHit == kx) continue;
             int pk = kx - 1; while (pk >= 0 && (!valid[pk] || Double.isNaN(out[pk]))) pk--;
             if (pk < 0 || !truthy(g(nodes.get(pk), "isBus")) || truthy(g(nodes.get(pk), "isSub"))) continue;
             Object pv = pxAll == null ? null : pxAll.get(String.valueOf(kx)); double px = pv == null ? Double.NaN : num(pv);
+            // s535 (engine _reXferTT): 앞 구간에서 실제로 내렸고 '하차 + 계획 환승 간격'이 계획 열차보다 이르면 시각표의 더 이른 열차로
+            boolean alit = false; List<Object> psX = l(input.get("passes"));
+            if (psX != null) for (Object pp0 : psX) if (truthy(pp0) && fin(g(pp0, "idx")) && gn(pp0, "idx") >= pk) { alit = true; break; }
+            if (alit && !Double.isNaN(planMs[pk])) {
+                double rE = out[pk] + 5 * 60000, eW = ttEarly(nodes.get(kx), rE, planMs[kx]);
+                if (!Double.isNaN(eW)) {
+                    double sE = eW - planMs[kx]; boolean chE = false;
+                    for (int j = kx; j < n; j++) if (valid[j] && !Double.isNaN(out[j]) && Math.abs(out[j] - (planMs[j] + sE)) > 0.5) { out[j] = planMs[j] + sE; chE = true; }
+                    if (chE) xEarly++;
+                    if (xf == null) xf = obj();
+                    xf.put(String.valueOf(kx), Double.valueOf(2));
+                    continue;
+                }
+            }
             double reach = out[pk] + xferPlatSec * 1000; boolean keepX = reach <= planMs[kx] + (px == 0 ? hy : (px == 1 ? -hy : 0));
             double want = keepX ? planMs[kx] : ttNext(nodes.get(kx), reach, planMs[kx]); boolean known = !Double.isNaN(want);
             if (!known) want = Math.max(out[kx], reach);
@@ -629,6 +654,7 @@ final class RideEtaJ {
         }
         if (xKeep != 0) notes.add("환승 지하철: 앞 구간이 늦어도 처음 안내한 시각표 열차 그대로");
         if (xNext != 0) notes.add("환승 지하철: 처음 안내한 열차는 놓친다 → 시각표의 다음 열차로");
+        if (xEarly != 0) notes.add("환승 지하철: 일찍 내려 시각표의 더 이른 열차로");
         return xf;
     }
 
