@@ -666,12 +666,25 @@ function rheadTrackScreen(inp) {
   var lv = (f.lv && typeof f.lv === 'object') ? f.lv : null;
   var ea = (lv && Array.isArray(lv.ea)) ? lv.ea.slice(0, 60).map(function (v) { return typeof v === 'string' ? v.slice(0, 8) : ''; }) : null;
   if (lv && (lv.pn || lv.na)) {          // 탑승 추적(대기 모드 엔진)은 노드 번호(0=출발지, 1.. = 지나는 역·정류장)로 말한다 → 칸 번호로 바꾼다
-    var nodeTi = [-1], tcount = 0;
+    var nodeTi = [-1], tcount = 0, stnCells = [];
     pts.forEach(function (pt, pi) {
       var endp = pt.type !== 'walk' || pi === 0 || pi === pts.length - 1;
-      if (pt.type === 'stn') nodeTi.push(tcount);
+      if (pt.type === 'stn') { nodeTi.push(tcount); stnCells.push({ c: tcount, nm: pt.nm }); }
       if (endp) tcount++;
     });
+    // ★ s535 (YJ 12-14: "오버레이는 정확한데 앱은 한 칸씩 밀려 보인다 — 두 화면의 근본 데이터가 같은 곳에서 와야 해"): 안내 엔진이 쓰는 노드 이름(lv.nn = state.eta.nodes 이름)이 오면
+    //   칸 번호를 '세어서'가 아니라 이름을 차례대로 맞춰서 정한다 — 결과 카드의 경로(지금 그린 칸)와 안내가 확정한 경로의 정류장 수가 한 칸 달라도 오버레이(엔진 칸 틀)와 같은 자리에 같은 시각이 간다.
+    if (Array.isArray(f.lv.nn) && f.lv.nn.length > 1) {
+      var al = [-1], sp = 0, nn = f.lv.nn;
+      for (var ni2 = 1; ni2 < nn.length; ni2++) {
+        var want = rheadTrkNm(String(nn[ni2] == null ? '' : nn[ni2])), hit2 = -1, la;
+        for (la = sp; la < Math.min(stnCells.length, sp + 4); la++) if (stnCells[la].nm === want) { hit2 = la; break; }
+        if (hit2 < 0) hit2 = sp < stnCells.length ? sp : -1;
+        al.push(hit2 >= 0 ? stnCells[hit2].c : null);
+        if (hit2 >= 0) sp = hit2 + 1;
+      }
+      nodeTi = al;
+    }
     var toTi = function (n) { n = rheadTrkNum(n); return (n != null && n >= 1 && n < nodeTi.length) ? nodeTi[Math.floor(n)] : null; };
     lv = { p: lv.p || null, w: lv.w || null, ea: ea };
     if (f.lv.pn && typeof f.lv.pn === 'object') {

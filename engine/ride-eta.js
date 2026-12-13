@@ -148,6 +148,17 @@ function _rePlanSec(nd, O) {
 //   (예전엔 :00 그대로 맞춘 뒤 '실시간 없는 노선 7초 당김'이 겹쳐 06:18 열차가 06:17:53 = 화면 '06:17' 로 보였다.) tt 가 참인 답(시각표)만 옮기고 실시간 답은 받은 시각 그대로.
 function _reTtMs(ms, nd, O, tt) { return tt ? +ms + _rePlanSec(nd, O) * 1000 : +ms; }
 // ★ s456: 그 역 시각표(nd.tt = 하루 안의 출발 분 목록)에서 내가 승강장에 닿은 뒤(reachMs) 처음 떠나는 열차의 시각(ms, 예정 초 자리 유지) | null(목록이 없거나 1시간 안에 없음)
+// s535: 시각표에서 내가 승강장에 닿은 뒤 처음 떠나는 열차 중 계획 열차보다 이른 것(없으면 null)
+function _reTtEarly(nd, reachMs, planMsK) {
+  var tt = nd && nd.tt, pm = nd ? +nd.planMin : NaN, best = null, j;
+  if (!Array.isArray(tt) || !isFinite(pm)) return null;
+  for (j = 0; j < tt.length; j++) {
+    var t = +tt[j]; if (!isFinite(t)) continue;
+    var ms = planMsK + _reFold(t - pm) * 60000;
+    if (ms >= reachMs && ms < planMsK - 30000 && planMsK - ms <= 3600000 && (best == null || ms < best)) best = ms;
+  }
+  return best;
+}
 function _reTtNext(nd, reachMs, planMsK, O) {
   var tt = nd && nd.tt, pm = nd ? +nd.planMin : NaN, best = null, j;
   if (!Array.isArray(tt) || !isFinite(pm)) return null;
@@ -648,7 +659,7 @@ function _rideEtaCore(input) {
   }
   if (liveBest) {
     var dLv = (_reTtMs(liveBest.ms, nodes[+liveBest.idx], O, liveBest.tt === true || liveBest.tt === 1) - out[+liveBest.idx]) / 1000;      // s456: 시각표 답(tt)은 예정 초 자리로
-    if (Math.abs(dLv) >= O.liveMinSec && Math.abs(dLv) <= O.liveMaxSec) {
+    if (Math.abs(dLv) >= O.liveMinSec && Math.abs(dLv) <= (liveBest.xw ? 3600 : O.liveMaxSec)) {      // s535: 환승 다음 차 답(xw)은 일찍 닿아 훨씬 이른 열차를 타는 경우라 15분 넘게도 옮긴다
       for (k = +liveBest.idx; k < n; k++) if (out[k] != null) out[k] += dLv * 1000;
       liveHit = +liveBest.idx;
       notes.push('실시간 도착정보 ' + (nodes[+liveBest.idx].name || liveBest.idx) + ': ' + (dLv > 0 ? '+' : '') + Math.round(dLv) + '초 반영');
@@ -711,12 +722,24 @@ function _rideEtaCore(input) {
 //   지하철끼리 갈아타는 구간은 다음 구간의 첫 칸이 환승역이 아닐 수 있어(같은 역 이름은 한 번만 그린다) 예전 그대로 둔다.
 //   돌려주는 값 { 역번호: 0(그 열차 그대로) | 1(다음 열차 · 모름) } 은 ride-standby 가 다음 걸음에 input.prevXfer 로 되돌려 준다(판단을 붙든다 — xferHystSec).
 function _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, k0, liveHit, input, O, notes) {
-  var n = out.length, xKeep = 0, xNext = 0, k, j, xf = null, pxAll = (input.prevXfer && typeof input.prevXfer === 'object') ? input.prevXfer : null, hy = Math.max(0, +O.xferHystSec || 0) * 1000;
+  var n = out.length, xKeep = 0, xNext = 0, xEarly = 0, k, j, xf = null, pxAll = (input.prevXfer && typeof input.prevXfer === 'object') ? input.prevXfer : null, hy = Math.max(0, +O.xferHystSec || 0) * 1000;
   for (k = Math.max(0, k0); k < n; k++) {
     if (!valid[k] || out[k] == null || !isLegStart[k] || k <= boardIdx || !nodes[k].isSub || nodes[k].isBus || liveHit === k) continue;
     var pk = k - 1; while (pk >= 0 && (!valid[pk] || out[pk] == null)) pk--;
     if (pk < 0 || !nodes[pk].isBus || nodes[pk].isSub) continue;
     var px = pxAll ? +pxAll[k] : NaN;
+    // s535: 앞 구간에서 실제로 내렸고(통과 증거) 계획보다 일찍 내려 '하차 + 계획 환승 간격'이 계획 열차보다 이르면 시각표의 더 이른 열차로 당긴다.
+    var alit = false, pq; for (pq = 0; pq < (input.passes || []).length; pq++) { var pp0 = input.passes[pq]; if (pp0 && +pp0.idx >= pk) { alit = true; break; } }
+    if (alit && planMs[pk] != null) {
+      var rE = out[pk] + 5 * 60000, eW = _reTtEarly(nodes[k], rE, planMs[k]);
+      if (eW != null) {
+        var sE = eW - planMs[k], chE = false;
+        for (j = k; j < n; j++) if (valid[j] && out[j] != null && Math.abs(out[j] - (planMs[j] + sE)) > 0.5) { out[j] = planMs[j] + sE; chE = true; }
+        if (chE) xEarly++;
+        (xf = xf || {})[k] = 2;
+        continue;
+      }
+    }
     var reach = out[pk] + O.xferPlatSec * 1000, keepX = reach <= planMs[k] + (px === 0 ? hy : (px === 1 ? -hy : 0)), want = keepX ? planMs[k] : _reTtNext(nodes[k], reach, planMs[k], O), known = want != null;
     if (!known) want = Math.max(out[k], reach);
     var sX = want - planMs[k], chgX = false;
@@ -726,6 +749,7 @@ function _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, k0, liveHit,
   }
   if (xKeep) notes.push('환승 지하철: 앞 구간이 늦어도 처음 안내한 시각표 열차 그대로');
   if (xNext) notes.push('환승 지하철: 처음 안내한 열차는 놓친다 → 시각표의 다음 열차로');
+  if (xEarly) notes.push('환승 지하철: 일찍 내려 시각표의 더 이른 열차로');
   return xf;
 }
 
