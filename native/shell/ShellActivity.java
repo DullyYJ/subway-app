@@ -3043,7 +3043,7 @@ public class ShellActivity extends Activity {
         String jf = "";
         if (dual) { map.svb = 2200; jf = map.bodyRequest(ShellCore.CAP, ShellCore.theme(store)); map.svb = 300; }
         final String jsonFull = jf;
-        final boolean[] st = new boolean[3];                                                      // 0: 정류장만 화면을 그렸다 · 1: 전체 요청이 끝났다 · 2: 전체 요청이 성공했다
+        final boolean[] st = new boolean[4];                                                      // 0: 정류장만 화면을 그렸다 · 1: 전체 요청이 끝났다 · 2: 전체 요청이 성공했다 · 3: 정류장만 요청이 먼저 실패했다(마무리는 전체 요청 몫)
         new Thread(new Runnable() {
             @Override public void run() {
                 String got0;
@@ -3054,6 +3054,7 @@ public class ShellActivity extends Activity {
                     if (my != seqMapB) return;
                     if (dual && st[2]) return;                                                       // 전체 화면이 이미 왔다 — 늦게 온 정류장만 화면은 버린다
                     final boolean wait = dual && !st[1];
+                    if (wait && txt.length() == 0) st[3] = true;                                    // s541: 먼저 실패했다 — 전체 요청까지 실패하면 그쪽이 다시 받기 · 안내로 넘긴다
                     mapBodyApply(v, keep, round, my, txt, wait);
                     if (wait && txt.length() > 0) { st[0] = true; busEarly(v, my, st); }                  // s464: 전체 요청이 0.7초 안에 안 오면 가까운 정류장 도착정보를 기기가 직접 한 번 더 받아 본다
                 } });
@@ -3068,6 +3069,7 @@ public class ShellActivity extends Activity {
                     st[1] = true;
                     if (txt.length() > 0) { st[2] = true; mapBodyApply(v, keep || st[0], round, my, txt, false, st[0]); return; }          // s464: st[0] — 정류장만 먼저 그린 화면이 떠 있으면 받은 도착정보부터 바로 채워 그린다
                     if (st[0] && !map.busNeed.isEmpty()) fetchBusNeed(v, keep, round, my, true);       // 전체 요청이 실패 — 먼저 그린 정류장 화면에서 예전처럼 기기가 도착정보를 받는다(정류장만 화면이 아직 안 왔으면 그쪽이 이어 간다)
+                    else if (st[3]) mapBodyApply(v, keep, round, my, "", false);                      // s541: 둘 다 실패(끊김 · 서버 오류) — 아무도 마무리하지 않아 회색 뼈대에서 멈췄다. 실패를 그대로 넘겨 1.5 · 3 · 4.5초 다시 받기 → 안내 화면
                 } });
             }
         }, "shell-mapfull").start();

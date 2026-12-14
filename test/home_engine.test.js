@@ -197,6 +197,22 @@ const U = n => Array.from({ length: n }, (_, i) => ({ n: '강남' + i, l: '2호�
     const idx = E.homeStnFind('역');
     ok(idx.u.length <= 8 && idx.u.length === idx.pk.length, 's208d: 후보는 여전히 최대 8개');
   }
+  // ── s541: 역 좌표 — 공공데이터(KRIC 역사 표준데이터 · GTX-A 는 레일블루) 기준으로 고친 10곳 · 남의 좌표를 베낀 역이 없는지 · 워커 사본이 같은지 ──
+  {
+    const T = require('../engine/home-stations').HOME_STNS;
+    const km = (a, b, c, d) => { const t = Math.PI / 180, dl = (c - a) * t, dn = (d - b) * t, h = Math.sin(dl / 2) ** 2 + Math.cos(a * t) * Math.cos(c * t) * Math.sin(dn / 2) ** 2; return 12742 * Math.asin(Math.sqrt(h)); };
+    const at = (n, l) => T.filter(r => r[0] === n && r[1] === l);
+    const REF = [['용답', '2호선', 37.562066, 127.050879], ['신답', '2호선', 37.569847, 127.047048], ['잠실새내', '2호선', 37.511653, 127.086224], ['발산', '5호선', 37.558692, 126.837633], ['마곡', '5호선', 37.562182, 126.82693],
+      ['양평', '5호선', 37.525614, 126.886177], ['양평', '경의중앙선', 37.492674, 127.491858], ['신촌', '2호선', 37.555153, 126.93689], ['신촌', '경의중앙선', 37.559768, 126.942308], ['운정', '경의중앙선', 37.725441, 126.767076],
+      ['운정중앙', 'GTX-A', 37.716146, 126.728092], ['양정', '경의중앙선', 37.604269, 127.194602], ['금곡', '경춘선', 37.637414, 127.207931], ['동천', '신분당선', 37.338684, 127.102794], ['시청', '2호선', 37.563534, 126.975271]];
+    for (const [n, l, la, lo] of REF) { const r = at(n, l); ok(r.length === 1 && km(r[0][2], r[0][3], la, lo) < 0.3, 's541: ' + n + '(' + l + ') 좌표가 실제 역 300m 안 ' + JSON.stringify(r)); }
+    const seen = {}, SAME_OK = { '이수|총신대입구': 1 };          // 한 역 건물을 두 이름으로 부르는 환승역만 같은 좌표가 된다
+    for (const r of T) { const k = r[2] + ',' + r[3]; if (seen[k] && seen[k] !== r[0]) { const pr = [seen[k], r[0]].sort().join('|'); ok(SAME_OK[pr], 's541: 다른 역 좌표를 베꼈다 ' + pr); } else seen[k] = r[0]; }
+    const near = (a, b) => km(a[2], a[3], b[2], b[3]);
+    ok(near(at('잠실새내', '2호선')[0], at('잠실나루', '2호선')[0]) > 1 && near(at('용답', '2호선')[0], at('시청', '2호선')[0]) > 5, 's541: 잠실새내 ≠ 잠실나루 · 용답 ≠ 시청');
+    const w = fs.readFileSync(R('engine/route-v2-worker.ascii.js'), 'utf8'), i0 = w.indexOf('var HOME_STNS = [') + 16;
+    ok(JSON.stringify(eval(w.slice(i0, w.indexOf('];', i0) + 1))) === JSON.stringify(T), 's541: 워커에 들어간 역 표가 engine/home-stations.js 와 같다');
+  }
   console.log(`home_engine: ${pass} pass, ${fail} fail`);
   process.exit(fail ? 1 : 0);
 })();
