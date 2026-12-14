@@ -67,6 +67,10 @@ public final class KidsPush extends FirebaseMessagingService {
                 else if (ww != null && FriendWear.valid(ww)) { ShellCore.Store st = CommuteAlarm.store(getApplicationContext()); String mine = st.get("kid.cid", ""); if (mine.length() == 0 || wc == null || wc.equals(mine)) st.put("kid.wear", ww); }
                 return;
             }
+            if ("unlink".equals(k) && h != null) {                           // s542: 가족구성원이 연결을 끊었다 — 앱이 떠 있으면 연결 상태를 곧바로 다시 받는다(알림은 아래에서 그대로)
+                final KidsHub hh = h;
+                new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() { @Override public void run() { try { hh.refreshLink(true); } catch (Throwable ignored) { } } });
+            }
             boolean urgent = "sos".equals(k);                                  // s399: 가족구성원의 긴급 호출은 화면을 보고 있어도 항상 크게 알린다
             boolean popped = h != null && h.onCallPush(d);                    // s415: 긴급 · 데리러 와줘 · 안전 도착은 앱이 앞에 있으면(어느 탭이든) 가운데 팝업으로 — 가족구성원이 취소하면 팝업도 닫힌다
             if (popped && !urgent) { cue(getApplicationContext()); return; }   // 팝업으로 보여 줬으니 알림은 생략(긴급만 알람 소리를 위해 알림도 낸다) — 대신 진동 + 알림음은 낸다
@@ -119,7 +123,8 @@ public final class KidsPush extends FirebaseMessagingService {
         }
         Intent it = LaunchKey.tag(c, new Intent(c, ShellActivity.class)).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("kids_open", kind == null ? "1" : kind);
         if (d != null && d.get("pk") != null && ("sos".equals(kind) || "pick".equals(kind) || "arr".equals(kind))) it.putExtra("kids_pop", KidsHub.popFromMap(d).toString());          // s415: 알림을 누르면 호출 팝업이 바로 뜬다
-        PendingIntent pi = PendingIntent.getActivity(c, 7701, it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        String key = (tag == null || tag.length() == 0 ? "kids" : tag) + "|" + (kind == null ? "" : kind);
+        PendingIntent pi = PendingIntent.getActivity(c, 7701 + (key.hashCode() & 0xffff), it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);      // s542: 알림마다 따로 — 전에는 모두 7701 하나를 나눠 써서, 긴급 호출 뒤에 대화 알림이 오면 긴급 알림을 눌러도 호출 팝업 대신 대화 쪽이 열렸다
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, chId) : new Notification.Builder(c);
         if (urgent) b.setCategory(Notification.CATEGORY_ALARM); else b.setCategory("chat".equals(kind) ? Notification.CATEGORY_MESSAGE : Notification.CATEGORY_EVENT);
         b.setVisibility(Notification.VISIBILITY_PUBLIC);

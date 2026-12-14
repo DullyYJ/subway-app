@@ -1032,6 +1032,8 @@ function findAndroidJar() {
   await t('s385: 가족대화 읽음 표시(안 읽은 글 옆 1) · 알림은 가족 화면(대화)을 보고 있을 때만 숨긴다 — 앱이 앞에 있어도 다른 탭이면 알림', () => {
     const k = fs.readFileSync(N('KidsHub.java'), 'utf8'), kp = fs.readFileSync(N('KidsPush.java'), 'utf8'), sv = fs.readFileSync(N('ScreenView.java'), 'utf8'), sc = fs.readFileSync(N('ScreenCore.java'), 'utf8');
     assert.ok(/m\.put\("mine", true\); m\.put\("un", true\);/.test(k), '방금 보낸 글(낙관적 표시)도 안 읽음으로');
+    assert.ok(/PendingIntent\.getActivity\(c, 7701 \+ \(key\.hashCode\(\) & 0xffff\)/.test(kp) && !/getActivity\(c, 7701, it/.test(kp), 's542: 가족 알림마다 누름 동작이 따로(긴급 호출 알림이 뒤에 온 대화 알림에 덮이지 않게)');
+    assert.ok(/"unlink"\.equals\(k\) && h != null/.test(kp) && /hh\.refreshLink\(true\)/.test(kp), 's542: 가족구성원이 끊었다는 알림이 오면 연결 상태를 곧바로 다시 받는다');
     assert.ok(/static volatile KidsHub hub;/.test(kp) && /h != null && h\.viewing\(\)\) \{ cue\(getApplicationContext\(\)\); return; \}/.test(kp) && !/KidsPush\.fg/.test(k) && /public boolean viewing\(\) \{ return open && !paused; \}/.test(k), '알림 숨김: 가족 화면을 볼 때만(앱이 앞이어도 다른 탭이면 알림)');
     assert.ok(/n\.un = optBool\(m, "un", false\)/.test(sc) && /it\.unW = n\.un/.test(sc) && /it\.unW > 0f\) \{ setText\(ScreenCore\.MSG_TIME, true, pal\[R_GOLD\]\); cv\.drawText\("1"/.test(sv), '말풍선 un → 시각 앞 노란 1');
   });
