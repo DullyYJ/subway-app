@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-14s536";
+var ENGINE_VERSION = "route-v2-2026-12-14s537";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -28208,6 +28208,163 @@ function handleLegal(request) {
   return new Response(legalHtml(u.searchParams.get("doc") || "privacy", SETTINGS_POL, SETTINGS_POL_UPDATED), { status: 200, headers: H });
 }
 // ===== LEGAL ENGINE END =====
+// ===== seo (search landing pages, s537) \uc2dc\uc791 =====
+// \uac80\uc0c9 \uc720\uc785 \ud398\uc774\uc9c0 \u2014 GET /t, /t/<\ub178\uc120>, /t/<\ub178\uc120>/<\uc5ed>, /sitemap.xml, /robots.txt  (s537)
+//   '\uac80\ub2e8\uc624\ub958\uc5ed \ub9c9\ucc28 \uba87 \uc2dc', '\uc778\ucc9c1\ud638\uc120 \uccab\ucc28' \ucc98\ub7fc \uc2dc\uac04\ud45c\ub97c \ucc3e\ub294 \uc0ac\ub78c\uc774 \uac80\uc0c9\uc73c\ub85c \ub4e4\uc5b4\uc624\uba74 \uc5ed \uc2dc\uac04\ud45c(\uccab\ucc28\u00b7\ub9c9\ucc28\u00b7\uc2dc\uac04\ub300\ubcc4 \uc5f4\ucc28)\ub97c \ubcf4\uc5ec \uc8fc\uace0,
+//   \uc544\ub798\uc5d0 \uae38\ub3d9\ubb34 \uc124\uce58 \uc548\ub0b4\ub97c \ubd99\uc778\ub2e4. \uc2dc\uac04\ud45c\ub294 \uc5d4\uc9c4(ntAnswer op=timetable)\uc774 \uc774\ubbf8 \uac00\uc9c4 \uac83\uc744 \uadf8\ub300\ub85c \uc77d\uace0, \uc5ec\uae30\uc11c\ub294 \uadf8\ub9ac\uae30\ub9cc \ud55c\ub2e4.
+//   \uc544\ubb34\uac83\ub3c4 \uc800\uc7a5\ud558\uc9c0 \uc54a\uace0 \uc0ac\uc6a9\uc790 \uc815\ubcf4\ub3c4 \ubc1b\uc9c0 \uc54a\ub294\ub2e4. \uc2dc\uac04\ud45c\uac00 \uc5c6\ub294 \uc5ed\uc740 \ud398\uc774\uc9c0\ub3c4 \uc0ac\uc774\ud2b8\ub9f5\ub3c4 \ub9cc\ub4e4\uc9c0 \uc54a\ub294\ub2e4(\ube48 \ud398\uc774\uc9c0 \uae08\uc9c0).
+//   ctx = { ans: ntAnswer \ud568\uc218, nt: \uc2dc\uac04\ud45c \ubb36\uc74c, order: { \ub178\uc120: [\uc5ed\u2026] }, baseMs: \ud3c9\uc77c \uae30\uc900 \uc2dc\uac01(\ubc00\ub9ac\ucd08) }
+var SEO_ORIGIN = 'https://route-v2.phg0643.workers.dev';
+var SEO_PLAY = 'https://play.google.com/store/apps/details?id=com.dullyyj.subway&referrer=';
+function seoEsc(s) { return String(s == null ? '' : s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'); }
+function seoPlay(camp) { return SEO_PLAY + encodeURIComponent('utm_source=web&utm_medium=seo&utm_campaign=' + camp); }
+function seoStn(s) { s = String(s); return /\uc5ed$/.test(s) ? s : s + '\uc5ed'; }
+function seoHm(m) { m = ((Math.round(m) % 1440) + 1440) % 1440; return (m < 600 ? '0' : '') + Math.floor(m / 60) + ':' + (m % 60 < 10 ? '0' : '') + (m % 60); }
+function seoHm2(m) { m = ((Math.round(m) % 1440) + 1440) % 1440; var h = Math.floor(m / 60), mm = m % 60; return (h < 10 ? '0' : '') + h + ':' + (mm < 10 ? '0' : '') + mm; }
+function seoUrl(line, stn) { return '/t' + (line ? '/' + encodeURIComponent(line) : '') + (stn ? '/' + encodeURIComponent(stn) : ''); }
+
+// \uc0c8\ubcbd(0~4\uc2dc) \uc5f4\ucc28\ub294 \uadf8 \ub0a0 \uc6b4\ud589\uc758 \ub05d(24\uc2dc\ub300)\uc73c\ub85c \uc13c\ub2e4 \u2014 \uccab\ucc28\ub97c 00:04 \ub85c \uc798\ubabb \ub9d0\ud558\uc9c0 \uc54a\uac8c.
+function seoNorm(times) { var o = []; for (var i = 0; i < times.length; i++) { var t = +times[i]; if (isFinite(t)) o.push(t < 240 ? t + 1440 : t); } o.sort(function (a, b) { return a - b; }); return o; }
+
+// \uc5ed \ud558\ub098\uc758 \uc2dc\uac04\ud45c \u2192 { days:[{code,label,dirs:[{dk,toward,first,last,n,gap,hours:{h:[\ubd84\u2026]}}]}] } , \uc5c6\uc73c\uba74 null
+function seoStation(ctx, line, stn) {
+  var q = function (day) { return ctx.ans(ctx.nt, { op: 'timetable', line: line, from: stn, baseMs: ctx.baseMs, day: day }); };
+  var a0 = q('DAY');
+  if (!a0 || a0.error || !a0.days || !a0.days.length) return null;
+  var out = { line: line, stn: stn, days: [] }, seen = {};
+  for (var c = 0; c < a0.days.length; c++) {
+    var code = a0.days[c].code, a = code === 'DAY' ? a0 : q(code);
+    if (!a || a.error || a.noData || !a.dirs || !a.dirs.length || seen[a.dayCode]) continue;
+    seen[a.dayCode] = 1;
+    var label = a.dayCode === 'DAY' ? '\ud3c9\uc77c' : a.dayCode === 'SAT' ? '\ud1a0\uc694\uc77c' : '\uc77c\u00b7\uacf5\ud734\uc77c';
+    for (var k = 0; k < a.days.length; k++) if (a.days[k].code === a.dayCode) label = a.days[k].label;
+    var dirs = [];
+    for (var i = 0; i < a.dirs.length; i++) {
+      var d = a.dirs[i], n = seoNorm(d.times || []);
+      if (!n.length || n[n.length - 1] < 1200 || n[0] > 480) continue;   // \uc911\uac04 \uad6c\uac04\ub9cc \uc788\ub294 \ubd88\uc644\uc804\ud55c \uc790\ub8cc(\ub9c9\ucc28\uac00 \uc800\ub141 8\uc2dc \uc804\uc5d0 \ub05d\ub098\ub294 \uc2dd)\ub294 \uc798\ubabb\ub41c \uc548\ub0b4\uac00 \ub418\ub2c8 \ube80\ub2e4
+      var hours = {};
+      for (var j = 0; j < n.length; j++) { var h = Math.floor(n[j] / 60); (hours[h] = hours[h] || []).push(n[j] % 60); }
+      dirs.push({ dk: d.dk, toward: d.toward || '', first: n[0], last: n[n.length - 1], n: n.length, gap: n.length > 1 ? Math.round((n[n.length - 1] - n[0]) / (n.length - 1)) : 0, hours: hours });
+    }
+    if (dirs.length) out.days.push({ code: a.dayCode, label: label, dirs: dirs });
+  }
+  return out.days.length ? out : null;
+}
+
+function seoPageHtml(title, desc, path, bodyHtml, camp) {
+  var canon = SEO_ORIGIN + path;
+  return '<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">' +
+    '<title>' + seoEsc(title) + '</title><meta name="description" content="' + seoEsc(desc) + '"><link rel="canonical" href="' + seoEsc(canon) + '">' +
+    '<meta property="og:title" content="' + seoEsc(title) + '"><meta property="og:description" content="' + seoEsc(desc) + '"><meta property="og:type" content="website"><meta property="og:url" content="' + seoEsc(canon) + '">' +
+    '<style>:root{color-scheme:light dark}body{margin:0;font:15px/1.7 -apple-system,"Noto Sans KR",sans-serif;background:#fff;color:#1b1b1f}' +
+    '@media(prefers-color-scheme:dark){body{background:#121214;color:#e6e6ea}a{color:#8ab4ff}.cta{background:#1d2a44!important}td,th{border-color:#2c2c32!important}}' +
+    'main{max-width:760px;margin:0 auto;padding:16px 16px 56px}h1{font-size:22px;margin:8px 0 6px}h2{font-size:17px;margin:26px 0 8px}p{margin:0 0 12px}nav{font-size:13px;margin:0 0 10px}' +
+    '.cta{background:#eaf1ff;border-radius:14px;padding:14px 16px;margin:18px 0}.cta a.b{display:inline-block;background:#2F7CF6;color:#fff;text-decoration:none;border-radius:10px;padding:9px 16px;font-weight:600;margin-top:6px}' +
+    'table{border-collapse:collapse;width:100%;font-size:14px}td,th{border:1px solid #e1e1e6;padding:5px 8px;text-align:left;vertical-align:top}th{width:64px;white-space:nowrap}' +
+    'ul.l{list-style:none;padding:0;display:flex;flex-wrap:wrap;gap:6px}ul.l li a{display:block;border:1px solid #cfd3dc;border-radius:8px;padding:4px 10px;text-decoration:none;font-size:14px}.m{color:#777;font-size:13px}</style></head><body><main>' +
+    bodyHtml +
+    '<div class="cta"><b>\ub0b4\ub9b4 \uc5ed\uc744 \ub193\uce58\uc9c0 \uc54a\uac8c, \uae38\ub3d9\ubb34</b><br>\uc11c\uc6b8\u00b7\uc778\ucc9c\u00b7\uacbd\uae30\u00b7\uc81c\uc8fc \uc9c0\ud558\ucca0\u00b7\ubc84\uc2a4 \uae38\ucc3e\uae30, \ud558\ucc28 \uc54c\ub9bc, \ud658\uc2b9 \uc548\ub0b4, \uc2e4\uc2dc\uac04 \ub3c4\ucc29\uc744 \ud55c \uc571\uc5d0\uc11c.<br><a class="b" href="' + seoEsc(seoPlay(camp)) + '">Google Play\uc5d0\uc11c \uc124\uce58</a></div>' +
+    '<p class="m">\uae38\ub3d9\ubb34 \u00b7 \uacf5\uac1c \uc2dc\uac04\ud45c \uae30\uc900\uc774\uba70 \uc2e4\uc81c \uc6b4\ud589\uacfc \ub2e4\ub97c \uc218 \uc788\uc5b4\uc694. <a href="/legal/privacy">\uac1c\uc778\uc815\ubcf4\ucc98\ub9ac\ubc29\uce68</a></p></main></body></html>';
+}
+
+function seoStationPage(ctx, line, stn) {
+  var s = seoStation(ctx, line, stn);
+  if (!s) return null;
+  var name = seoStn(stn), path = seoUrl(line, stn), order = ctx.order[line] || [], ix = order.indexOf(stn);
+  var d0 = s.days[0], first = d0.dirs[0], lastAll = d0.dirs[0];
+  var intro = [];
+  for (var i = 0; i < d0.dirs.length; i++) { var d = d0.dirs[i]; intro.push((d.toward ? d.toward + ' \ubc29\uba74' : d.dk) + ' \uccab\ucc28 ' + seoHm2(d.first) + ' \u00b7 \ub9c9\ucc28 ' + seoHm2(d.last)); }
+  var title = name + ' ' + line + ' \uc2dc\uac04\ud45c \u00b7 \uccab\ucc28 \ub9c9\ucc28 | \uae38\ub3d9\ubb34';
+  var desc = name + ' ' + line + ' ' + d0.label + ' ' + intro.join(', ') + '. \uc2dc\uac04\ub300\ubcc4 \uc5f4\ucc28 \uc2dc\uac01\uacfc \ud558\ucc28 \uc54c\ub9bc\uae4c\uc9c0 \uae38\ub3d9\ubb34\uc5d0\uc11c.';
+  var h = '<nav><a href="/t">\uc9c0\ud558\ucca0 \uc2dc\uac04\ud45c</a> \u203a <a href="' + seoUrl(line) + '">' + seoEsc(line) + '</a> \u203a ' + seoEsc(name) + '</nav>' +
+    '<h1>' + seoEsc(name) + ' ' + seoEsc(line) + ' \uc2dc\uac04\ud45c</h1>' +
+    '<p>' + seoEsc(name) + ' ' + seoEsc(line) + '\uc758 ' + seoEsc(d0.label) + ' \uc2dc\uac04\ud45c\uc608\uc694. ' + seoEsc(intro.join(', ')) + '.</p>';
+  for (var di = 0; di < s.days.length; di++) {
+    var day = s.days[di];
+    h += '<h2>' + seoEsc(day.label) + ' \uccab\ucc28\u00b7\ub9c9\ucc28</h2><table>';
+    for (var k = 0; k < day.dirs.length; k++) {
+      var dd = day.dirs[k];
+      h += '<tr><th>' + seoEsc(dd.toward ? dd.toward + ' \ubc29\uba74' : dd.dk) + '</th><td>\uccab\ucc28 ' + seoHm2(dd.first) + ' \u00b7 \ub9c9\ucc28 ' + seoHm2(dd.last) + ' \u00b7 \ud558\ub8e8 ' + dd.n + '\ud68c' + (dd.gap ? ' \u00b7 \ud3c9\uade0 ' + dd.gap + '\ubd84 \uac04\uaca9' : '') + '</td></tr>';
+    }
+    h += '</table>';
+    for (var k2 = 0; k2 < day.dirs.length; k2++) {
+      var dr = day.dirs[k2], hs = Object.keys(dr.hours).map(Number).sort(function (a, b) { return a - b; });
+      h += '<h2>' + seoEsc(day.label) + ' ' + seoEsc(dr.toward ? dr.toward + ' \ubc29\uba74' : dr.dk) + ' \uc2dc\uac04\ub300\ubcc4</h2><table>';
+      for (var q = 0; q < hs.length; q++) { var hh = hs[q]; h += '<tr><th>' + (hh % 24 < 10 ? '0' : '') + (hh % 24) + '\uc2dc</th><td>' + dr.hours[hh].map(function (m) { return (m < 10 ? '0' : '') + m; }).join(' ') + '</td></tr>'; }
+      h += '</table>';
+    }
+  }
+  h += '<h2>\uc790\uc8fc \ubb3b\ub294 \uc9c8\ubb38</h2><p><b>' + seoEsc(name) + ' ' + seoEsc(line) + ' \ub9c9\ucc28\ub294 \uba87 \uc2dc\uc608\uc694?</b><br>' + seoEsc(d0.label) + ' \uae30\uc900 ' + seoEsc(intro.join(', ')) + '\uc774\uc5d0\uc694. \ub9c9\ucc28 \uc2dc\uac01\uc740 \uacf5\uac1c \uc2dc\uac04\ud45c \uae30\uc900\uc774\ub77c \ub2f9\uc77c \uc6b4\ud589 \ubcc0\uacbd\uc740 \ubc18\uc601\ub418\uc9c0 \uc54a\uc744 \uc218 \uc788\uc5b4\uc694.</p>';
+  if (order.length && ix >= 0) {
+    var near = [];
+    if (ix > 0) near.push(order[ix - 1]);
+    if (ix < order.length - 1) near.push(order[ix + 1]);
+    h += '<h2>\uc774\uc6c3 \uc5ed</h2><ul class="l">' + near.map(function (n) { return '<li><a href="' + seoUrl(line, n) + '">' + seoEsc(seoStn(n)) + '</a></li>'; }).join('') + '</ul>';
+  }
+  return seoPageHtml(title, desc, path, h, 'tt');
+}
+
+function seoLinePage(ctx, line) {
+  var order = ctx.order[line];
+  if (!order) return null;
+  var items = [];
+  for (var i = 0; i < order.length; i++) if (seoStation(ctx, line, order[i])) items.push('<li><a href="' + seoUrl(line, order[i]) + '">' + seoEsc(seoStn(order[i])) + '</a></li>');
+  if (!items.length) return null;
+  var title = line + ' \uc2dc\uac04\ud45c \u00b7 \uc5ed\ubcc4 \uccab\ucc28 \ub9c9\ucc28 | \uae38\ub3d9\ubb34';
+  var h = '<nav><a href="/t">\uc9c0\ud558\ucca0 \uc2dc\uac04\ud45c</a> \u203a ' + seoEsc(line) + '</nav><h1>' + seoEsc(line) + ' \uc5ed\ubcc4 \uc2dc\uac04\ud45c</h1><p>' + seoEsc(line) + ' ' + items.length + '\uac1c \uc5ed\uc758 \uccab\ucc28\u00b7\ub9c9\ucc28\uc640 \uc2dc\uac04\ub300\ubcc4 \uc5f4\ucc28 \uc2dc\uac01\uc744 \ubcfc \uc218 \uc788\uc5b4\uc694. \uc5ed\uc744 \ub20c\ub7ec \ubcf4\uc138\uc694.</p><ul class="l">' + items.join('') + '</ul>';
+  return seoPageHtml(title, line + ' \uc804\uccb4 \uc5ed\uc758 \uccab\ucc28, \ub9c9\ucc28, \uc2dc\uac04\ub300\ubcc4 \uc2dc\uac04\ud45c. \ud558\ucc28 \uc54c\ub9bc\uc740 \uae38\ub3d9\ubb34\uc5d0\uc11c.', seoUrl(line), h, 'line');
+}
+
+function seoIndexPage(ctx) {
+  var lines = Object.keys(ctx.order), items = [];
+  for (var i = 0; i < lines.length; i++) items.push('<li><a href="' + seoUrl(lines[i]) + '">' + seoEsc(lines[i]) + '</a></li>');
+  var h = '<h1>\uc804\uad6d \uc9c0\ud558\ucca0 \uc2dc\uac04\ud45c \u00b7 \uccab\ucc28 \ub9c9\ucc28</h1><p>\uc11c\uc6b8\u00b7\uc778\ucc9c\u00b7\uacbd\uae30\u00b7\ubd80\uc0b0\u00b7\ub300\uad6c\u00b7\uad11\uc8fc\u00b7\ub300\uc804 \uc9c0\ud558\ucca0 \ub178\uc120\ubcc4, \uc5ed\ubcc4 \uc2dc\uac04\ud45c\uc608\uc694. \ub178\uc120\uc744 \uace8\ub77c \ubcf4\uc138\uc694.</p><ul class="l">' + items.join('') + '</ul>';
+  return seoPageHtml('\uc804\uad6d \uc9c0\ud558\ucca0 \uc2dc\uac04\ud45c \u00b7 \uccab\ucc28 \ub9c9\ucc28 | \uae38\ub3d9\ubb34', '\uc11c\uc6b8\u00b7\uc778\ucc9c\u00b7\uacbd\uae30\u00b7\ubd80\uc0b0\u00b7\ub300\uad6c\u00b7\uad11\uc8fc\u00b7\ub300\uc804 \uc9c0\ud558\ucca0 \ub178\uc120\ubcc4 \uc5ed\ubcc4 \uc2dc\uac04\ud45c\uc640 \uccab\ucc28, \ub9c9\ucc28. \ud558\ucc28 \uc54c\ub9bc\uc740 \uae38\ub3d9\ubb34\uc5d0\uc11c.', '/t', h, 'index');
+}
+
+var _SEO_MAP = null, _SEO_MAP_AT = 0;
+function seoSitemap(ctx, nowMs) {
+  if (_SEO_MAP && nowMs - _SEO_MAP_AT < 6 * 3600 * 1000) return _SEO_MAP;
+  var u = [SEO_ORIGIN + '/t'], lines = Object.keys(ctx.order);
+  for (var i = 0; i < lines.length; i++) {
+    var any = false;
+    for (var j = 0; j < ctx.order[lines[i]].length; j++) if (seoStation(ctx, lines[i], ctx.order[lines[i]][j])) { u.push(SEO_ORIGIN + seoUrl(lines[i], ctx.order[lines[i]][j])); any = true; }
+    if (any) u.push(SEO_ORIGIN + seoUrl(lines[i]));
+  }
+  _SEO_MAP = '<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n' + u.map(function (x) { return '<url><loc>' + seoEsc(x) + '</loc></url>'; }).join('\n') + '\n</urlset>\n';
+  _SEO_MAP_AT = nowMs;
+  return _SEO_MAP;
+}
+
+// \uacbd\ub85c \ud558\ub098 \u2192 { status, type, body }. path \ub294 \uc774\ubbf8 \ub514\ucf54\ub4dc\ub41c \uacbd\ub85c.
+function seoRoute(ctx, path, nowMs) {
+  if (path === '/robots.txt') return { status: 200, type: 'text/plain; charset=utf-8', body: 'User-agent: *\nAllow: /t\nAllow: /legal/\nDisallow: /screen/\nDisallow: /ride\nDisallow: /learn/\nDisallow: /route\nDisallow: /next-train\nSitemap: ' + SEO_ORIGIN + '/sitemap.xml\n' };
+  if (path === '/sitemap.xml') return { status: 200, type: 'application/xml; charset=utf-8', body: seoSitemap(ctx, nowMs) };
+  var seg = path.replace(/\/+$/, '').split('/').filter(function (x) { return x !== ''; });
+  var html = null;
+  if (seg[0] === 't') {
+    if (seg.length === 1) html = seoIndexPage(ctx);
+    else if (seg.length === 2) html = seoLinePage(ctx, seg[1]);
+    else if (seg.length === 3 && ctx.order[seg[1]] && ctx.order[seg[1]].indexOf(seg[2]) >= 0) html = seoStationPage(ctx, seg[1], seg[2]);
+  }
+  if (html) return { status: 200, type: 'text/html; charset=utf-8', body: html };
+  return { status: 404, type: 'text/html; charset=utf-8', body: seoPageHtml('\ud398\uc774\uc9c0\ub97c \ucc3e\uc744 \uc218 \uc5c6\uc5b4\uc694 | \uae38\ub3d9\ubb34', '', path, '<h1>\ud398\uc774\uc9c0\ub97c \ucc3e\uc744 \uc218 \uc5c6\uc5b4\uc694</h1><p><a href="/t">\uc9c0\ud558\ucca0 \uc2dc\uac04\ud45c \ubcf4\uae30</a></p>', '404') };
+}
+
+// ===== seo \ub05d =====
+// Search landing pages Worker glue - GET /t, /t/<line>, /t/<line>/<station>, /sitemap.xml, /robots.txt (engine/seo.js seoRoute).
+//   Reads the timetable already in memory (ntEnsure/ntAnswer). Stores nothing, takes no user data.
+async function handleSeo(request, env) {
+  var H = { "Cache-Control": "public, max-age=3600", "X-Content-Type-Options": "nosniff" };
+  if (request.method !== "GET" && request.method !== "HEAD") return new Response("method not allowed", { status: 405, headers: H });
+  var path;
+  try { path = decodeURIComponent(new URL(request.url).pathname); } catch (e) { return new Response("bad request", { status: 400, headers: H }); }
+  var nt = await ntEnsure(env);
+  if (!nt) return new Response("temporarily unavailable", { status: 503, headers: { "Cache-Control": "no-store", "Retry-After": "60" } });
+  var r = seoRoute({ ans: ntAnswer, nt: nt, order: NT_STNORDER, baseMs: Date.parse("2026-12-15T09:00:00+09:00") }, path, Date.now());
+  H["Content-Type"] = r.type;
+  return new Response(request.method === "HEAD" ? null : r.body, { status: r.status, headers: H });
+}
 // ===== LEARN ENGINE BEGIN =====
 // \uae38\ub3d9\ubb34 \u2014 \uc9c0\uc5f0 \ud559\uc2b5 \uc5d4\uc9c4(s515). \uc548\ub0b4\uac00 \ub05d\ub09c \uc5ec\uc815\uc758 '\uacc4\ud68d \uc2dc\uac01 vs \uc2e4\uc81c\ub85c \uc9c0\ub098\uac04 \uc2dc\uac01'\uc744 \uad6c\uac04\ub9c8\ub2e4 \ubaa8\uc544, \ub178\uc120 \u00b7 \uad6c\uac04 \u00b7 \uc694\uc77c \u00b7 \uc2dc\uac04\ub300\ubcc4\ub85c \ud3c9\uc18c \uc5bc\ub9c8\ub098 \ub2a6\ub294\uc9c0(\ube60\ub978\uc9c0) \ubc30\uc6b4\ub2e4.
 //
@@ -28770,6 +28927,7 @@ async function handleFetch(request, env, ctx) {
   if (url.pathname === "/screen/hdr") return handleScreenHdr(request);
   if (url.pathname === "/screen/batch") return handleScreenBatch(request);
   if (url.pathname === "/legal/privacy") return handleLegal(request);
+  if (url.pathname === "/robots.txt" || url.pathname === "/sitemap.xml" || url.pathname === "/t" || url.pathname.indexOf("/t/") === 0) return handleSeo(request, env);
   if (url.pathname === "/app-ad") return handleAppAd(request, env);
   if (url.pathname === "/stops-near") {
     const lat = parseFloat(url.searchParams.get("lat"));
