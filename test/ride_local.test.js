@@ -84,8 +84,8 @@ const RIDE = ['RideJs', 'RideTrackJ', 'RideEtaJ', 'RideStandbyJ', 'RidePosFusion
   await t('s500 버스가 일찍 와 앞 열차(06:08)를 탐: 지하에서 다시 잡힌 위치로 자동 탑승 · 지하철 앞 열차 재동기 — 폰 안 엔진(자바)이 서버 JS 와 걸음마다 같은 답 · 같은 상태를 낸다', async () => {
     const SC = require(path.join(__dirname, 'helpers', 'xfer_tt_scenario.js')), SB = require(path.join(ROOT, 'engine', 'ride-standby.js'));
     const f = path.join(out, 'ride_corpus_s500.jsonl'), fd = fs.openSync(f, 'w'), J = (x) => JSON.parse(JSON.stringify(x));
-    let n = 0, sawFar = false, sawSr = false;
-    const rec = (req, o) => { fs.writeSync(fd, JSON.stringify({ fn: 'standby', in: req, out: J(o) }) + '\n'); n++; (o.notes || []).forEach((x) => { if (/다시 잡힌 위치가/.test(x)) sawFar = true; if (/지하철 앞 열차 재동기/.test(x)) sawSr = true; }); };
+    let n = 0, sawFar = false, sawSr = false, sawReach = false;      // s543: 역에 닿은 게 보이면 앞 열차(06:08)를 곧바로 받는다(닿은 뒤 1분 규칙) — 예전 '다시 잡힌 위치' 길 대신
+    const rec = (req, o) => { fs.writeSync(fd, JSON.stringify({ fn: 'standby', in: req, out: J(o) }) + '\n'); n++; (o.notes || []).forEach((x) => { if (/다시 잡힌 위치가/.test(x)) sawFar = true; if (/지하철 앞 열차 재동기/.test(x)) sawSr = true; if (/승차역 도착\(GPS\)/.test(x)) sawReach = true; }); };
     for (const mode of ['ground', 'live', 'none']) for (const busLate of [-420, -300]) SC.run(SB.rideStandby, { mode, busLate, dep: 8, end: 30, rec });
     SC.run(SB.rideStandby, { mode: 'ground', busLate: 0, dep: 18, end: 30, rec });
     // 지하에서 열차를 탄 뒤 위치가 1분에 한 점만 잡힐 때(연달아 빠른 이동 증거 없음) — 다시 잡힌 한 점으로 자동 탑승
@@ -94,11 +94,30 @@ const RIDE = ['RideJs', 'RideTrackJ', 'RideEtaJ', 'RideStandbyJ', 'RidePosFusion
     fs.closeSync(fd);
     const g = SC.run(SB.rideStandby, { mode: 'ground', busLate: -420, dep: 8, end: 16 }), last = g.rows[g.rows.length - 1];
     assert.ok(!last.xw && last.arr && last.arr[SC.ARA] === '06:08', '앞 열차(06:08)로 이어간다 ' + (last.arr || []).slice(SC.ARA, SC.ARA + 4));
-    assert.ok(sawFar && sawSr, '새 규칙(다시 잡힌 위치 · 지하철 재동기)이 녹화에 들어 있어야 한다 ' + [sawFar, sawSr]);
+    assert.ok((sawFar && sawSr) || sawReach, '새 규칙(다시 잡힌 위치 · 지하철 재동기 · s543 승차역 도착)이 녹화에 들어 있어야 한다 ' + [sawFar, sawSr, sawReach]);
     const r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstrict=1', '-cp', out, 'com.dullyyj.subway.RideLocalJvmTest', f], { env: ENV, encoding: 'utf8', maxBuffer: 1 << 26 });
     assert.ok(/ALL OK \((\d+)\)/.test(r.stdout), (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-300));
     assert.strictEqual(+/ALL OK \((\d+)\)/.exec(r.stdout)[1], n, '모든 줄을 견줬다');
     console.log('        s500: ' + r.stdout.split('\n').filter(l => /같음|ALL OK/.test(l)).join(' / '));
+    try { fs.unlinkSync(f); } catch (e) { }
+  });
+  await t('s543 역 도착 1분 규칙 · 못 탄 열차 → 다음 열차 · [다음차 탑승](기다리는 역 · 아직 안 닿은 역 · 버스 정류장 거절): 폰 안 엔진(자바)이 서버 JS 와 걸음마다 같은 답 · 같은 상태를 낸다', async () => {
+    const AW = require(path.join(__dirname, 'helpers', 'ara_walk_scenario.js')), SB = require(path.join(ROOT, 'engine', 'ride-standby.js'));
+    const f = path.join(out, 'ride_corpus_s543.jsonl'), fd = fs.openSync(f, 'w'); let n = 0; const seen = {};
+    const rec = (req, o) => { fs.writeSync(fd, JSON.stringify({ fn: 'standby', in: req, out: JSON.parse(JSON.stringify(o)) }) + '\n'); n++; (o.notes || []).forEach((x) => { if (/승차역 도착\(GPS\)/.test(x)) seen.reach = 1; if (/못 탔다고 보고/.test(x)) seen.miss = 1; if (/다음 차 탑승 — \d+번 다음 열차/.test(x)) seen.nxF = 1; if (/다음 차 탑승\(/.test(x)) seen.nx = 1; if (/승차역이 아니다/.test(x)) seen.nxNo = 1; if (/시각표대로 적은 것\)를 되돌림/.test(x)) seen.back = 1; }); };
+    AW.run(SB.rideStandby, { until: 24, rec });
+    AW.run(SB.rideStandby, { miss: 1, until: 34, rec });
+    AW.run(SB.rideStandby, { miss: 1, act: '16.5:next:7', until: 30, rec });
+    AW.run(SB.rideStandby, { act: '5:next:7', until: 16, rec });
+    AW.run(SB.rideStandby, { act: '5:next:3', until: 7, rec });
+    AW.run(SB.rideStandby, { line: '1호선', miss: 1, until: 34, rec });
+    AW.run(SB.rideStandby, { miss: 1, act: '19.5:next:7', until: 34, rec });
+    fs.closeSync(fd);
+    assert.deepStrictEqual(Object.keys(seen).sort(), ['back', 'miss', 'nx', 'nxF', 'nxNo', 'reach'], '새 규칙이 녹화에 다 들어 있어야 한다');
+    const r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstrict=1', '-cp', out, 'com.dullyyj.subway.RideLocalJvmTest', f], { env: ENV, encoding: 'utf8', maxBuffer: 1 << 26 });
+    assert.ok(/ALL OK \((\d+)\)/.test(r.stdout), (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-300));
+    assert.strictEqual(+/ALL OK \((\d+)\)/.exec(r.stdout)[1], n, '모든 줄을 견줬다');
+    console.log('        s543: ' + r.stdout.split('\n').filter(l => /같음|ALL OK/.test(l)).join(' / '));
     try { fs.unlinkSync(f); } catch (e) { }
   });
   await t('s460 귤현(인천1호선 늦은 열차 · 아직 안 닿음 400m 안 · 앵커 뒤 역 · 영점 반경 안 이어가기): 폰 안 엔진(자바)이 서버 JS 와 걸음마다 같은 답 · 같은 상태를 낸다', async () => {
