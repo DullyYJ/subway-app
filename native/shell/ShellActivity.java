@@ -1801,7 +1801,8 @@ public class ShellActivity extends Activity {
             if ("call".equals(a.a) && ShellCore.RETRY_ACT.equals(a.v)) { if (deb.gate("retry", 600L)) showTab(ShellCore.currentTab(store)); return; }
             if (which != 2 && "call".equals(a.a) && a.v != null && a.v.startsWith("bp.lp.")) { busRepick(a.v); return; }
             if (which != 2 && "call".equals(a.a) && "car.lp".equals(a.v)) { carAsk(); return; }
-            if (which != 2 && "call".equals(a.a) && ("nd.food".equals(a.v) || "nd.dest".equals(a.v))) { nodeMenu(a); return; }          // s532: 경유지 원 2.5초 꾹 — [맛집 보기] · [목적지로 변경]          // s511: 출발점을 꾹 눌렀다 — [차량 이동(경유지 선택)](첫 버스 고르기도 함께)          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
+            if (which != 2 && "call".equals(a.a) && ("nd.food".equals(a.v) || "nd.dest".equals(a.v))) { nodeMenu(a); return; }
+            if (which != 2 && "call".equals(a.a) && "nd.next".equals(a.v)) { nextCar(a); return; }          // s543: 승차역 · 환승역 꾹 — [다음차 탑승]          // s532: 경유지 원 2.5초 꾹 — [맛집 보기] · [목적지로 변경]          // s511: 출발점을 꾹 눌렀다 — [차량 이동(경유지 선택)](첫 버스 고르기도 함께)          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
             ShellCore.Effect e;
             if (which == 2) e = ShellCore.routeTabs(store, a.a, a.v);
             else if (ShellCore.S_CHAT.equals(screenName())) {
@@ -4992,6 +4993,13 @@ public class ShellActivity extends Activity {
         closeSheet();
         if (!"home".equals(ShellCore.currentTab(store))) { store.put(ShellCore.K_TAB, "home"); showTab("home"); }
         if (home.bothSet()) main.postDelayed(new Runnable() { @Override public void run() { goRoute(); } }, 120);
+    }
+    /** s543 (YJ 12-17: 승차역 · 환승역을 꾹 누르면 [다음차 탑승]): 안내 엔진에 '그 역은 지금 잡힌 열차 다음 열차를 탄다'를 알린다(노드 번호는 엔진이 칸에 적어 준 값). 시각은 엔진이 다시 맞춘다. */
+    private void nextCar(ScreenCore.Act a) {
+        int i;
+        try { i = Integer.parseInt(a.id == null ? "" : a.id.trim()); } catch (NumberFormatException e) { return; }
+        if (i < 1 || i > 999 || !RideService.running) return;
+        RideService.rsAct("next:" + i);
     }
     private boolean rideLocked() {
         if (!home.riding()) return false;

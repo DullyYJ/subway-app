@@ -645,7 +645,7 @@ public class ScreenView extends View {
             if (am == MotionEvent.ACTION_MOVE) { if (mnHit != 0 && mnHitAt(bx, by) != mnHit) { mnHit = 0; invalidate(); } return true; }
             if (am == MotionEvent.ACTION_UP) {
                 int h2 = mnHit; ScreenCore.Item it = mnIt; mnHit = 0;
-                if (h2 != 0 && mnHitAt(bx, by) == h2 && it != null && listener != null) { ScreenCore.Act a = h2 == 1 ? it.fqa : it.dqa; performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); mnClose(); if (a != null) listener.onAction(a); }
+                if (h2 != 0 && mnHitAt(bx, by) == h2 && it != null && listener != null) { ScreenCore.Act a = h2 == 1 ? (it.nqa != null ? it.nqa : it.fqa) : (h2 == 2 ? it.dqa : it.fqa); performHapticFeedback(android.view.HapticFeedbackConstants.VIRTUAL_KEY); mnClose(); if (a != null) listener.onAction(a); }
                 invalidate(); return true;
             }
             if (am == MotionEvent.ACTION_CANCEL) { mnHit = 0; invalidate(); }
@@ -1372,7 +1372,7 @@ public class ScreenView extends View {
     //   펼칠 때: 뒤를 살짝 어둡게 · 가운데 원이 튕기듯 커지고(이름 알약) · 두 단추가 원에서 양옆으로 미끄러져 나온다. 단추를 누르면 그 행동, 다른 곳을 누르면 접힌다.
     //   1초 꾹(버스 다시 고르기 · 차량 이동)이 있는 칸은 그대로 둔다 ──
     private static final long MN_LP_MS = 2500L, MN_HINT_MS = 350L, MN_OUT = 170L;
-    private static final float MN_GAP = 74f, MN_R = 29f, MN_CR = 21f;
+    private static final float MN_GAP = 74f, MN_R = 29f, MN_CR = 21f, MN_GAP_D = 70f;
     private ScreenCore.Item mnPress, mnIt; private long mnPressT0, mnT0, mnOutT0; private boolean mnClosing, mnArmed; private int mnHit; private String mnSig = "";
     private ScreenCore.Item mnAt(float px, float py) {
         if (lay == null || lay.bandTop < 0f) return null;
@@ -1406,6 +1406,7 @@ public class ScreenView extends View {
         float gx = mnGx(mnCx(it)), cy = mnCy(it), rr = MN_R + 6f;
         if (Math.hypot(bx - (gx - MN_GAP), by - cy) <= rr) return 1;
         if (it.dqa != null && Math.hypot(bx - (gx + MN_GAP), by - cy) <= rr) return 2;
+        if (it.nqa != null && Math.hypot(bx - gx, by - (cy + MN_GAP_D)) <= rr) return 3;      // s543: 아래 [맛집 보기]
         return 0;
     }
     private static float mnBack(float t) { t = Math.max(0f, Math.min(1f, t)); float c1 = 1.70158f, c3 = c1 + 1f, u = t - 1f; return 1f + c3 * u * u * u + c1 * u * u; }
@@ -1447,22 +1448,28 @@ public class ScreenView extends View {
             p.setColor(alpha(ink, 0.95f * la)); rf.set(bx, by, bx + bw, by + bh); cv.drawRoundRect(rf, bh / 2f, bh / 2f, p);
             cv.drawText(nm, bx + 11f, base(by, bh, 0), tp);
         }
-        // 양옆 둥근 단추: 원에서 미끄러져 나온다
-        for (int s2 = 0; s2 < 2; s2++) {
+        // 양옆 둥근 단추: 원에서 미끄러져 나온다 · s543 (YJ 12-17): [다음차 탑승]이 있는 칸(승차역 · 환승역)은 왼쪽 [다음차 탑승] · 아래 [맛집 보기] · 오른쪽 [목적지로 변경]
+        boolean nx = it.nqa != null;
+        for (int s2 = 0; s2 < 3; s2++) {
             if (s2 == 1 && it.dqa == null) continue;
-            float dir = s2 == 0 ? -1f : 1f, tx = gx + dir * MN_GAP, bx = cx + (tx - cx) * e2;
+            if (s2 == 2 && !nx) continue;
+            float tx = s2 == 0 ? gx - MN_GAP : (s2 == 1 ? gx + MN_GAP : gx), ty = s2 == 2 ? cy + MN_GAP_D : cy;
+            float bx = cx + (tx - cx) * e2, byy = cy + (ty - cy) * e2;
             float rr = MN_R * Math.max(0f, Math.min(1.08f, e2)) * (mnClosing ? (0.5f + 0.5f * k) : 1f);
             if (rr <= 0.5f) continue;
-            boolean hit = mnHit == s2 + 1; float sc = hit ? 0.93f : 1f; rr *= sc;
-            int fill = s2 == 0 ? 0xFFFF8A00 : 0xFF0A84FF;
-            p.setColor(alpha(0xFF000000, 0.25f * k)); cv.drawCircle(bx, cy + 2.5f, rr + 1f, p);
-            p.setColor(alpha(0xFFFFFFFF, k)); cv.drawCircle(bx, cy, rr + 2.5f, p);
-            p.setColor(alpha(hit ? (s2 == 0 ? 0xFFD97400 : 0xFF0066CC) : fill, k)); cv.drawCircle(bx, cy, rr, p);
+            int slot = s2 == 0 ? 1 : (s2 == 1 ? 2 : 3);
+            boolean hit = mnHit == slot; float sc = hit ? 0.93f : 1f; rr *= sc;
+            boolean food = (s2 == 0 && !nx) || s2 == 2, next = s2 == 0 && nx;
+            int fill = next ? 0xFF30B85A : (food ? 0xFFFF8A00 : 0xFF0A84FF), fillHit = next ? 0xFF22914A : (food ? 0xFFD97400 : 0xFF0066CC);
+            p.setColor(alpha(0xFF000000, 0.25f * k)); cv.drawCircle(bx, byy + 2.5f, rr + 1f, p);
+            p.setColor(alpha(0xFFFFFFFF, k)); cv.drawCircle(bx, byy, rr + 2.5f, p);
+            p.setColor(alpha(hit ? fillHit : fill, k)); cv.drawCircle(bx, byy, rr, p);
             if (la > 0f) {
-                String a1 = s2 == 0 ? "맛집" : "목적지로", a2 = s2 == 0 ? "보기" : "변경";
-                setText(s2 == 0 ? 12f : 10.5f, true, alpha(0xFFFFFFFF, la)); tp.setTextAlign(Paint.Align.CENTER);
-                float lh = (s2 == 0 ? 12f : 10.5f) * 1.22f;
-                cv.drawText(a1, bx, base(cy - lh, lh, 0), tp); cv.drawText(a2, bx, base(cy, lh, 0), tp);
+                String a1 = next ? "다음차" : (food ? "맛집" : "목적지로"), a2 = next ? "탑승" : (food ? "보기" : "변경");
+                float fs = food ? 12f : (next ? 11.5f : 10.5f);
+                setText(fs, true, alpha(0xFFFFFFFF, la)); tp.setTextAlign(Paint.Align.CENTER);
+                float lh = fs * 1.22f;
+                cv.drawText(a1, bx, base(byy - lh, lh, 0), tp); cv.drawText(a2, bx, base(byy, lh, 0), tp);
                 tp.setTextAlign(Paint.Align.LEFT);
             }
         }

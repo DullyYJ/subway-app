@@ -513,6 +513,7 @@ final class RideStandbyJ {
         if (tgs != null) for (k = 0; k < tgs.size(); k++) if (tgs.get(k) != null && gn(tgs.get(k), "nodeIdx") < L.bi) for (int r2 = 0; r2 <= 2; r2++) fd.put(ns(gn(tgs.get(k), "nodeIdx")) + "_" + r2, 1.0);
         eta.put("boarded", Boolean.TRUE); eta.put("notDeparted", Boolean.FALSE); st.remove("wait"); blClear(st);
         eta.put("legJump", obj("from", wi, "to", (double) L.bi, "at", now));
+        if (hit == L.bi) st.put("xReach", obj("i", (double) L.bi, "at", (double) round(now)));      // s543 (engine rsLegJump)
         Object nL = at(nodes, L.bi), nH = at(nodes, hit);
         notes.add("앞 구간 건너뜀 " + ns(wi) + "→" + L.bi + "번(" + (nL != null ? or(g(nL, "name"), "") : "") + (hit > L.bi ? " 열차 타고 " + (nH != null && or(g(nH, "name"), "").length() > 0 ? or(g(nH, "name"), "") : String.valueOf(hit)) + " 부근" : " 승강장") + " · 대기 정류장에서 " + ns(round(rsHav(qa, qo, wlat, wlng))) + "m)");
     }
@@ -552,6 +553,8 @@ final class RideStandbyJ {
         Map<String, Object> xwN = mm(st.get("xw"));
         // s535 (engine rsXwait): GPS 로 환승 지점에 닿은 게 보이면 [환승] 버튼을 바로 연다
         if ((st.get("xArr") == null || num(st.get("xArr")) != L.bi) && (alightGps(st, tr, L.bi) || atBoard(st, tr, L.bi))) { st.put("xArr", (double) L.bi); notes.add("환승 지점 도착 — 환승 버튼 열림"); }
+        Map<String, Object> xrc = mm(st.get("xReach"));
+        if ("sub".equals(L.mode) && L.k >= 1 && L.k - 1 < legs.size() && !"sub".equals(legs.get(L.k - 1).mode) && !(xrc != null && num(xrc.get("i")) == L.bi) && atBoard(st, tr, L.bi)) xReachSet(st, L.bi, nearTs(tr, stopOf(st, L.bi)), now, notes);      // s543 (engine rsXwait)
         if (st.get("xPend") == null && "sub".equals(L.mode) && xwN != null && fin(xwN.get("arrMs"))) {
             // s266: 시각표 다음 차 시각이 지나면(RS_XAUTO_MS 뒤) 탄 것으로 하고 이후 GPS 영점이 바로잡는다 — engine/ride-standby.js rsXwait 그대로
             Map<String, Object> bl0 = mm(st.get("bl")), bx = bl0 == null ? null : mm(bl0.get("x"));
@@ -564,7 +567,8 @@ final class RideStandbyJ {
                 List<Object> trS = new ArrayList<Object>(); for (Object q : tr) if (now - num(at(q, 0)) <= RS_XSTAY_MS) trS.add(q);
                 if (atBoard(st, trS, L.bi)) st.put("xBd", (double) L.bi);
             }
-            Object[] go = xGo(st, tr, now, L.bi, num(xwN.get("arrMs")));      // s293: 안 눌러도 GPS 로 이동이 보이면 자동 승차
+            boolean still = xStill(st, tr, now, L.bi);      // s543 (engine rsXStill): 열차 시각이 지나도 아직 승차역에 서 있으면 못 탄 것
+            Object[] go = xGo(st, tr, now, L.bi, still ? Double.NaN : num(xwN.get("arrMs")));      // s293: 안 눌러도 GPS 로 이동이 보이면 자동 승차
             if (go != null) {
                 xCommit(st, L.bi, now, (Double) go[0]);
                 if (go.length > 3) {        // s500: 다시 잡힌 위치의 역도 통과로
@@ -573,6 +577,10 @@ final class RideStandbyJ {
                     Map<String, Object> gp = obj("idx", go[2], "ms", (double) round((Double) go[3]), "src", "gps"); if (gh >= 0) ps2.set(gh, gp); else ps2.add(gp);
                 }
                 notes.add("환승 열차 자동 탑승(" + L.bi + "번) — " + go[1]); return;
+            }
+            if (bx != null && bx.get("ms") != null && still && now - num(xwN.get("arrMs")) >= RS_XAUTO_MS) {      // s543: 못 탔다 — 시각표대로 탔다고 보지 않는다(75초 뒤 다음 열차를 묻는다)
+                if (!(bx.get("miss") != null && num(bx.get("miss")) == num(bx.get("ms"))) && now - num(bx.get("ms")) >= RS_XAUTO_MS) { bx.put("miss", num(bx.get("ms"))); notes.add("환승 열차 시각이 지났는데 아직 " + L.bi + "번 역 — 못 탔다고 보고 다음 열차를 묻는다"); }
+                return;
             }
             if (bx != null && bx.get("ms") != null && now - num(xwN.get("arrMs")) >= RS_XAUTO_MS) { xCommit(st, L.bi, now, num(xwN.get("arrMs"))); notes.add("환승 열차 시각표 출발(" + L.bi + "번) — 시각표대로 탔다고 보고 이어서 GPS 영점"); return; }
             if (bx != null && bx.get("ms") == null && num(bx.get("n")) >= BLX_MAXTRY && !(st.get("xFree") != null && num(st.get("xFree")) == L.bi)) { st.put("xFree", (double) L.bi); notes.add("환승 시각표 다음 차를 못 구함 — 위치 판단으로"); }
@@ -890,6 +898,7 @@ final class RideStandbyJ {
         if (fin(req.get("rcDis"))) { double rd = num(req.get("rcDis")); if (rd > 0) st.put("rcDis", rd); else if (rd < 0 && mm(st.get("rcAd")) != null) st.put("rcDis", mm(st.get("rcAd")).get("at")); }      // s258: -1 = 지금 보이는 추천 줄 닫기(JS 와 같다)
         if (fin(req.get("rcRetry")) && num(req.get("rcRetry")) == 1 && truthy(st.get("recoKey"))) { st.put("recoKey", ""); st.put("recoAt", 0.0); }      // s258: 추천을 못 보냈으면 다시 판정(JS 와 같다)
         Object a = req.get("act");
+        if (a instanceof String && ((String) a).matches("next:\\d{1,3}")) { nextCar(st, Double.parseDouble(((String) a).substring(5)), now, notes); a = null; }      // s543: [다음차 탑승]
         if ("press".equals(a) && carOn(st)) { Map<String, Object> cdt = mm(st.get("dt")); if (!truthy(cdt.get("on"))) { cdt.put("on", now); notes.add("차량 탑승(" + str(cdt.get("name")) + "까지)"); } }      // s512
         else if ("press".equals(a) && st.get("wait") == null && st.get("xw") == null && st.get("xPend") == null && !st.containsKey("waitChk")) waitInit(st, trailOf(st), now, notes, true);      // s337
         Map<String, Object> xw = mm(st.get("xw"));
@@ -2023,6 +2032,8 @@ final class RideStandbyJ {
                 fromMs = Math.max(now, pl2 - BL_PLAN_BACK_MS); near = false; arrivedNow = false;
             }
             Map<String, Object> o = obj("kind", tg.get("kind"), "i", w.get("i"), "nowMs", now, "fromMs", round(fromMs), "allowEarlier", near || arrivedNow, "maxWait", arrivedNow ? BL_MAXWAIT_ARR : BL_MAXWAIT, "tz", tz);
+            Map<String, Object> nxW = mm(st.get("nxt"));
+            if (nxW != null && num(nxW.get("i")) == num(w.get("i"))) { o.put("fromMs", round(Math.max(num(o.get("fromMs")), num(nxW.get("after")) + NXT_GAP_MS))); o.put("allowEarlier", Boolean.FALSE); o.put("maxWait", BL_MAXWAIT_ARR); }      // s543
             if ("sub".equals(tg.get("kind"))) { o.put("line", tg.get("line")); o.put("from", tg.get("from")); o.put("to", tg.get("to")); }
             else { o.put("cc", tg.get("cc")); o.put("sid", tg.get("sid")); o.put("no", tg.get("no")); }
             return o;
@@ -2033,10 +2044,11 @@ final class RideStandbyJ {
     static final double BLX_PLAT_MS = 60000, BLX_PASS_MS = 75000, BLX_MAXTRY = 6, BLX_MAXAHEAD_MS = 40 * 60000, BLX_EARLY_TT_MS = 90000;
 
     /** s535 (engine rsXReach): 일찍 닿았을 때 이른 열차를 찾을 기준(닿은 시각 + 5분 · 지금 + 1분 중 늦은 것) — 계획 열차보다 90초 넘게 이를 때만, 아니면 NaN */
-    static final double BLX_REACH_MIN_MS = 5 * 60000;
+    static final double BLX_REACH_MIN_MS = 5 * 60000, BLX_ATSTN_MS = 60000;      // s543: GPS 로 승차역에 닿았으면 '닿은 시각 + 1분'
     static double xReach(Map<String, Object> st, Map<String, Object> x, double now) {
         Map<String, Object> eta = mm(st.get("eta")); if (eta == null) return Double.NaN;
         int xi = (int) num(x.get("i")), ai = xi - 1; double al = Double.NaN;
+        Map<String, Object> nx0 = mm(st.get("nxt")); if (nx0 != null && num(nx0.get("i")) == xi) return Double.NaN;      // s543: [다음차 탑승]을 고른 역
         List<Leg> legs = legsOf(eta);
         for (int i = 1; i < legs.size(); i++) if (legs.get(i).bi == xi) { ai = legs.get(i - 1).ai; break; }
         List<Object> ps = l(eta.get("passes"));
@@ -2044,7 +2056,8 @@ final class RideStandbyJ {
         Map<String, Object> xa = mm(st.get("xwAt"));
         if (xa != null && xa.get("i") != null && (int) num(xa.get("i")) == xi && fin(xa.get("at")) && (Double.isNaN(al) || num(xa.get("at")) < al)) al = num(xa.get("at"));
         if (Double.isNaN(al) || al > now) al = now;
-        double r = Math.max(now + BLX_PLAT_MS, al + BLX_REACH_MIN_MS);
+        Map<String, Object> xs0 = mm(st.get("xReach")); double xs = (xs0 != null && num(xs0.get("i")) == xi && fin(xs0.get("at"))) ? Math.min(num(xs0.get("at")), now) : Double.NaN;
+        double r = !Double.isNaN(xs) ? Math.max(now + BLX_PLAT_MS, xs + BLX_ATSTN_MS) : Math.max(now + BLX_PLAT_MS, al + BLX_REACH_MIN_MS);
         return (x.get("arrMs") != null && fin(x.get("arrMs")) && r < num(x.get("arrMs")) - BLX_EARLY_TT_MS) ? r : Double.NaN;
     }
 
@@ -2064,7 +2077,9 @@ final class RideStandbyJ {
             bx.put("askAt", now); bx.put("n", num(bx.get("n")) + 1);
             Map<String, Object> eta = mm(st.get("eta"));
             double tz = eta.get("tzOffsetMin") != null && fin(eta.get("tzOffsetMin")) ? num(eta.get("tzOffsetMin")) : 540;
-            return obj("kind", "sub", "i", x.get("i"), "nowMs", now, "fromMs", round(xEarlyFrom(st, x, now, bx)), "allowEarlier", Boolean.TRUE, "maxWait", BL_MAXWAIT_ARR, "tz", tz, "line", tg.get("line"), "from", tg.get("from"), "to", tg.get("to"));
+            double fm = xEarlyFrom(st, x, now, bx); Map<String, Object> nx = mm(st.get("nxt")); if (nx != null && num(nx.get("i")) != num(x.get("i"))) nx = null;
+            if (nx != null) fm = Math.max(fm, num(nx.get("after")) + NXT_GAP_MS);      // s543: [다음차 탑승]
+            return obj("kind", "sub", "i", x.get("i"), "nowMs", now, "fromMs", round(fm), "allowEarlier", nx == null, "maxWait", BL_MAXWAIT_ARR, "tz", tz, "line", tg.get("line"), "from", tg.get("from"), "to", tg.get("to"));
         } catch (RuntimeException e) { return null; }
     }
 
@@ -2075,6 +2090,8 @@ final class RideStandbyJ {
         if (!fin(at0) || now - at0 > BL_ANS_MS || at0 > now + 5000 || (bx.get("lastAt") != null && num(bx.get("lastAt")) == at0)) return;
         bx.put("lastAt", at0);
         if (b.get("ms") == null || !fin(b.get("ms")) || num(b.get("ms")) < now - 5000 || num(b.get("ms")) > now + BLX_MAXAHEAD_MS) return;
+        Map<String, Object> nxA = mm(st.get("nxt"));
+        if (nxA != null && num(nxA.get("i")) == num(x.get("i")) && num(b.get("ms")) <= num(nxA.get("after")) + 5000) { bx.put("askAt", 0.0); notes.add("다음 차 탑승 — 고르기 전 열차 답은 버린다"); return; }      // s543
         // s472: 시각표(table) 답이 계획 승차 시각보다 90초 넘게 이르면 걷다가 놓치는 차 — 계획 시각 그대로(엔진 rsBlApplyX 와 같다)
         double xr = xReach(st, x, now);      // s535: 기준은 내가 승강장에 설 수 있는 시각(계획대로 내렸으면 계획 승차와 같다)
         if ("table".equals(b.get("src")) && !Double.isNaN(xr) && num(b.get("ms")) < xr - 30000) {      // s535: 닿은 뒤 5분 안의 차 — 기억만 하고 그다음 차를 다시 묻는다
@@ -2096,13 +2113,110 @@ final class RideStandbyJ {
         notes.add("환승 다음 차(" + (truthy(b.get("src")) ? str(b.get("src")) : "?") + ") " + ns(round((num(b.get("ms")) - now) / 1000)) + "초 뒤");
     }
 
+    // ═════════════ s543 [다음차 탑승] · 못 탐 판정 (engine/ride-standby.js rsNextCar · rsBlAskN · rsBlApplyN · rsXStill · rsXReachSet 그대로) ═════════════
+    static final double NXT_GAP_MS = 30000, NXT_MAXTRY = 6, XSTILL_FRESH_MS = 30000, XSTILL_ACC_M = 100;
+    static Map<String, Object> nxtTarget(Map<String, Object> st, double i) {
+        Map<String, Object> eta = mm(st.get("eta")); List<Object> ns = eta == null ? null : l(eta.get("nodes")); if (ns == null) return null;
+        Object n = at(ns, (int) i), nx = at(ns, (int) i + 1);
+        return (truthy(n) && truthy(g(n, "isSub")) && !truthy(g(n, "isBus")) && truthy(g(n, "lineName")) && truthy(g(n, "name"))) ? obj("line", str(g(n, "lineName")), "from", str(g(n, "name")), "to", (truthy(nx) && truthy(g(nx, "name"))) ? str(g(nx, "name")) : "") : null;
+    }
+    static void nextCar(Map<String, Object> st, double i, double now, List<Object> notes) {
+        Map<String, Object> eta = mm(st.get("eta")); if (eta == null || !fin(i)) return;
+        List<Leg> legs = legsOf(eta); Leg L = null;
+        for (Leg lg : legs) if (lg.bi == i && "sub".equals(lg.mode)) { L = lg; break; }
+        double pm = maxPass(eta), back = Double.NaN;
+        List<Object> ps = l(eta.get("passes"));
+        if (L != null && pm == L.bi && doneAt(st, L.bi) && nxtTarget(st, L.bi) != null && nearStop(st, trailOf(st), L.bi, now)) {      // 시각표대로 탄 것으로 적었는데 아직 그 역 — 되돌리고 다음 열차로
+            if (ps != null) for (int k2 = ps.size() - 1; k2 >= 0; k2--) if (truthy(ps.get(k2)) && gn(ps.get(k2), "idx") == L.bi) { back = gn(ps.get(k2), "ms"); ps.remove(k2); }
+            Map<String, Object> dn = mm(st.get("rsDone")); if (dn != null) dn.remove(ik(L.bi));
+            st.remove("mk"); st.remove("mkFloor"); st.remove("dw"); st.remove("dly"); st.remove("xBd");
+            Map<String, Object> mt = mm(st.get("mt")); if (mt != null && num(mt.get("i")) == L.bi) st.remove("mt");
+            Map<String, Object> fz = mm(st.get("fz"));
+            if (fz != null) for (String fk : new String[] { "m", "g" }) { Map<String, Object> fm = mm(fz.get(fk)); if (fm != null) { List<String> del = new ArrayList<String>(); for (String key : fm.keySet()) { try { if (Double.parseDouble(key) >= L.bi) del.add(key); } catch (NumberFormatException e) { } } for (String key : del) fm.remove(key); } }
+            notes.add("다음 차 탑승 — " + L.bi + "번 승차(시각표대로 적은 것)를 되돌림 · 아직 그 역");
+        }
+        pm = maxPass(eta);
+        if (L == null || pm >= L.bi || doneAt(st, L.bi) || nxtTarget(st, L.bi) == null) { notes.add("다음 차 탑승 — " + ns(i) + "번은 아직 안 탄 지하철 승차역이 아니다"); return; }
+        Object em = st.get("etaMs"); double cur = !Double.isNaN(back) ? back : (hasEta(em, L.bi) ? etaAt(em, L.bi) : Double.NaN);
+        if (Double.isNaN(cur)) { Map<String, Object> sp = stopOf(st, L.bi); cur = sp != null && fin(sp.get("arrMs")) ? num(sp.get("arrMs")) : Double.NaN; }
+        if (Double.isNaN(cur)) return;
+        st.put("nxt", obj("i", (double) L.bi, "after", (double) round(cur), "at", now, "n", 0.0));
+        if (st.get("xPend") != null && gn(st.get("xPend"), "i") == L.bi) st.remove("xPend");
+        Map<String, Object> bl = mm(st.get("bl")), bx = bl == null ? null : mm(bl.get("x"));
+        if (bx != null && num(bx.get("i")) == L.bi) { bx.put("ms", null); bx.put("n", 0.0); bx.put("askAt", 0.0); bx.remove("early"); bx.remove("tn"); }
+        Map<String, Object> w = mm(st.get("wait"));
+        if (w != null && num(w.get("i")) == L.bi && bl != null) { bl.put("askAt", 0.0); bl.remove("cand"); }
+        List<Object> nodes = l(eta.get("nodes")); Object nd = nodes == null ? null : at(nodes, L.bi);
+        notes.add("다음 차 탑승(" + L.bi + "번 " + (nd != null ? or(g(nd, "name"), "") : "") + " · 지금 열차 다음)");
+        if (!Double.isNaN(back)) xwait(st, trailOf(st), now, notes);
+    }
+    static boolean nearStop(Map<String, Object> st, List<Object> tr, double bi, double now) {
+        if (tr == null || tr.isEmpty()) return false;
+        Object q = tr.get(tr.size() - 1), a3 = at(q, 3); double acc = a3 != null && fin(a3) ? num(a3) : 0; Map<String, Object> s = stopOf(st, bi);
+        if (now - num(at(q, 0)) > XSTILL_FRESH_MS || acc > XSTILL_ACC_M || s == null || !fin(s.get("lat")) || !fin(s.get("lng"))) return false;
+        return rsHav(num(at(q, 1)), num(at(q, 2)), num(s.get("lat")), num(s.get("lng"))) - acc * 0.5 <= RS_XNEAR_M;
+    }
+    static Map<String, Object> blAskN(Map<String, Object> st, double now) {
+        try {
+            Map<String, Object> x = mm(st.get("nxt")), eta = mm(st.get("eta")); if (x == null || eta == null || x.get("ms") != null) return null;
+            double xi = num(x.get("i"));
+            Map<String, Object> w = mm(st.get("wait")), xw = mm(st.get("xw"));
+            if ((w != null && num(w.get("i")) == xi) || (xw != null && num(xw.get("i")) == xi) || maxPass(eta) >= xi) return null;
+            if (num(x.get("n")) >= NXT_MAXTRY || now - (truthy(x.get("askAt")) ? num(x.get("askAt")) : 0) < BL_STEP_MS) return null;
+            Map<String, Object> tg = nxtTarget(st, xi); if (tg == null) return null;
+            x.put("askAt", now); x.put("n", num(x.get("n")) + 1);
+            double tz = eta.get("tzOffsetMin") != null && fin(eta.get("tzOffsetMin")) ? num(eta.get("tzOffsetMin")) : 540;
+            return obj("kind", "sub", "i", x.get("i"), "nowMs", now, "fromMs", round(Math.max(now, num(x.get("after")) + NXT_GAP_MS)), "allowEarlier", Boolean.FALSE, "maxWait", BL_MAXWAIT_ARR, "tz", tz, "line", tg.get("line"), "from", tg.get("from"), "to", tg.get("to"));
+        } catch (RuntimeException e) { return null; }
+    }
+    static boolean blApplyN(Map<String, Object> st, Map<String, Object> req, double now, List<Object> notes) {
+        Map<String, Object> b = mm(req.get("bl")), x = mm(st.get("nxt")), eta = mm(st.get("eta"));
+        if (b == null || x == null || eta == null || !"sub".equals(b.get("kind")) || b.get("i") == null || num(b.get("i")) != num(x.get("i"))) return false;
+        Map<String, Object> w = mm(st.get("wait")), xw = mm(st.get("xw"));
+        if ((w != null && num(w.get("i")) == num(x.get("i"))) || (xw != null && num(xw.get("i")) == num(x.get("i")))) return false;
+        double at0 = b.get("at") == null ? Double.NaN : num(b.get("at"));
+        if (!fin(at0) || now - at0 > BL_ANS_MS || at0 > now + 5000) return true;
+        if (b.get("ms") == null || !fin(b.get("ms")) || num(b.get("ms")) <= num(x.get("after")) + 5000 || num(b.get("ms")) > now + BLX_MAXAHEAD_MS) return true;
+        List<Object> lv = new ArrayList<Object>(), old = l(eta.get("live"));
+        if (old != null) for (Object q : old) if (truthy(q) && gn(q, "idx") != num(x.get("i"))) lv.add(q);
+        Map<String, Object> e = obj("idx", x.get("i"), "ms", (double) round(num(b.get("ms"))), "xw", 1.0, "nx", 1.0); if ("table".equals(b.get("src"))) e.put("tt", 1.0);
+        lv.add(e); eta.put("live", lv); x.put("ms", e.get("ms"));
+        notes.add("다음 차 탑승 — " + ns(num(x.get("i"))) + "번 다음 열차(" + (truthy(b.get("src")) ? str(b.get("src")) : "?") + ") " + ns(round((num(b.get("ms")) - now) / 1000)) + "초 뒤");
+        return true;
+    }
+    static boolean xStill(Map<String, Object> st, List<Object> tr, double now, double bi) {
+        if (tr == null || tr.isEmpty() || trFrozen(tr)) return false;
+        Map<String, Object> eta0 = mm(st.get("eta")); List<Object> nd0 = eta0 == null ? null : l(eta0.get("nodes"));
+        if (nrtLeg(nd0 == null ? new ArrayList<Object>() : nd0, (int) bi, (int) bi + 1)) return false;      // 실시간 없는 노선은 s483 그대로
+        Object q = tr.get(tr.size() - 1), a3 = at(q, 3); double acc = a3 != null && fin(a3) ? num(a3) : 0;
+        List<Object> rec = new ArrayList<Object>(); for (Object p : tr) if (now - num(at(p, 0)) <= RS_XSTAY_MS) rec.add(p);
+        if (rec.size() >= 3 && num(at(rec.get(rec.size() - 1), 0)) - num(at(rec.get(0), 0)) >= 20000) {      // 3m 도 안 움직이고 같은 값이면(멈춘 위치) 서 있다는 증거가 아니다
+            boolean same = true; for (Object p : rec) if (rsHav(num(at(p, 1)), num(at(p, 2)), num(at(q, 1)), num(at(q, 2))) > 3) { same = false; break; }
+            if (same) return false;
+        }
+        if (now - num(at(q, 0)) > XSTILL_FRESH_MS || acc > XSTILL_ACC_M) return false;
+        Map<String, Object> s = stopOf(st, bi); if (s == null || !fin(s.get("lat")) || !fin(s.get("lng"))) return false;
+        if (rsHav(num(at(q, 1)), num(at(q, 2)), num(s.get("lat")), num(s.get("lng"))) - acc * 0.5 > RS_XNEAR_M) return false;
+        List<Object> trS = new ArrayList<Object>(); for (Object p : tr) if (now - num(at(p, 0)) <= RS_XSTAY_MS) trS.add(p);
+        return atBoard(st, trS, bi);
+    }
+    static void xReachSet(Map<String, Object> st, double i, double atMs, double now, List<Object> notes) {
+        double t = !Double.isNaN(atMs) ? Math.min(atMs, now) : now;
+        st.put("xReach", obj("i", (double) i, "at", (double) round(t)));
+        Map<String, Object> bl = mm(st.get("bl")), bx = bl == null ? null : mm(bl.get("x")), nx = mm(st.get("nxt"));
+        if (bx != null && num(bx.get("i")) == i && bx.get("ms") != null && Math.max(now + BLX_PLAT_MS, t + BLX_ATSTN_MS) < num(bx.get("ms")) - BLX_EARLY_TT_MS && !(nx != null && num(nx.get("i")) == i)) { bx.put("ms", null); bx.put("n", 0.0); bx.put("askAt", 0.0); bx.remove("early"); }
+        notes.add(ns(i) + "번 승차역 도착(GPS) — 닿은 뒤 1분 넘게 남은 열차부터 탈 수 있다");
+    }
+
     static void blApply(Map<String, Object> st, Map<String, Object> req, double now, List<Object> notes) {
         Map<String, Object> b = mm(req.get("bl")), w = mm(st.get("wait")), eta = mm(st.get("eta"));
+        if (blApplyN(st, req, now, notes)) return;
         if (w == null) { blApplyX(st, req, now, notes); return; }
         if (b == null || w == null || eta == null || b.get("i") == null || num(b.get("i")) != num(w.get("i")) || "subrt".equals(b.get("kind"))) return;
         double at0 = b.get("at") == null ? Double.NaN : num(b.get("at"));
         if (!fin(at0) || now - at0 > BL_ANS_MS || at0 > now + 5000) return;
         if (b.get("ms") == null || !fin(b.get("ms"))) return;
+        Map<String, Object> nxB = mm(st.get("nxt")); if (nxB != null && num(nxB.get("i")) == num(w.get("i")) && num(b.get("ms")) <= num(nxB.get("after")) + 5000) return;      // s543
         double mw = b.get("maxWait") != null && fin(b.get("maxWait")) ? num(b.get("maxWait")) : BL_MAXWAIT;
         eta.put("boardNext", obj("ms", num(b.get("ms")), "src", "realboard", "allowEarlier", truthy(b.get("allowEarlier")) || "realtime".equals(b.get("src")), "maxWaitMin", mw));
         if ("table".equals(b.get("src"))) mm(eta.get("boardNext")).put("tt", 1.0);      // s456: 시각표 답(분:00) 표시
@@ -2380,9 +2494,17 @@ final class RideStandbyJ {
         legJump(st, tr, now, notes);      // s535
         skipAhead(st, tr, now, notes);
         xwait(st, tr, now, notes);
+        Map<String, Object> nxG = mm(st.get("nxt"));
+        if (nxG != null && maxPass(mm(st.get("eta"))) >= num(nxG.get("i"))) {      // s543: 그 역에서 탔으면 [다음차 탑승]은 끝
+            double nxI = num(nxG.get("i")); st.remove("nxt"); List<Object> lvG = l(mm(st.get("eta")).get("live"));
+            if (lvG != null) { List<Object> keepG = new ArrayList<Object>(); for (Object q : lvG) if (!(truthy(q) && truthy(g(q, "nx")) && gn(q, "idx") == nxI)) keepG.add(q); mm(st.get("eta")).put("live", keepG); }
+        }
         Map<String, Object> askBl = blAsk(st, tr, now);
         if (askBl == null) askBl = blAskX(st, now);
+        if (askBl == null) askBl = blAskN(st, now);
         acts(st, req, now, notes);
+        Map<String, Object> nxA2 = mm(st.get("nxt"));
+        if (askBl == null && nxA2 != null && num(nxA2.get("at")) == now) { askBl = blAsk(st, tr, now); if (askBl == null) askBl = blAskX(st, now); if (askBl == null) askBl = blAskN(st, now); }      // s543
         // 1.7) s229 역까지 이동
         DtInfo dtInfo = null;
         if (st.get("dt") != null) { dtInfo = dtTick(st, tr, now, req, notes); if (st.get("dt") == null && st.get("dtDone") != null && num(mm(st.get("dtDone")).get("at")) == now) xwait(st, tr, now, notes); }

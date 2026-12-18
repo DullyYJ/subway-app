@@ -204,7 +204,7 @@ public final class ScreenCore {
         public boolean watch;                              // inbar: 글자가 바뀔 때마다 앱이 웹에 알린다(자동완성)
         public boolean multi;                              // field: 여러 줄 입력칸(글쓰기 내용) — 줄바꿈을 받고 글자를 줄바꿔 그린다
         public Act bact;                                   // sug: 오른쪽 작은 단추의 행동
-        public Act eact, mact;
+        public Act eact, mact, nact;                       // nact: s543 타임라인 칸 꾹 누르기 [다음차 탑승]
         public float cfs = 12f, cpx = 12f;                  // chips: 글자 크기 · 칩 좌우 안쪽 여백(웹 칩마다 다르다)
         public float fitH, fmin = 90f, fmax = 900f, frh = 26f;   // scene: 맞춘 높이(배치 때마다 다시 정한다) · 최소 · 최대 · 접을 줄 한 개가 주는 높이(어림)
         public int fo;                                      // ltr: 이 줄은 접는 줄 수가 fo 이상일 때 접힌다(0 이면 안 접힘)
@@ -772,7 +772,7 @@ public final class ScreenCore {
                 c.cols = (int) optNum(im, "ti", -1f, -1f, 9999f); c.ps = optBool(im, "ps", false); c.hr = optBool(im, "hr", false);
                 c.lpt = optStr(im, "lpt", "", 40);                                                       // s510: 꾹 누르기 안내 말풍선 글
                 c.bact = act(im.get("lp"), false);                                                     // s508: 꾹 누르면 보낼 행동(버스 타는 정류장 — 탈 버스 다시 고르기)
-                if (im.get("lq") != null) { Map<String, Object> qm = asObj(im.get("lq"), "cell.lq"); c.eact = act(qm.get("f"), true); c.mact = act(qm.get("d"), false); }      // s532: 2.5초 꾹 — [맛집 보기] · [목적지로 변경]
+                if (im.get("lq") != null) { Map<String, Object> qm = asObj(im.get("lq"), "cell.lq"); c.eact = act(qm.get("f"), true); c.mact = act(qm.get("d"), false); c.nact = act(qm.get("n"), false); }      // s532: 2.5초 꾹 — [맛집 보기] · [목적지로 변경]
                 n.items.add(c); sc.nodes++;
                 if (sc.nodes > MAX_NODES) throw new ParseError("노드가 너무 많다");
             }
@@ -1321,7 +1321,8 @@ public final class ScreenCore {
         public boolean tb;
         public boolean ps, hr;                       // 칸: 지나간 칸(흐리게) · 지금 칸(금색 강조)
         public String tipS = "";                     // 칸(s510): 꾹 누르기 안내 말풍선 글
-        public Act fqa, dqa;                         // 칸(s532): 2.5초 꾹 누르면 펼치는 둥근 단추 — 왼쪽 맛집 보기 · 오른쪽 목적지로 변경
+        public Act fqa, dqa, nqa;                    // s543: nqa = [다음차 탑승](있으면 왼쪽 — 맛집 보기는 아래로)
+        public Act fqaUnused;                         // 칸(s532): 2.5초 꾹 누르면 펼치는 둥근 단추 — 왼쪽 맛집 보기 · 오른쪽 목적지로 변경
         public int ti = -1;                          // 칸: 위치 추적 번호(-1 은 추적 안 함)
         public int ci = -1;                          // 칸: 타임라인 줄 안에서의 자리(마커의 f·t 와 같은 번호)
         public Act act;
@@ -1953,7 +1954,7 @@ public final class ScreenCore {
                     it.badgeTw = m.width(it.label, c.ssize, true);
                 }
                 it.lc = col(c.line, null); it.rc = col(c.accent, null); it.dk = c.dot; it.dc = col(c.onc, null); it.dc2 = col(c.onl, null);
-                it.time = ellipsize(c.time, c.max - 2f, c.lh, c.big, m); it.timec = col(c.sc, new Col("sub", 0)); it.tsz = c.lh; it.tb = c.big; it.ti = c.cols; it.ps = c.ps; it.hr = c.hr; it.act2 = c.bact; it.tipS = c.lpt; it.fqa = c.eact; it.dqa = c.mact;
+                it.time = ellipsize(c.time, c.max - 2f, c.lh, c.big, m); it.timec = col(c.sc, new Col("sub", 0)); it.tsz = c.lh; it.tb = c.big; it.ti = c.cols; it.ps = c.ps; it.hr = c.hr; it.act2 = c.bact; it.tipS = c.lpt; it.fqa = c.eact; it.dqa = c.mact; it.nqa = c.nact;
                 it.band = true; it.cl = x0; it.cr = x0 + width;
                 out.add(it); tx += c.max;
             }

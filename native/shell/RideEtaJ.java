@@ -387,6 +387,7 @@ final class RideEtaJ {
                 }
             }
             Map<String, Object> xfPre = xferTT(out, planMs, valid, isLegStart, nodes, boardIdx, 0, -1, input, notes);      // s456: 첫 차(버스)를 기다리는 동안에도 뒤 환승 지하철은 시각표대로
+            nxtFloor(out, nodes, input, notes);      // s543 [다음차 탑승]
             Map<String, Object> rPre = finish(out, tz, -1, 0, notes, n, nowMs);
             if (xfPre != null) rPre.put("xfer", xfPre);
             double[] pe = etaArr(rPre);
@@ -435,6 +436,7 @@ final class RideEtaJ {
         if (ps.isEmpty()) {
             for (int q = 0; q < n; q++) out[q] = valid[q] ? planMs[q] : Double.NaN;
             notes.add("통과 증거 없음: 예정 그대로");
+            nxtFloor(out, nodes, input, notes);      // s543 [다음차 탑승]
             return finish(out, tz, -1, 0, notes, n, nowMs);
         }
 
@@ -630,6 +632,7 @@ final class RideEtaJ {
         Map<String, Object> frozenIn = m(input.get("frozen"));
         fixGap(out, planMs, valid, isLegStart, nodes, frozenIn, notes, passesIn);      // s536
         nrtFreeze(out, nodes, passesIn, frozenIn, nowMs, notes, planMs, valid, isLegStart);
+        nxtFloor(out, nodes, input, notes);      // s543 [다음차 탑승]
         Map<String, Object> rMain = finish(out, tz, anchor.idx, level, notes, n, nowMs, frozenIn);
         if (xfMain != null) rMain.put("xfer", xfMain);
         return rMain;
@@ -639,6 +642,17 @@ final class RideEtaJ {
      * s456 (engine _reXferTT): 버스에서 지하철로 갈아타는 승차역(k0 부터 뒤)은 시각표대로 — 앞 구간이 늦어도 처음 안내한 열차에 닿으면 그 열차 그대로, 못 닿으면 그 역 시각표(node.tt)의 다음 열차.
      * 시각표를 모르면 닿는 시각보다 이르지 않게만. 돌려주는 값 { 역번호: 0(그대로) | 1(다음 열차 · 모름) } 은 다음 걸음에 input.prevXfer 로 돌아와 판단을 붙든다(xferHystSec).
      */
+    /** s543 (engine _reNxtFloor): [다음차 탑승] 역(live 의 nx 항목)은 그 다음 열차 시각보다 이르게 보이지 않는다 — 아직 지나지 않은 역만 · 늦추는 쪽으로만 */
+    static void nxtFloor(double[] out, List<Object> nodes, Map<String, Object> input, List<Object> notes) {
+        List<Object> lv = l(input.get("live")), ps = l(input.get("passes")); if (lv == null) return;
+        double mp = -1; if (ps != null) for (Object p : ps) if (truthy(p) && fin(g(p, "idx")) && gn(p, "idx") > mp) mp = gn(p, "idx");
+        for (Object e : lv) {
+            if (!truthy(e) || !truthy(g(e, "nx")) || !fin(g(e, "idx")) || !fin(g(e, "ms"))) continue;
+            int ix = (int) gn(e, "idx"); if (ix <= mp || ix < 0 || ix >= out.length || Double.isNaN(out[ix]) || ix >= nodes.size() || nodes.get(ix) == null) continue;
+            double dd = ttMs(gn(e, "ms"), nodes.get(ix), ttFlag(g(e, "tt"))) - out[ix];
+            if (dd > 500) { for (int j = ix; j < out.length; j++) if (!Double.isNaN(out[j])) out[j] += dd; notes.add("다음 차 탑승: " + nameOr(nodes.get(ix), ix) + " +" + ns(round(dd / 1000)) + "초"); }
+        }
+    }
     static Map<String, Object> xferTT(double[] out, double[] planMs, boolean[] valid, boolean[] isLegStart, List<Object> nodes, int boardIdx, int k0, int liveHit, Map<String, Object> input, List<Object> notes) {
         int n = out.length, xKeep = 0, xNext = 0, xEarly = 0; Map<String, Object> xf = null, pxAll = m(input.get("prevXfer")); double hy = Math.max(0, xferHystSec) * 1000;
         for (int kx = Math.max(0, k0); kx < n; kx++) {

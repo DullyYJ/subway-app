@@ -177,7 +177,7 @@ public final class RideCore {
     public void setBl(String resp) { if (resp != null && resp.length() > 2 && resp.length() < 4000) pendingBl = resp; }
     public void setRecoAd(RecoAd ad) { if (ad != null) { pendingAd = ad; lastAd = ad; rcDisAny = false; } }
     public RecoAd lastRecoAd() { return lastAd; }
-    public void queueAct(String a) { if ("press".equals(a) || "undo".equals(a) || "open".equals(a) || "close".equals(a) || "pill".equals(a) || "detour".equals(a)) pendingAct = a; }
+    public void queueAct(String a) { if (a != null && ("press".equals(a) || "undo".equals(a) || "open".equals(a) || "close".equals(a) || "pill".equals(a) || "detour".equals(a) || a.matches("next:\\d{1,3}"))) pendingAct = a; }      // s543: next:<노드> = [다음차 탑승]
     public void dismissReco(long at) { if (at > 0) rcDis = at; }
     private volatile boolean rcDisAny, rcRetry;        // s258: 팝업·알림에서 처리했으면 '지금 보이는 추천 줄 닫기'(-1) · 못 보냈으면 다시 판정(1) — 엔진이 오버레이 줄을 같이 정리한다
     public void dismissAnyReco() { rcDisAny = true; }
