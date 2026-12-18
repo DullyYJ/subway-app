@@ -466,6 +466,7 @@ function _rideEtaCore(input) {
       }
     }
     var xfPre = _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, 0, -1, input, O, notes);      // s456: 첫 차(버스)를 기다리는 동안에도 뒤 환승 지하철은 시각표대로
+    _reNxtFloor(out, nodes, input, O, notes);      // s543 [다음차 탑승]
     var rPre = _reFinish(out, tz, O, -1, 0, notes, n, nowMs);
     if (xfPre) rPre.xfer = xfPre;
     rPre.boardShiftMin = bOk ? Math.round(((rPre.etaMs[boardIdx] != null ? rPre.etaMs[boardIdx] : planMs[boardIdx]) - planMs[boardIdx]) / 600) / 100 : 0;      // 승차역 시각이 처음 예정보다 얼마나 밀렸나(분)
@@ -511,6 +512,7 @@ function _rideEtaCore(input) {
   if (!ps.length) {
     planOnly();
     notes.push('통과 증거 없음: 예정 그대로');
+    _reNxtFloor(out, nodes, input, O, notes);      // s543 [다음차 탑승]
     return _reFinish(out, tz, O, -1, 0, notes, n, nowMs);
   }
 
@@ -711,6 +713,7 @@ function _rideEtaCore(input) {
 
   _reFixGap(out, planMs, valid, isLegStart, nodes, input.frozen, notes, passesIn);      // s536: 아직 지나지 않은 지하철 역 사이 시간은 시각표 간격 고정
   _reNrtFreeze(out, nodes, passesIn, input.frozen, O, nowMs, notes, planMs, isLegStart);
+  _reNxtFloor(out, nodes, input, O, notes);      // s543 [다음차 탑승]
   var rMain = _reFinish(out, tz, O, anchor.idx, level, notes, n, nowMs, input.frozen);
   if (xfMain) rMain.xfer = xfMain;
   return rMain;
@@ -722,6 +725,17 @@ function _rideEtaCore(input) {
 //   서버가 준 다음 차((마) 실시간·시각표 답 — liveHit)가 그 역에 반영됐으면 그 값이 우선이다. (바) 연착 보정이 환승 대기 시간을 '최소 주행 시간'으로 보고 승차역만 올리던 것도 여기서 바로잡힌다.
 //   지하철끼리 갈아타는 구간은 다음 구간의 첫 칸이 환승역이 아닐 수 있어(같은 역 이름은 한 번만 그린다) 예전 그대로 둔다.
 //   돌려주는 값 { 역번호: 0(그 열차 그대로) | 1(다음 열차 · 모름) } 은 ride-standby 가 다음 걸음에 input.prevXfer 로 되돌려 준다(판단을 붙든다 — xferHystSec).
+// ★ s543 (YJ 12-17: 승차역 · 환승역을 꾹 눌러 [다음차 탑승]): 그 역 다음 열차 시각(live 의 nx 항목)보다 이르게 보이지 않는다 — 아직 그 역을 지나지 않았을 때만, 늦추는 쪽으로만 민다.
+function _reNxtFloor(out, nodes, input, O, notes) {
+  var lv = input.live || [], ps = input.passes || [], mp = -1, k, j, e;
+  for (k = 0; k < ps.length; k++) if (ps[k] && isFinite(+ps[k].idx) && +ps[k].idx > mp) mp = +ps[k].idx;
+  for (k = 0; k < lv.length; k++) {
+    e = lv[k]; if (!e || !(e.nx === 1 || e.nx === true) || !isFinite(+e.idx) || !isFinite(+e.ms)) continue;
+    var ix = +e.idx; if (ix <= mp || ix < 0 || ix >= out.length || out[ix] == null || !nodes[ix]) continue;
+    var d = _reTtMs(+e.ms, nodes[ix], O, e.tt === true || e.tt === 1) - out[ix];
+    if (d > 500) { for (j = ix; j < out.length; j++) if (out[j] != null) out[j] += d; notes.push('다음 차 탑승: ' + (nodes[ix].name || ix) + ' +' + Math.round(d / 1000) + '초'); }
+  }
+}
 function _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, k0, liveHit, input, O, notes) {
   var n = out.length, xKeep = 0, xNext = 0, xEarly = 0, k, j, xf = null, pxAll = (input.prevXfer && typeof input.prevXfer === 'object') ? input.prevXfer : null, hy = Math.max(0, +O.xferHystSec || 0) * 1000;
   for (k = Math.max(0, k0); k < n; k++) {

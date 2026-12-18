@@ -547,7 +547,7 @@ function rheadTrkPoints(f) {
       var absMs = sg.ty === 4 ? null : (isF ? segMs[si] : segMs[si] + (off[ni] || 0) * 1000);
       pts.push({ type: 'stn', nm: rheadTrkNm(st.n), col: col, lC: lC, lineNm: sg.nm, sv: sg.ty === 1 ? sg.sv : '', lineLabel: rheadTrkLabel(sg.ty, sg.nm), xfIn: (ni === 0 && sg.xfIn) ? sg.xfIn : null, trainChg: tcg,
         arrT: arr, isF: isF, isL: isL, ni: ni, ld: sg.ty === 4, ldRole: sg.ty === 4 ? (ni === 0 ? 'dep' : 'arr') : null, ldDur: ldLbl,
-        sty: sg.ty, la: st.la, lo: st.lo, ms: absMs, lpb: (sg.ty === 2 && ni === 0 && !sg.cut0 && sg.bn != null) ? sg.bn : null });
+        sty: sg.ty, c0: (ni === 0 && sg.cut0) ? 1 : 0, la: st.la, lo: st.lo, ms: absMs, lpb: (sg.ty === 2 && ni === 0 && !sg.cut0 && sg.bn != null) ? sg.bn : null });
       gIdx++;
     });
   });
@@ -656,6 +656,27 @@ function rheadTrkMeCell(pts, me, ra) {
   });
   return best;
 }
+// ★ s543 (YJ 12-17: "아라 06:15 · 계양 06:18 로 나오고 계양에 있는데 귤현이라고 나온다 — 오버레이는 맞다"): 안내 엔진 노드(lv.nn)와 결과 카드 칸의 정류장 수가 다르면
+//   (엔진에만 있는 정류장 하나) s535 의 '못 찾으면 다음 칸에 붙인다'가 그 뒤를 전부 한 칸씩 밀었다. 이름 차례 맞추기(최장 공통 부분열)로 같은 이름끼리 묶고,
+//   묶이지 않은 노드는 앞뒤 묶인 칸 사이에 남은 칸 수가 같을 때만 차례대로(이름 표기만 다른 경우) — 아니면 칸 없음(시각을 그리지 않는다)으로 둔다. 노드 번호 → 칸 번호(없으면 null).
+function rheadTrkAlign(nn, stnCells) {
+  var A = [], B = stnCells.map(function (c) { return rheadTrkNm(String(c.nm == null ? '' : c.nm)); }), N, M = B.length, i, j, dp = [];
+  for (i = 1; i < nn.length; i++) A.push(rheadTrkNm(String(nn[i] == null ? '' : nn[i])));
+  N = A.length;
+  for (i = 0; i <= N; i++) { dp.push([]); for (j = 0; j <= M; j++) dp[i].push(0); }
+  for (i = N - 1; i >= 0; i--) for (j = M - 1; j >= 0; j--) dp[i][j] = (A[i] && A[i] === B[j]) ? dp[i + 1][j + 1] + 1 : Math.max(dp[i + 1][j], dp[i][j + 1]);
+  var map = [], pi = -1, pj = -1, k, q;
+  for (i = 0; i < N; i++) map.push(-1);
+  i = 0; j = 0;
+  while (i < N && j < M) { if (A[i] && A[i] === B[j]) { map[i] = j; i++; j++; } else if (dp[i + 1][j] >= dp[i][j + 1]) i++; else j++; }
+  for (k = 0; k <= N; k++) {
+    if (k < N && map[k] < 0) continue;
+    var nj = k === N ? M : map[k], ei = k - pi - 1, cj = nj - pj - 1;
+    if (ei > 0 && ei === cj) for (q = 1; q <= ei; q++) map[pi + q] = pj + q;
+    if (k < N) { pi = k; pj = map[k]; }
+  }
+  return [-1].concat(map.map(function (m) { return m >= 0 ? stnCells[m].c : null; }));
+}
 function rheadTrackScreen(inp) {
   var f = (inp && typeof inp === 'object') ? inp : {};
   var pp = rheadTrkPrep(inp);
@@ -663,7 +684,7 @@ function rheadTrackScreen(inp) {
   var facts = pp.facts, th = facts.th;
   var pts = rheadTrkPoints(facts);
   if (!pts.length) return { ok: false, error: 'nopoints' };
-  var lv = (f.lv && typeof f.lv === 'object') ? f.lv : null;
+  var lv = (f.lv && typeof f.lv === 'object') ? f.lv : null, nxCell = null;
   var ea = (lv && Array.isArray(lv.ea)) ? lv.ea.slice(0, 60).map(function (v) { return typeof v === 'string' ? v.slice(0, 8) : ''; }) : null;
   if (lv && (lv.pn || lv.na)) {          // 탑승 추적(대기 모드 엔진)은 노드 번호(0=출발지, 1.. = 지나는 역·정류장)로 말한다 → 칸 번호로 바꾼다
     var nodeTi = [-1], tcount = 0, stnCells = [];
@@ -675,29 +696,33 @@ function rheadTrackScreen(inp) {
     // ★ s535 (YJ 12-14: "오버레이는 정확한데 앱은 한 칸씩 밀려 보인다 — 두 화면의 근본 데이터가 같은 곳에서 와야 해"): 안내 엔진이 쓰는 노드 이름(lv.nn = state.eta.nodes 이름)이 오면
     //   칸 번호를 '세어서'가 아니라 이름을 차례대로 맞춰서 정한다 — 결과 카드의 경로(지금 그린 칸)와 안내가 확정한 경로의 정류장 수가 한 칸 달라도 오버레이(엔진 칸 틀)와 같은 자리에 같은 시각이 간다.
     if (Array.isArray(f.lv.nn) && f.lv.nn.length > 1) {
-      var al = [-1], sp = 0, nn = f.lv.nn;
-      for (var ni2 = 1; ni2 < nn.length; ni2++) {
-        var want = rheadTrkNm(String(nn[ni2] == null ? '' : nn[ni2])), hit2 = -1, la;
-        for (la = sp; la < Math.min(stnCells.length, sp + 4); la++) if (stnCells[la].nm === want) { hit2 = la; break; }
-        if (hit2 < 0) hit2 = sp < stnCells.length ? sp : -1;
-        al.push(hit2 >= 0 ? stnCells[hit2].c : null);
-        if (hit2 >= 0) sp = hit2 + 1;
-      }
-      nodeTi = al;
+      nodeTi = rheadTrkAlign(f.lv.nn, stnCells);
+      nxCell = {};      // s543: 칸 → [다음차 탑승]이 가리킬 엔진 승차 노드(같은 이름 환승역은 내리는 노드 다음의 타는 노드)
+      for (var nc = 1; nc < nodeTi.length; nc++) if (nodeTi[nc] != null && nxCell[nodeTi[nc]] == null) { var bn = nc; if (nc + 1 < nodeTi.length && nodeTi[nc + 1] == null && rheadTrkNm(String(f.lv.nn[nc + 1] || '')) === rheadTrkNm(String(f.lv.nn[nc] || ''))) bn = nc + 1; nxCell[nodeTi[nc]] = bn; }
     }
     var toTi = function (n) { n = rheadTrkNum(n); return (n != null && n >= 1 && n < nodeTi.length) ? nodeTi[Math.floor(n)] : null; };
+    var toTiB = function (n) { n = rheadTrkNum(n); if (n == null) return null; for (var q = Math.min(Math.floor(n), nodeTi.length - 1); q >= 1; q--) if (nodeTi[q] != null) return nodeTi[q]; return null; };      // s543: 칸이 없는 노드는 앞 칸에
+    var toTiF = function (n) { n = rheadTrkNum(n); if (n == null) return null; for (var q = Math.max(1, Math.floor(n)); q < nodeTi.length; q++) if (nodeTi[q] != null) return nodeTi[q]; return null; };
     lv = { p: lv.p || null, w: lv.w || null, ea: ea };
     if (f.lv.pn && typeof f.lv.pn === 'object') {
-      var pf = toTi(f.lv.pn.f), pt2 = toTi(f.lv.pn.t);
+      var pf = toTiB(f.lv.pn.f), pt2 = toTiF(f.lv.pn.t);
       lv.p = pf == null ? null : { f: pf, t: pt2 == null ? pf : pt2, r: rheadTrkNum(f.lv.pn.r) || 0 };
     }
     if (Array.isArray(f.lv.na)) {
       ea = new Array(tcount);
       for (var q = 0; q < tcount; q++) ea[q] = '';
-      for (var nq = 1; nq < nodeTi.length; nq++) { var v = f.lv.na[nq]; if (typeof v === 'string') ea[nodeTi[nq]] = v.slice(0, 8); }
+      for (var nq = 1; nq < nodeTi.length; nq++) { var v = f.lv.na[nq]; if (typeof v === 'string' && nodeTi[nq] != null) ea[nodeTi[nq]] = v.slice(0, 8); }
     }
   }
   var cells = rheadTrkCells(pts, th, ea), w = 0;
+  // ★ s543 (YJ 12-17: 승차역 · 환승역을 꾹 누르면 [맛집 보기]는 아래로 · 왼쪽은 [다음차 탑승]): 탑승 안내 중(엔진 노드 이름이 온 때)에만 — 지하철 승차역(그 구간 첫 역 · 같은 이름 환승역) 칸의 꾹 누르기 창에 셋째 단추.
+  if (nxCell) cells.forEach(function (c, ci) {
+    if (!c.lq || c.ti == null || c.ti < 0 || nxCell[c.ti] == null) return;
+    var pi = -1, k2, ti2 = -1; for (k2 = 0; k2 < pts.length; k2++) { var e2 = pts[k2].type !== 'walk' || k2 === 0 || k2 === pts.length - 1; if (e2) ti2++; if (ti2 === c.ti) { pi = k2; break; } }
+    var pt = pi >= 0 ? pts[pi] : null, nx = null; for (k2 = pi + 1; k2 < pts.length; k2++) if (pts[k2].type === 'stn') { nx = pts[k2]; break; }
+    var board = !!pt && pt.type === 'stn' && ((pt.sty === 1 && pt.ni === 0 && !pt.c0) || (!!nx && nx.sty === 1 && nx.ni === 0 && nx.c0 === 1));
+    if (board) c.lq.n = { a: 'call', v: 'nd.next', id: String(nxCell[c.ti]), t: c.lq.f.t };
+  });
   // s320 (YJ: 역까지 이동을 누르면 세부경로의 버스 정류장이 사라지고 역까지 몇 km 남았는지 · 예상 시각이 나오게): 역까지 이동 중이면(lv.dt) 첫 지하철 승차역 앞 칸(버스 정류장 · 걷기)을 접고
   //   '내 위치(남은 거리) → 역(도착 예상 시각)' 으로 보인다. 역에 닿아 이어 붙이면 lv.dt 가 없어져 원래 타임라인으로 돌아가 환승 과정이 이어진다.
   var dtv = f.lv && f.lv.dt && typeof f.lv.dt === 'object' ? f.lv.dt : null, dtOn = false;
