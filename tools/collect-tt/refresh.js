@@ -46,6 +46,7 @@ for (const l of MANAGED) {
   let big = 0, cmp = 0;
   for (const k of ok0) if (dTot(OT[k]) >= 20) { cmp++; if (!NT[k] || dTot(NT[k]) < 0.5 * dTot(OT[k])) big++; }
   if (cmp && big > 0.3 * cmp) { verdict[l] = { ok: false, why: '평일 편수가 절반 미만으로 줄어든 역 ' + big + '/' + cmp }; continue; }
+  { const dg = require('./dir_guard.js').check(OT, NT, ok0); if (dg) { verdict[l] = { ok: false, why: dg }; continue; } } // ④ 방향 안전장치(2026-12-20): 한 방향이 사라지거나 한 방향만 1.6배 넘게 늘면 거부(12-04 신분당선 사고)
   verdict[l] = { ok: true, why: '' };
 }
 
