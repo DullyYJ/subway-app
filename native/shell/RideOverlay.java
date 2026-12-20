@@ -61,6 +61,11 @@ final class RideOverlay {
     private int restoreX, restoreY, pillX;
     private long dismissedRecoAt = -1L, dismissedAlertAt = -1L, lastVibeAt = 0L;
     private String dismissedRsKey = "";
+    /** s544 (YJ: 환승 대기 중 바탕화면 오버레이가 안 접혀 — 접으면 접혀 있다가 그 차례 때 다시 펼쳐져야): 대기 줄([탑승]·[환승완료])이 떠 있을 때 위로 쓸면
+     *  엔진에 close 를 보내고(2분 전까지 대기로) 카드도 알약으로 접는다. 저장되는 userPill 은 건드리지 않아 안내가 끝나면 원래 모양으로 돌아오고,
+     *  엔진이 대기(wait)를 거쳐 다시 board 를 보내면(차 오기 2분 전) 저절로 펼친다. 엔진이 대기로 바꾸지 않으면 15초 뒤 펼친다. */
+    private boolean waitFold, waitFoldSaw;
+    private long waitFoldAt = 0L, openActAt = 0L;
     private ValueAnimator flingAnim, recenterAnim;
     private static final String PREF = "overlay_pos";       // 웹 때와 같은 이름 — 저장된 위치 · 접힘(pill) · 알약 가로 위치(px)를 이어 쓴다
     private OvCore.Ov cur = new OvCore.Ov();
@@ -89,7 +94,7 @@ final class RideOverlay {
         void endRide();                       // 도착 줄 [안내 종료]
     }
     void setHost(Host h) { host = h; }
-    private void dAct(String a) { if (host != null) host.act(a); }
+    private void dAct(String a) { if ("open".equals(a)) openActAt = System.currentTimeMillis(); if (host != null) host.act(a); }
 
     RideOverlay(Context c) { ctx = c.getApplicationContext() != null ? c.getApplicationContext() : c; dn = ctx.getResources().getDisplayMetrics().density; }
 
@@ -117,13 +122,17 @@ final class RideOverlay {
     void hide() { ui.post(new Runnable() { @Override public void run() { removeNow(); } }); }
 
     /** 접힌 알약으로 보일지. 접어 둬도 1정거장 전(alert 1, 이미 접어 끈 경고는 제외)이거나 새 추천(row)이 오면 저절로 펼친다 — 2정거장 전(alert 2)은 펼치지 않고 알약 둘레 무지개만 돈다(웹 OverlayPlugin.applyMode 와 같다). */
-    private boolean pillMode() { return userPill && !wantOpen(); }
+    private boolean pillMode() { return (userPill && !wantOpen()) || (waitFold && !wantOpen()); }      // s544: 대기 중 접어 둔 것(waitFold)도 알약
     private boolean wantOpen() { return (cur.alert == 1 && cur.alertAt != dismissedAlertAt) || (cur.row.kind > 0 && cur.row.at != dismissedRecoAt) || boardOpen(); }
     /** s229 (YJ: 알약으로 접어 뒀어도 탑승·환승 때가 되면 알약이 펼쳐지고 [탑승]·[환승완료] 버튼이 보여야 한다): 엔진이 board(탑승·환승 시각)로 알리면 저절로 펼친다 — 사용자가 그 차례를 접었으면 그 차례만 다시 펼치지 않는다. */
-    private boolean boardOpen() { return "board".equals(cur.rsSt) && !cur.rsEnd && cur.rsBt.length() > 0 && !rsKey().equals(dismissedRsKey); }
+    private boolean boardOpen() { return "board".equals(cur.rsSt) && !cur.rsEnd && cur.rsBt.length() > 0 && !rsKey().equals(dismissedRsKey) && !(waitFold && !waitFoldSaw); }
     private String rsKey() { return cur.rsMode + "|" + cur.rsNm + "|" + cur.rsChip; }
 
     private void apply() {
+        if (waitFold) {                                                         // s544: 접어 둔 대기 — 엔진이 대기를 거쳐 다시 board 가 되면(그 차례) · 안내가 끝나면 · 대기로 안 바뀌면 15초 뒤 푼다
+            if ("wait".equals(cur.rsSt) && !cur.rsEnd) waitFoldSaw = true;
+            else if (!"board".equals(cur.rsSt) || cur.rsEnd || waitFoldSaw || System.currentTimeMillis() - waitFoldAt > 15000L) { waitFold = false; waitFoldSaw = false; }
+        }
         OvCore.Ov v = cur;
         boolean pill = pillMode(), hasStrip = OvCore.hasStrip(v);
         int bgc = v.hasTheme ? v.bg : 0xF01C1C1E, fg = v.hasTheme ? v.fg : 0xFFFFFFFF, sub = v.hasTheme ? v.sub : 0xFFD1D1D6;
@@ -283,7 +292,7 @@ final class RideOverlay {
     private void setUserPill(boolean v) {
         userPill = v;
         if (v) { if (cur.alert > 0) dismissedAlertAt = cur.alertAt; if (cur.row.kind > 0) dismissedRecoAt = cur.row.at; if ("board".equals(cur.rsSt)) dismissedRsKey = rsKey(); }
-        else { dismissedAlertAt = -1L; dismissedRecoAt = -1L; dismissedRsKey = ""; }
+        else { dismissedAlertAt = -1L; dismissedRecoAt = -1L; dismissedRsKey = ""; waitFold = false; waitFoldSaw = false; }
         try { ctx.getSharedPreferences(PREF, Context.MODE_PRIVATE).edit().putBoolean("pill", v).apply(); } catch (Throwable ignored) { }
         if (shown) apply();
     }
@@ -291,6 +300,7 @@ final class RideOverlay {
     private void removeNow() {
         ui.removeCallbacks(blinker); ui.removeCallbacks(recenter); stopFling();
         ui.removeCallbacks(animTick); animOn = false;
+        waitFold = false; waitFoldSaw = false;
         if (box != null) box.setAlpha(1f);
         if (border != null) border.setMode(0);
         blinking = false; blinkOn = true; userScrolling = false;
@@ -407,7 +417,12 @@ final class RideOverlay {
                                 if (pillMode()) { if (my > dp(22)) setUserPill(false); }                                  // 알약에서 아래로 쓸어도 펼쳐진다
                                 else if (my > dp(22)) { if (!"board".equals(cur.rsSt) && !"undo".equals(cur.rsSt)) dAct("open"); }   // 아래로 쓸면 탑승 줄이 열린다
                                 else if (my < -dp(22)) {
-                                    if ("board".equals(cur.rsSt) && !OvCore.arrived(cur)) dAct("close");                // 위로 쓸면 열린 탑승 줄부터 닫고
+                                    if ("board".equals(cur.rsSt) && !OvCore.arrived(cur)) {                           // 위로 쓸면 열린 탑승 줄부터 닫고
+                                        dAct("close");
+                                        if (!cur.rsEnd && !"car".equals(cur.rsMode) && System.currentTimeMillis() - openActAt > 20000L) {   // s544: 저절로 뜬 대기 줄(환승·탑승 대기)이면 카드까지 알약으로 — 손으로 연 줄은 예전처럼 줄만 닫는다
+                                            waitFold = true; waitFoldSaw = false; waitFoldAt = System.currentTimeMillis(); apply();
+                                        }
+                                    }
                                     else setUserPill(true);                                                              // 그다음엔 알약으로 접는다(웹과 같다 — 경고 중에 접으면 그 경고로는 다시 펼치지 않는다)
                                 }
                             }

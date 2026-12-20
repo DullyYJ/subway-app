@@ -549,7 +549,7 @@ final class RideStandbyJ {
             }
         }
         Map<String, Object> old = mm(st.get("xw")), keep = (old != null && gn(old, "i") == L.bi) ? old : null;
-        st.put("xw", obj("i", L.bi, "k", L.k, "mode", L.mode, "line", L.line, "name", L.name, "arrMs", dep, "seen", keep != null ? truthy(keep.get("seen")) : (st.get("xSeen") != null && num(st.get("xSeen")) == L.bi), "shr", keep != null && truthy(keep.get("shr"))));
+        st.put("xw", obj("i", L.bi, "k", L.k, "mode", L.mode, "line", L.line, "name", L.name, "arrMs", dep, "seen", keep != null ? truthy(keep.get("seen")) : (st.get("xSeen") != null && num(st.get("xSeen")) == L.bi), "shr", keep != null && truthy(keep.get("shr")), "fold", keep != null && truthy(keep.get("fold"))));
         Map<String, Object> xwN = mm(st.get("xw"));
         // s535 (engine rsXwait): GPS 로 환승 지점에 닿은 게 보이면 [환승] 버튼을 바로 연다
         if ((st.get("xArr") == null || num(st.get("xArr")) != L.bi) && (alightGps(st, tr, L.bi) || atBoard(st, tr, L.bi))) { st.put("xArr", (double) L.bi); notes.add("환승 지점 도착 — 환승 버튼 열림"); }
@@ -903,12 +903,13 @@ final class RideStandbyJ {
         else if ("press".equals(a) && st.get("wait") == null && st.get("xw") == null && st.get("xPend") == null && !st.containsKey("waitChk")) waitInit(st, trailOf(st), now, notes, true);      // s337
         Map<String, Object> xw = mm(st.get("xw"));
         if ("detour".equals(a)) dtActStart(st, now, notes);
-        else if ("open".equals(a) || "pill".equals(a)) { st.put("rsOpen", now + 20000); if (carOn(st)) mm(st.get("dt")).remove("shr"); if (xw != null) xw.put("shr", Boolean.FALSE); if (st.get("wait") != null) mm(st.get("wait")).put("shr", Boolean.FALSE); }
+        else if ("open".equals(a) || "pill".equals(a)) { st.put("rsOpen", now + 20000); if (carOn(st)) mm(st.get("dt")).remove("shr"); if (xw != null) { xw.put("shr", Boolean.FALSE); xw.put("fold", Boolean.FALSE); } if (st.get("wait") != null) mm(st.get("wait")).put("shr", Boolean.FALSE); }
         else if ("close".equals(a)) {
             st.put("rsOpen", 0.0);
             if (carOn(st)) mm(st.get("dt")).put("shr", 1.0);      // s525: 차량 탑승 시트도 아래로 쓸면 알약으로 접힌다
             { Map<String, Object> wM = mm(st.get("wait")); if (wM != null && wM.get("arrMs") != null && num(wM.get("arrMs")) - now > RS_LEAD_MS) wM.put("shr", Boolean.TRUE); }      // s256: 10분 전에 열린 시트를 접으면 2분 전까지 알약
             if (xw != null && xw.get("arrMs") != null && num(xw.get("arrMs")) - now <= RS_LEAD_MS) xw.put("shr", Boolean.TRUE);
+            if (xw != null && xw.get("arrMs") != null && num(xw.get("arrMs")) - now > RS_LEAD_MS) xw.put("fold", Boolean.TRUE);      // s544: 환승 대기 중 접으면 2분 전까지 알약
         }
         else if ("press".equals(a) && st.get("wait") == null && xw != null && st.get("xPend") == null) {
             Map<String, Object> x = xw, tt = (mm(req.get("pressTT")) != null && num(mm(req.get("pressTT")).get("i")) == num(x.get("i"))) ? mm(req.get("pressTT")) : null;
@@ -1245,7 +1246,7 @@ final class RideStandbyJ {
                 Map<String, Object> done = mm(st.get("rsDone")); if (done != null) done.remove(ik(wi));
             }
             st.remove("rsUndo"); st.put("rsOpen", now + 20000); xwait(st, trailOf(st), now, notes);
-            if (st.get("xw") != null) { mm(st.get("xw")).put("shr", Boolean.FALSE); mm(st.get("xw")).put("seen", Boolean.TRUE); }
+            if (st.get("xw") != null) { mm(st.get("xw")).put("shr", Boolean.FALSE); mm(st.get("xw")).put("fold", Boolean.FALSE); mm(st.get("xw")).put("seen", Boolean.TRUE); }
             notes.add("환승 확정 되돌림");
         } else {
             for (ki = pxs.size() - 1; ki >= 0; ki--) if (gn(pxs.get(ki), "idx") == wi) { if (ux.get("prev") != null) pxs.set(ki, ux.get("prev")); else pxs.remove(ki); }
@@ -1372,7 +1373,7 @@ final class RideStandbyJ {
             Map<String, Object> x = mm(st.get("xw")); double dt = num(x.get("arrMs")) - now; boolean late = -dt >= RS_SHRINK_MS, forced = (truthy(st.get("rsOpen")) ? num(st.get("rsOpen")) : 0) > now; String stt;
             if (st.get("xPend") != null) stt = "wait";
             else if (forced) { stt = "board"; x.put("seen", Boolean.TRUE); }
-            else if (st.get("xArr") != null && num(st.get("xArr")) == num(x.get("i")) && !truthy(x.get("shr")) && !late) { stt = "board"; x.put("seen", Boolean.TRUE); }      // s535: 환승 지점 도착 → [환승] 버튼
+            else if (st.get("xArr") != null && num(st.get("xArr")) == num(x.get("i")) && !truthy(x.get("shr")) && !late && !(truthy(x.get("fold")) && dt > RS_LEAD_MS)) { stt = "board"; x.put("seen", Boolean.TRUE); }      // s535: 환승 지점 도착 → [환승] 버튼
             else if (dt > RS_LEAD_MS || late) stt = truthy(x.get("seen")) ? "wait" : "hidden";
             else if (truthy(x.get("shr")) && dt > 0) stt = "wait";      // s229: 닫아 둔 알약도 차가 오는 시각이 되면 다시 펼쳐 버튼을 보여 준다
             else { stt = "board"; x.put("seen", Boolean.TRUE); }
