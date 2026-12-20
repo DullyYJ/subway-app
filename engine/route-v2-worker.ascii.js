@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-17s543";
+var ENGINE_VERSION = "route-v2-2026-12-20s543h";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -4200,7 +4200,7 @@ __name(ymdTodayKST, "ymdTodayKST");
 __name2(ymdTodayKST, "ymdTodayKST");
 var TAGO_BAD = {};
 var TAGO_RR = 0;
-var TAGO_HEDGE_MS = 1500;
+var TAGO_ANY_HEDGE_MS = 1500;
 async function tagoFetchAny(env, innerNoKey) {
   var all = tagoAttempts(env).slice();
   var _svcM = /\/([A-Za-z]+Info)\//.exec(innerNoKey), _svc = _svcM ? _svcM[1] : "_";
@@ -4273,7 +4273,7 @@ async function tagoFetchAny(env, innerNoKey) {
         }
       });
       if (timer) clearTimeout(timer);
-      if (idx < list.length) timer = setTimeout(launch, TAGO_HEDGE_MS);
+      if (idx < list.length) timer = setTimeout(launch, TAGO_ANY_HEDGE_MS);
     }
     __name(launch, "launch");
     launch();
