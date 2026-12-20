@@ -120,6 +120,21 @@ const RIDE = ['RideJs', 'RideTrackJ', 'RideEtaJ', 'RideStandbyJ', 'RidePosFusion
     console.log('        s543: ' + r.stdout.split('\n').filter(l => /같음|ALL OK/.test(l)).join(' / '));
     try { fs.unlinkSync(f); } catch (e) { }
   });
+  await t('s544 환승 대기 중 접기(2분 전까지 알약 · 그 뒤 다시 펼침 · 2분 안에 접으면 차 시각까지 · 펼치기로 풀기): 폰 안 엔진(자바)이 서버 JS 와 걸음마다 같은 답 · 같은 상태를 낸다', async () => {
+    const SB = require(path.join(ROOT, 'engine', 'ride-standby.js')), XF = require(path.join(__dirname, 'helpers', 'xfer_fold_scenario.js')).build(SB.rideStandby);
+    const f = path.join(out, 'ride_corpus_s544.jsonl'), fd = fs.openSync(f, 'w'); let n = 0, folded = 0;
+    const rec = (req, o) => { fs.writeSync(fd, JSON.stringify({ fn: 'standby', in: req, out: JSON.parse(JSON.stringify(o)) }) + '\n'); n++; if (o.state && o.state.xw && o.state.xw.fold) folded = 1; };
+    XF.run(420, 480, 'close', rec);
+    XF.run(420, 640, 'close', rec);
+    XF.run(420, 520, 'open', rec);
+    fs.closeSync(fd);
+    assert.ok(folded, '접힘(fold)이 녹화에 들어 있어야 한다');
+    const r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-Dstrict=1', '-cp', out, 'com.dullyyj.subway.RideLocalJvmTest', f], { env: ENV, encoding: 'utf8', maxBuffer: 1 << 26 });
+    assert.ok(/ALL OK \((\d+)\)/.test(r.stdout), (r.stdout || '').slice(-1500) + (r.stderr || '').slice(-300));
+    assert.strictEqual(+/ALL OK \((\d+)\)/.exec(r.stdout)[1], n, '모든 줄을 견줬다');
+    console.log('        s544: ' + r.stdout.split('\n').filter(l => /같음|ALL OK/.test(l)).join(' / '));
+    try { fs.unlinkSync(f); } catch (e) { }
+  });
   await t('s460 귤현(인천1호선 늦은 열차 · 아직 안 닿음 400m 안 · 앵커 뒤 역 · 영점 반경 안 이어가기): 폰 안 엔진(자바)이 서버 JS 와 걸음마다 같은 답 · 같은 상태를 낸다', async () => {
     const GY = require(path.join(__dirname, 'helpers', 'gyul_scenario.js')), SB = require(path.join(ROOT, 'engine', 'ride-standby.js')), { rideEta } = require(path.join(ROOT, 'engine', 'ride-eta.js')), { rideTrack } = require(path.join(ROOT, 'engine', 'ride-track.js'));
     const f = path.join(out, 'ride_corpus_s460.jsonl'), fd = fs.openSync(f, 'w'), J = (x) => JSON.parse(JSON.stringify(x));
