@@ -1,0 +1,56 @@
+# gentle-lab(gentle-lab-7e47subway-api) 코드만 교체(손으로 실행) — worker/gentle-lab-live.js 를 올린다.
+#   이 파일은 2026-12-20 운영 코드를 그대로 받아 /kakao-local 만 고친 것이다(운영 코드 기준이라 저장소 worker/index.js 와 다를 수 있음).
+#   · 고친 것: 한국 밖·숫자 아닌 좌표는 카카오를 부르지 않고 빈 결과 / 카카오 오류 원인을 bw_diag 에 1분 1건 기록(k='kakao.err')
+#   '코드만' 바꾸는 API 라 바인딩(DB)·시크릿·cron 은 그대로. 되돌리기: 대시보드 → gentle-lab → 배포 → 이전 버전 롤백.
+name: Deploy gentle-lab (live code file)
+on:
+  workflow_dispatch:
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: Guard
+        run: |
+          set -e
+          F=worker/gentle-lab-live.js
+          [ -f "$F" ]
+          for R in "/tago" "/seoul" "/kakao-local" "/news/all" "gildongmu-bus-proxy" "gdWrap(__gd_inner)"; do grep -q "$R" "$F" || { echo "::error::$R 없음"; exit 1; }; done
+          if grep -q "route_v2_worker_default\|handleRouteV2\|var ENGINE_VERSION" "$F"; then echo "::error::route-v2 코드가 섞여 있다"; exit 1; fi
+          cp "$F" /tmp/g.mjs && node --check /tmp/g.mjs
+      - name: 배포 전 바인딩
+        env:
+          CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACC: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          curl -s -m 30 -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACC/workers/scripts/gentle-lab-7e47subway-api/settings" \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(!j.success){console.log('::error::설정 읽기 실패');process.exit(1)}const b=j.result.bindings.map(x=>x.type+':'+x.name).sort();console.log('바인딩 '+b.length+': '+b.join(', '));require('fs').writeFileSync('/tmp/b0.txt',b.join('\n'))})"
+      - name: Deploy (코드만 교체)
+        env:
+          CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACC: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -e
+          cp worker/gentle-lab-live.js /tmp/index.js
+          OUT=$(curl -s -m 120 -X PUT "https://api.cloudflare.com/client/v4/accounts/$CF_ACC/workers/scripts/gentle-lab-7e47subway-api/content" \
+            -H "Authorization: Bearer $CF_TOKEN" \
+            -F 'metadata={"main_module":"index.js"};type=application/json' \
+            -F "index.js=@/tmp/index.js;filename=index.js;type=application/javascript+module")
+          echo "$OUT" | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);if(!j.success){console.log('::error::배포 실패 '+JSON.stringify(j.errors));process.exit(1)}console.log('업로드 성공')})"
+      - name: 배포 확인
+        env:
+          CF_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACC: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -e
+          sleep 8
+          H=$(curl -s -m 20 "https://gentle-lab-7e47subway-api.phg0643.workers.dev/health")
+          echo "$H" | head -c 300; echo
+          echo "$H" | grep -q "gildongmu-bus-proxy" || { echo "::error::/health 이상"; exit 1; }
+          K=$(curl -s -m 20 "https://gentle-lab-7e47subway-api.phg0643.workers.dev/kakao-local?path=geo%2Fcoord2regioncode.json&qs=x%3D-122.08%26y%3D37.42" -D /tmp/kh)
+          echo "$K"; grep -qi "x-cache: SKIP" /tmp/kh || { echo "::error::해외 좌표 건너뛰기가 안 된다"; exit 1; }
+          curl -s -m 30 -H "Authorization: Bearer $CF_TOKEN" "https://api.cloudflare.com/client/v4/accounts/$CF_ACC/workers/scripts/gentle-lab-7e47subway-api/settings" \
+            | node -e "let s='';process.stdin.on('data',d=>s+=d).on('end',()=>{const j=JSON.parse(s);const b=j.result.bindings.map(x=>x.type+':'+x.name).sort().join('\n');const a=require('fs').readFileSync('/tmp/b0.txt','utf8');console.log('바인딩 '+(a===b?'그대로':'달라짐!'));if(a!==b)process.exit(1)})"

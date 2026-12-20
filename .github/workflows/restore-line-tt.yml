@@ -1,0 +1,89 @@
+# 한 노선의 시각표만 사고 전 기록으로 되돌린다(손으로 실행) — 2026-12-20 신분당선 방향 사고 복구용.
+#   · 2026-12-04 자동 갱신에서 신분당선 상행이 빠지고 하행에 섞였다(중간역 하행이 4분 간격으로 보임).
+#   · 흐름: 현재 내장 번들 꺼내기 → bad_ver 를 처음 넣은 커밋의 '바로 앞' engine/next-train-tt.js 에서 그 노선만 가져와 덮기
+#           → 확인 → engine/next-train-tt.js 다시 만들어 커밋 → Cloudflare KV(nt:bundle:v1)에 올림(엔진은 재배포 없이 새 번들을 씀).
+#   · 다른 노선(9호선·GTX-A·수인분당 등 12-04 에 바뀐 것)은 그대로 둔다.
+name: Restore one line timetable
+on:
+  workflow_dispatch:
+    inputs:
+      line:
+        description: '되돌릴 노선'
+        required: true
+        default: '신분당선'
+      bad_ver:
+        description: '문제가 처음 들어간 번들 버전(이 버전을 넣은 커밋의 바로 앞 기록을 쓴다)'
+        required: true
+        default: 'tt-2026-09-06+tago-2026-12-04'
+      new_ver:
+        description: '새 번들 버전(현재 버전보다 사전순으로 커야 함)'
+        required: true
+        default: 'tt-2026-09-06+tago-2026-12-20'
+permissions:
+  contents: write
+concurrency:
+  group: tago-collect
+  cancel-in-progress: false
+jobs:
+  restore:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      OUT: tools/collect-tt/out
+      KV_NS: dc7124fce2d946768165f47fc58d6b7e
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 현재 번들과 사고 전 번들 꺼내기
+        env:
+          BAD: ${{ inputs.bad_ver }}
+        run: |
+          set -e
+          mkdir -p $OUT
+          node tools/collect-tt/extract_embed.js $OUT/cur.json
+          C=$(git log -S"$BAD" --format=%H -- engine/next-train-tt.js | tail -1)
+          [ -n "$C" ] || { echo "::error::$BAD 를 넣은 커밋을 찾지 못했다"; exit 1; }
+          echo "사고 커밋 $C — 바로 앞 기록을 쓴다"
+          git show "$C^:engine/next-train-tt.js" > $OUT/old-tt.js
+          node -e "const fs=require('fs');const s=fs.readFileSync(process.argv[1],'utf8');const a=s.indexOf('String.raw\`'),b=s.lastIndexOf('\`;');const t=s.slice(a+11,b);const o=JSON.parse(t);console.log('사고 전 번들',o.version);fs.writeFileSync(process.argv[2],t)" $OUT/old-tt.js $OUT/old.json
+      - name: 그 노선만 되돌리기
+        run: node tools/collect-tt/restore_line.js --cur $OUT/cur.json --old $OUT/old.json --line "${{ inputs.line }}" --out $OUT/final.json --ver "${{ inputs.new_ver }}"
+      - name: 방향 확인(되돌린 노선 평일 상·하가 모든 역에 있는지, 다른 노선은 그대로인지)
+        run: |
+          node -e "
+          const fs=require('fs');const c=JSON.parse(fs.readFileSync('$OUT/cur.json')),f=JSON.parse(fs.readFileSync('$OUT/final.json'));const L=process.argv[1];
+          let other=0;for(const k in c.data._REAL_TT){if(k.split('|')[0]===L)continue;if(JSON.stringify(c.data._REAL_TT[k])!==JSON.stringify(f.data._REAL_TT[k]))other++;}
+          if(other){console.log('::error::다른 노선 '+other+'역이 바뀌었다');process.exit(1);}
+          const g=require('./tools/collect-tt/dir_guard.js');const ks=Object.keys(f.data._REAL_TT).filter(k=>k.split('|')[0]===L);
+          const r=g.check(f.data._REAL_TT,f.data._REAL_TT,ks);if(r){console.log('::error::'+r);process.exit(1);}
+          let one=0;for(const k of ks){const d=f.data._REAL_TT[k].D||{};if(!(d['상']&&d['상'].length)||!(d['하']&&d['하'].length))one++;}
+          console.log(L+' 역 '+ks.length+' · 한 방향만 있는 역 '+one+'(종점은 정상) · 다른 노선 변화 0');
+          " "${{ inputs.line }}"
+      - name: 내장 파일 다시 만들기
+        run: |
+          node tools/route-speed/gen_nt_tt.js $OUT/final.json
+          node tools/collect-tt/extract_embed.js $OUT/check.json
+          node -e "const a=require('fs').readFileSync('$OUT/final.json','utf8'),b=require('fs').readFileSync('$OUT/check.json','utf8');if(JSON.parse(a).version!==JSON.parse(b).version){console.log('::error::다시 만든 내장 파일 버전이 다르다');process.exit(1)}console.log('내장 파일 OK',JSON.parse(b).version)"
+      - name: 기본 브랜치(native-shell)에 커밋
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add engine/next-train-tt.js
+          git diff --cached --quiet || git commit -m "data: ${{ inputs.line }} 시각표를 ${{ inputs.bad_ver }} 이전 기록으로 되돌림 (방향 사고 복구)"
+          for i in 1 2 3; do git pull -q --rebase origin native-shell && git push -q origin HEAD:native-shell && break || sleep 5; done
+      - name: Cloudflare KV 에 올리기
+        env:
+          CF_API_TOKEN: ${{ secrets.CF_API_TOKEN }}
+          CF_ACCOUNT_ID: ${{ secrets.CF_ACCOUNT_ID }}
+        run: |
+          set -e
+          B="https://api.cloudflare.com/client/v4/accounts/$CF_ACCOUNT_ID/storage/kv/namespaces/$KV_NS/values/nt:bundle:v1"
+          curl -sf -X PUT "$B" -H "Authorization: Bearer $CF_API_TOKEN" --data-binary @$OUT/final.json >/dev/null || { echo "::error::KV 쓰기 실패"; exit 1; }
+          WANT=$(wc -c < $OUT/final.json); GOT=0
+          for i in $(seq 1 12); do GOT=$(curl -sf "$B" -H "Authorization: Bearer $CF_API_TOKEN" | wc -c); [ "$GOT" = "$WANT" ] && break; echo "KV 아직 옛 값($GOT) — 10초 뒤 다시"; sleep 10; done
+          [ "$GOT" = "$WANT" ] || { echo "::error::KV 읽기 크기 불일치 $GOT != $WANT (2분 기다림)"; exit 1; }
+          echo "KV 반영 완료 (${WANT} bytes)"

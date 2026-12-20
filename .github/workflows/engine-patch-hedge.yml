@@ -1,0 +1,55 @@
+# 엔진 한 줄 수정(손으로 실행) — 2026-12-20 점검에서 찾은 것.
+#   engine/route-v2-worker.ascii.js 에 var TAGO_HEDGE_MS 가 두 번 선언돼(800 · 1500) 뒤의 1500 이 앞을 덮어써,
+#   경로탐색 버스 도착정보(tagoFetch)의 예비 경로가 의도(0.8초)보다 0.7초 늦게 출발했다.
+#   뒤쪽(tagoFetchAny 용)만 TAGO_ANY_HEDGE_MS 로 이름을 바꿔 tagoFetchAny 는 그대로 1.5초, tagoFetch 는 0.8초로 돌려놓는다.
+#   커밋만 한다 — 배포는 'Deploy route-v2 (engine)' 을 따로 실행.
+name: Engine patch - TAGO hedge timer
+on:
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  patch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+      - name: 고치기(개수 확인)
+        run: |
+          python3 - <<'PY'
+          import re
+          F = 'engine/route-v2-worker.ascii.js'
+          s = open(F, encoding='ascii').read()
+          reps = [
+            ('var TAGO_HEDGE_MS = 1500;', 'var TAGO_ANY_HEDGE_MS = 1500;'),
+            ('if (idx < list.length) timer = setTimeout(launch, TAGO_HEDGE_MS);', 'if (idx < list.length) timer = setTimeout(launch, TAGO_ANY_HEDGE_MS);'),
+          ]
+          for a, b in reps:
+            n = s.count(a)
+            assert n == 1, (a, n)
+            s = s.replace(a, b)
+          assert s.count('var TAGO_HEDGE_MS = 800;') == 1
+          m = re.search(r'var ENGINE_VERSION = "(route-v2-[^"]*)"', s)
+          assert m
+          old = m.group(1)
+          new = 'route-v2-2026-12-20s543h'
+          s = s.replace('var ENGINE_VERSION = "%s"' % old, 'var ENGINE_VERSION = "%s"' % new, 1)
+          open(F, 'w', encoding='ascii', newline='\n').write(s)
+          print('patched', old, '->', new)
+          PY
+      - name: 확인(문법 · /health 버전)
+        run: |
+          set -e
+          cp engine/route-v2-worker.ascii.js /tmp/w.mjs
+          node --check /tmp/w.mjs
+          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-20s543h')process.exit(2)})"
+          grep -c "TAGO_HEDGE_MS" engine/route-v2-worker.ascii.js
+      - name: 커밋
+        run: |
+          git config user.name "github-actions"
+          git config user.email "actions@users.noreply.github.com"
+          git add engine/route-v2-worker.ascii.js
+          git commit -m "engine s543h: TAGO 예비 경로 대기 0.8초 복구(TAGO_HEDGE_MS 중복 선언) [skip ci]"
+          for i in 1 2 3; do git pull -q --rebase origin native-shell && git push -q origin HEAD:native-shell && break || sleep 5; done
