@@ -4841,3 +4841,13 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - 자바(폰 안 엔진) 같은 규칙: `RideStandbyJ`(xReach · xStill · nextCar · blAskN · blApplyN) · `RideEtaJ.nxtFloor` · `RideCore.queueAct` 가 next:<노드> 를 받는다.
 - 엔진 `route-v2-2026-12-17s543`(ride-standby · ride-eta · RHEAD 블록) — 타임라인 한 칸 밀림은 서버 배포만으로 고쳐진다. 1분 규칙 · 못 탄 열차 · [다음차 탑승]은 앱 새 빌드.
 - 시험: `test/s543_board_rules.test.js`(8) · `ride_local` s543 녹화(자바 = JS) · s500 녹화의 '다시 잡힌 위치' 확인은 새 규칙(역 도착 기록)도 인정. 시나리오 `test/helpers/ara_walk_scenario.js`.
+
+## 2026-12-21 s544 — 환승 대기 중 바탕화면 오버레이 접기(2분 전까지 알약 → 다시 펼침)
+- YJ 실기기(12-21 06:12 아라역 · 06:18 열차 대기): 환승 대기 중 바탕화면 오버레이가 안 접힌다 → "대기 중에 접으면 접혔다가 해당 시간에 다시 펼쳐지게".
+- 원인: s535 로 환승역에 닿으면(`st.xArr`) 열차 시각 전이라도 board([환승완료])를 띄우는데, 2분보다 먼 때 위로 쓸어 `act:'close'` 를 보내도 `xw.shr` 는 2분 안에서만 서서 board 가 그대로였다.
+  오버레이도 board 중 위로 쓸기는 탑승 줄 닫기(close)만 보내고 카드는 그대로였다.
+- 엔진(JS `ride-standby.js` · 자바 `RideStandbyJ`): 2분보다 먼 때 닫으면 `xw.fold = true` → 차 오기 2분 전(RS_LEAD_MS)까지 wait(알약), 그 뒤 board 로 다시 펼친다. 2분 안에 닫은 것은 예전대로 `shr`(차 시각까지 알약).
+  open/pill · 되돌리기는 fold 를 푼다. xw 를 다시 잡을 때(다음 열차) fold 를 이어 간다.
+- 오버레이(`RideOverlay`): 저절로 뜬 대기 줄(환승·탑승 대기, 차량 이동 제외)에서 위로 쓸면 close 와 함께 카드도 알약(`waitFold`, 저장 안 함). 엔진이 wait 를 거쳐 다시 board 가 되면 저절로 펼침 ·
+  대기로 안 바뀌면 15초 뒤 펼침 · 알약을 누르면 바로 펼침. 손으로 연 줄(20초 안의 open)은 예전처럼 줄만 닫는다.
+- 엔진 `route-v2-2026-12-21s544`. 시험: `test/s544_xfer_wait_fold.test.js`(5) · `ride_local` s544 녹화(자바 = JS 528줄) · 시나리오 `test/helpers/xfer_fold_scenario.js`.
