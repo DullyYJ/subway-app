@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-20s543h";
+var ENGINE_VERSION = "route-v2-2026-12-21s544";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -11018,7 +11018,7 @@ function rsXwait(st, tr, now, notes) {
     }
   }
   var keep = st.xw && st.xw.i === L.bi ? st.xw : null;
-  st.xw = { i: L.bi, k: L.k, mode: L.mode, line: L.line, name: L.name, arrMs: dep, seen: keep ? !!keep.seen : (st.xSeen === L.bi), shr: keep ? !!keep.shr : false };
+  st.xw = { i: L.bi, k: L.k, mode: L.mode, line: L.line, name: L.name, arrMs: dep, seen: keep ? !!keep.seen : (st.xSeen === L.bi), shr: keep ? !!keep.shr : false, fold: keep ? !!keep.fold : false };
   // s535 (YJ: "\uacbd\uc720\uc9c0\uc5d0 \ub3c4\ucc29\ud558\uba74 \ud658\uc2b9 \ub300\uae30 \ubc0f \ud658\uc2b9 \ubc84\ud2bc\uc744 \ud65c\uc131\ud654\ud574\uc11c \uc0ac\uc6a9\uc790\uc758 \uc120\ud0dd\uc5d0 \ub530\ub974\uc790"): GPS \ub85c \ud658\uc2b9 \uc9c0\uc810\uc5d0 \ub2ff\uc740 \uac8c \ubcf4\uc774\uba74(\ud558\ucc28 \uc815\ub958\uc7a5\uc5d0\uc11c \uba48\ucda4 \u00b7 \uc2b9\ucc28\uc5ed \uadfc\ucc98) \uadf8\ub54c\ubd80\ud130 [\ud658\uc2b9] \ubc84\ud2bc\uc744 \ubc14\ub85c \uc5f0\ub2e4.
   if (st.xArr !== L.bi && (rsAlightGps(st, tr, L.bi) || rsAtBoard(st, tr, L.bi))) { st.xArr = L.bi; notes.push('\ud658\uc2b9 \uc9c0\uc810 \ub3c4\ucc29 \u2014 \ud658\uc2b9 \ubc84\ud2bc \uc5f4\ub9bc'); }
   if (L.mode === 'sub' && legs[L.k - 1] && legs[L.k - 1].mode !== 'sub' && !(st.xReach && st.xReach.i === L.bi) && rsAtBoard(st, tr, L.bi)) rsXReachSet(st, L.bi, rsNearTs(tr, rsStopOf(st, L.bi)), now, notes);      // s543: \uc2b9\ucc28\uc5ed\uc5d0 \ub2ff\uc740 \uc2dc\uac01
@@ -11496,9 +11496,10 @@ function rsActs(st, req, now, notes) {
   if (a === 'press' && st.dt && st.dt.car) { if (!st.dt.on) { st.dt.on = now; notes.push('\ucc28\ub7c9 \ud0d1\uc2b9(' + st.dt.name + '\uae4c\uc9c0)'); } }      // s512 (YJ: \uc790\ub3d9\ucc28 \ud0d1\uc2b9 \ubc84\ud2bc): \ucc28\uc5d0 \ud0d4\ub2e4 \u2014 \uc2dc\ud2b8 \uc904\uc774 '\ucc28\ub85c \uc774\ub3d9 \uc911'\uc73c\ub85c
   else if (a === 'press' && !st.wait && !st.xw && !st.xPend && st.waitChk === undefined) rsWaitInit(st, st.trail || [], now, RIDE_STANDBY_DEFAULTS, notes, true);      // s337: \uc704\uce58\ub97c \ud55c \ubc88\ub3c4 \ubabb \ubc1b\uc544 \ub300\uae30\uac00 \uc544\uc9c1 \uc548 \uac78\ub838\uc5b4\ub3c4 [\ud0d1\uc2b9]\uc740 \ubc1b\ub294\ub2e4
   if (a === 'detour') rsDtActStart(st, now, notes);
-  else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.dt && st.dt.car) delete st.dt.shr; if (st.xw) st.xw.shr = false; if (st.wait) st.wait.shr = false; }
+  else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.dt && st.dt.car) delete st.dt.shr; if (st.xw) { st.xw.shr = false; st.xw.fold = false; } if (st.wait) st.wait.shr = false; }
   else if (a === 'close') { st.rsOpen = 0; if (st.dt && st.dt.car) st.dt.shr = 1;      // s525 (YJ: \uc790\ub3d9\ucc28 \uc120\ud0dd \ub54c \uc54c\uc57d \uc228\uae40\uc774 \uc548 \ub3fc): \ucc28\ub7c9 \ud0d1\uc2b9 \uc2dc\ud2b8\ub3c4 \uc544\ub798\ub85c \uc4f8\uba74 \uc54c\uc57d\uc73c\ub85c \uc811\ud78c\ub2e4(\ub204\ub974\uba74 \ub2e4\uc2dc \uc5f4\ub9bc)
-    if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true; }   // \ub3c4\ucc29 2\ubd84 \uc548\uc5d0 \ub2eb\uc740 \ucc28\ub7c9\uc740 \ub300\uae30 \uc54c\uc57d\uc73c\ub85c(\ub2e4\uc2dc \uc62c\ub9ac\uc9c0 \uc54a\uc74c) \u00b7 2\ubd84\ubcf4\ub2e4 \uba3c \ub54c \ub2eb\uc740 \uac83\uc740 2\ubd84 \uc548\uc774 \ub418\uba74 \uc790\ub3d9\uc73c\ub85c \ub2e4\uc2dc \uc62c\ub77c\uc628\ub2e4
+    if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true;
+    if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now > RS_LEAD_MS) st.xw.fold = true; }   // s544 (YJ: \ud658\uc2b9 \ub300\uae30 \uc911 \uc624\ubc84\ub808\uc774\uac00 \uc548 \uc811\ud600): \ud658\uc2b9\uc5ed\uc5d0 \ub2ff\uc544 [\ud658\uc2b9\uc644\ub8cc]\uac00 \ub5a0 \uc788\uc5b4\ub3c4(s535) 2\ubd84\ubcf4\ub2e4 \uba3c \ub54c \uc811\uc73c\uba74 \uc54c\uc57d\uc73c\ub85c \ub450\uace0, \ucc28 \uc624\uae30 2\ubd84 \uc804\uc5d0 \ub2e4\uc2dc \ud3bc\uce5c\ub2e4   // \ub3c4\ucc29 2\ubd84 \uc548\uc5d0 \ub2eb\uc740 \ucc28\ub7c9\uc740 \ub300\uae30 \uc54c\uc57d\uc73c\ub85c(\ub2e4\uc2dc \uc62c\ub9ac\uc9c0 \uc54a\uc74c) \u00b7 2\ubd84\ubcf4\ub2e4 \uba3c \ub54c \ub2eb\uc740 \uac83\uc740 2\ubd84 \uc548\uc774 \ub418\uba74 \uc790\ub3d9\uc73c\ub85c \ub2e4\uc2dc \uc62c\ub77c\uc628\ub2e4
   else if (a === 'press' && !st.wait && st.xw && !st.xPend) {
     var x = st.xw, tt = req.pressTT && req.pressTT.i === x.i ? req.pressTT : null, dN = rsDistToStop(st, st.trail || [], x.i);
     var lateHit = !!(tt && tt.late != null && (tt.rode || !(dN != null && dN > RS_NEAR_M)));      // \ubc29\uae08 \ub5a0\ub09c \ucc28\uac00 \uc788\uc73c\uba74 \uc608\uc57d\ud558\uc9c0 \uc54a\uace0 \ubc14\ub85c \ud655\uc815
@@ -11790,7 +11791,7 @@ function rsDoUndo(st, now, notes) {
       for (ki = pxs.length - 1; ki >= 0; ki--) if (pxs[ki].idx === ux.w.i) { if (ux.prev) pxs[ki] = ux.prev; else pxs.splice(ki, 1); }
       if (st.rsDone) delete st.rsDone[ux.w.i];
     }
-    delete st.rsUndo; st.rsOpen = now + 20000; rsXwait(st, st.trail || [], now, notes); if (st.xw) { st.xw.shr = false; st.xw.seen = true; }
+    delete st.rsUndo; st.rsOpen = now + 20000; rsXwait(st, st.trail || [], now, notes); if (st.xw) { st.xw.shr = false; st.xw.fold = false; st.xw.seen = true; }
     notes.push('\ud658\uc2b9 \ud655\uc815 \ub418\ub3cc\ub9bc');
   } else {
     for (ki = pxs.length - 1; ki >= 0; ki--) if (pxs[ki].idx === ux.w.i) { if (ux.prev) pxs[ki] = ux.prev; else pxs.splice(ki, 1); }
@@ -11883,7 +11884,7 @@ function rsRsState0(st, r, now) {
     var x = st.xw, dt = x.arrMs - now, late = -dt >= RS_SHRINK_MS, forced = (st.rsOpen || 0) > now, stt;
     if (st.xPend) stt = 'wait';
     else if (forced) { stt = 'board'; x.seen = true; }
-    else if (st.xArr === x.i && !x.shr && !late) { stt = 'board'; x.seen = true; }      // s535: \ud658\uc2b9 \uc9c0\uc810\uc5d0 \ub2ff\uc558\uc73c\uba74 \uc5f4\ucc28 \uc2dc\uac01 \uc804\uc774\ub77c\ub3c4 [\ud658\uc2b9] \ubc84\ud2bc \u2014 \uc5b4\ub290 \ucc28\ub97c \ud0c8\uc9c0\ub294 \uc0ac\uc6a9\uc790\uac00 \ub204\ub974\ub294 \ub300\ub85c
+    else if (st.xArr === x.i && !x.shr && !late && !(x.fold && dt > RS_LEAD_MS)) { stt = 'board'; x.seen = true; }      // s535: \ud658\uc2b9 \uc9c0\uc810\uc5d0 \ub2ff\uc558\uc73c\uba74 \uc5f4\ucc28 \uc2dc\uac01 \uc804\uc774\ub77c\ub3c4 [\ud658\uc2b9] \ubc84\ud2bc \u2014 \uc5b4\ub290 \ucc28\ub97c \ud0c8\uc9c0\ub294 \uc0ac\uc6a9\uc790\uac00 \ub204\ub974\ub294 \ub300\ub85c
     else if (dt > RS_LEAD_MS || late) stt = x.seen ? 'wait' : 'hidden';
     else if (x.shr && dt > 0) stt = 'wait';      // s229: \ub2eb\uc544 \ub454 \uc54c\uc57d\ub3c4 \ucc28\uac00 \uc624\ub294 \uc2dc\uac01(\ud0d1\uc2b9\u00b7\ud658\uc2b9 \ub54c)\uc774 \ub418\uba74 \ub2e4\uc2dc \ud3bc\uccd0 \ubc84\ud2bc\uc744 \ubcf4\uc5ec \uc900\ub2e4
     else { stt = 'board'; x.seen = true; }

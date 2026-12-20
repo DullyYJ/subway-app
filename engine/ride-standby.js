@@ -684,7 +684,7 @@ function rsXwait(st, tr, now, notes) {
     }
   }
   var keep = st.xw && st.xw.i === L.bi ? st.xw : null;
-  st.xw = { i: L.bi, k: L.k, mode: L.mode, line: L.line, name: L.name, arrMs: dep, seen: keep ? !!keep.seen : (st.xSeen === L.bi), shr: keep ? !!keep.shr : false };
+  st.xw = { i: L.bi, k: L.k, mode: L.mode, line: L.line, name: L.name, arrMs: dep, seen: keep ? !!keep.seen : (st.xSeen === L.bi), shr: keep ? !!keep.shr : false, fold: keep ? !!keep.fold : false };
   // s535 (YJ: "경유지에 도착하면 환승 대기 및 환승 버튼을 활성화해서 사용자의 선택에 따르자"): GPS 로 환승 지점에 닿은 게 보이면(하차 정류장에서 멈춤 · 승차역 근처) 그때부터 [환승] 버튼을 바로 연다.
   if (st.xArr !== L.bi && (rsAlightGps(st, tr, L.bi) || rsAtBoard(st, tr, L.bi))) { st.xArr = L.bi; notes.push('환승 지점 도착 — 환승 버튼 열림'); }
   if (L.mode === 'sub' && legs[L.k - 1] && legs[L.k - 1].mode !== 'sub' && !(st.xReach && st.xReach.i === L.bi) && rsAtBoard(st, tr, L.bi)) rsXReachSet(st, L.bi, rsNearTs(tr, rsStopOf(st, L.bi)), now, notes);      // s543: 승차역에 닿은 시각
@@ -1162,9 +1162,10 @@ function rsActs(st, req, now, notes) {
   if (a === 'press' && st.dt && st.dt.car) { if (!st.dt.on) { st.dt.on = now; notes.push('차량 탑승(' + st.dt.name + '까지)'); } }      // s512 (YJ: 자동차 탑승 버튼): 차에 탔다 — 시트 줄이 '차로 이동 중'으로
   else if (a === 'press' && !st.wait && !st.xw && !st.xPend && st.waitChk === undefined) rsWaitInit(st, st.trail || [], now, RIDE_STANDBY_DEFAULTS, notes, true);      // s337: 위치를 한 번도 못 받아 대기가 아직 안 걸렸어도 [탑승]은 받는다
   if (a === 'detour') rsDtActStart(st, now, notes);
-  else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.dt && st.dt.car) delete st.dt.shr; if (st.xw) st.xw.shr = false; if (st.wait) st.wait.shr = false; }
+  else if (a === 'open' || a === 'pill') { st.rsOpen = now + 20000; if (st.dt && st.dt.car) delete st.dt.shr; if (st.xw) { st.xw.shr = false; st.xw.fold = false; } if (st.wait) st.wait.shr = false; }
   else if (a === 'close') { st.rsOpen = 0; if (st.dt && st.dt.car) st.dt.shr = 1;      // s525 (YJ: 자동차 선택 때 알약 숨김이 안 돼): 차량 탑승 시트도 아래로 쓸면 알약으로 접힌다(누르면 다시 열림)
-    if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true; }   // 도착 2분 안에 닫은 차량은 대기 알약으로(다시 올리지 않음) · 2분보다 먼 때 닫은 것은 2분 안이 되면 자동으로 다시 올라온다
+    if (st.wait && st.wait.arrMs != null && st.wait.arrMs - now > RS_LEAD_MS) st.wait.shr = true; if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now <= RS_LEAD_MS) st.xw.shr = true;
+    if (st.xw && st.xw.arrMs != null && st.xw.arrMs - now > RS_LEAD_MS) st.xw.fold = true; }   // s544 (YJ: 환승 대기 중 오버레이가 안 접혀): 환승역에 닿아 [환승완료]가 떠 있어도(s535) 2분보다 먼 때 접으면 알약으로 두고, 차 오기 2분 전에 다시 펼친다   // 도착 2분 안에 닫은 차량은 대기 알약으로(다시 올리지 않음) · 2분보다 먼 때 닫은 것은 2분 안이 되면 자동으로 다시 올라온다
   else if (a === 'press' && !st.wait && st.xw && !st.xPend) {
     var x = st.xw, tt = req.pressTT && req.pressTT.i === x.i ? req.pressTT : null, dN = rsDistToStop(st, st.trail || [], x.i);
     var lateHit = !!(tt && tt.late != null && (tt.rode || !(dN != null && dN > RS_NEAR_M)));      // 방금 떠난 차가 있으면 예약하지 않고 바로 확정
@@ -1456,7 +1457,7 @@ function rsDoUndo(st, now, notes) {
       for (ki = pxs.length - 1; ki >= 0; ki--) if (pxs[ki].idx === ux.w.i) { if (ux.prev) pxs[ki] = ux.prev; else pxs.splice(ki, 1); }
       if (st.rsDone) delete st.rsDone[ux.w.i];
     }
-    delete st.rsUndo; st.rsOpen = now + 20000; rsXwait(st, st.trail || [], now, notes); if (st.xw) { st.xw.shr = false; st.xw.seen = true; }
+    delete st.rsUndo; st.rsOpen = now + 20000; rsXwait(st, st.trail || [], now, notes); if (st.xw) { st.xw.shr = false; st.xw.fold = false; st.xw.seen = true; }
     notes.push('환승 확정 되돌림');
   } else {
     for (ki = pxs.length - 1; ki >= 0; ki--) if (pxs[ki].idx === ux.w.i) { if (ux.prev) pxs[ki] = ux.prev; else pxs.splice(ki, 1); }
@@ -1549,7 +1550,7 @@ function rsRsState0(st, r, now) {
     var x = st.xw, dt = x.arrMs - now, late = -dt >= RS_SHRINK_MS, forced = (st.rsOpen || 0) > now, stt;
     if (st.xPend) stt = 'wait';
     else if (forced) { stt = 'board'; x.seen = true; }
-    else if (st.xArr === x.i && !x.shr && !late) { stt = 'board'; x.seen = true; }      // s535: 환승 지점에 닿았으면 열차 시각 전이라도 [환승] 버튼 — 어느 차를 탈지는 사용자가 누르는 대로
+    else if (st.xArr === x.i && !x.shr && !late && !(x.fold && dt > RS_LEAD_MS)) { stt = 'board'; x.seen = true; }      // s535: 환승 지점에 닿았으면 열차 시각 전이라도 [환승] 버튼 — 어느 차를 탈지는 사용자가 누르는 대로
     else if (dt > RS_LEAD_MS || late) stt = x.seen ? 'wait' : 'hidden';
     else if (x.shr && dt > 0) stt = 'wait';      // s229: 닫아 둔 알약도 차가 오는 시각(탑승·환승 때)이 되면 다시 펼쳐 버튼을 보여 준다
     else { stt = 'board'; x.seen = true; }
