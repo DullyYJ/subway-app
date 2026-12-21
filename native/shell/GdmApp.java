@@ -13,6 +13,7 @@ public final class GdmApp extends Application {
     @Override public void onCreate() {
         super.onCreate();
         final Context app = this;
+        ReviewAsk.attach(this);                                                          // s546: 도착으로 끝난 뒤 앱을 열면 Play 공식 평가 창(조건 · 한도는 ReviewAsk)
         Thread t = new Thread(new Runnable() {
             @Override public void run() {
                 try { android.os.Process.setThreadPriority(android.os.Process.THREAD_PRIORITY_FOREGROUND); } catch (Throwable ignored) { }
