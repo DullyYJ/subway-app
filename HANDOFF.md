@@ -4851,3 +4851,17 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
 - 오버레이(`RideOverlay`): 저절로 뜬 대기 줄(환승·탑승 대기, 차량 이동 제외)에서 위로 쓸면 close 와 함께 카드도 알약(`waitFold`, 저장 안 함). 엔진이 wait 를 거쳐 다시 board 가 되면 저절로 펼침 ·
   대기로 안 바뀌면 15초 뒤 펼침 · 알약을 누르면 바로 펼침. 손으로 연 줄(20초 안의 open)은 예전처럼 줄만 닫는다.
 - 엔진 `route-v2-2026-12-21s544`. 시험: `test/s544_xfer_wait_fold.test.js`(5) · `ride_local` s544 녹화(자바 = JS 528줄) · 시나리오 `test/helpers/xfer_fold_scenario.js`.
+
+## 2026-12-21 s545 — 주간 시장조사 대응: 출퇴근 원탭 · 메모리 · [출근 준비] 지오펜싱 제외
+- YJ 지시(12-21 "1,2,3 진행해서 반영해줘. 엔진 및 플레이스토어 모두 적용"): ① Play 위치 정책(2027-01-27) ② 출퇴근 원탭 ③ 메모리 · DEX(2027-02-15).
+- ① **[출근 준비]/[퇴근 준비] = 누르면 바로 알림**(YJ 결정 "A번"): s490 의 PrepService 는 누른 뒤 최대 90분 위치 포그라운드 서비스로 출발지 반경을 나서는 순간을 지켜봤다 = Play 가 2027-01-27 부터 FGS 용도에서 빼는 '지오펜싱'.
+  `PrepService` 는 이제 서비스가 아니다 — 수신기(goAsync 뒤 스레드) · 앱에서 `CommuteAlarm.send(…, prep=true)` 한 번(엔진 /commute-brief eta:1 → [경로 보기] 알림). 위치 권한을 묻지 않는다. 매니페스트에서 PrepService 줄 삭제 → 위치 FGS 는 RideService(탑승 안내 = 내비게이션) 하나.
+  옛 알림 단추(ACT_ARM 수신기 · EXTRA_APP 앱 열기)는 그대로 동작. `PrepCore`(구역 판정)는 시험용으로 남김 · `LocFused.prep` 은 안 쓰임. 개인정보처리방침 1항 문구 · 개정일 2026-12-21(engine/settings.js).
+  **Play Console(YJ 계정, 브라우저로)**: 포그라운드 서비스 선언에서 지오펜싱 용도 없음 · 위치 FGS = 탑승 안내(내비게이션). 정밀 위치 사용 이유(2027-01-27 필수 선언).
+- ② **홈 카드 [출근길 바로 찾기]**(엔진 `engine/home.js` `homeCmRow`): 앱이 요청 f.cm = 설정의 출퇴근 장소 이름 {f,t,ef,et,h}(`CmCore.homeFacts`)을 보내면 엔진이 기준시각 줄 아래 sug 한 줄(한국 4~12시 출근 · 그 밖 퇴근, 도착지가 없으면 반대쪽, 오른쪽 작은 단추 = 반대쪽)을 만든다.
+  퇴근 장소가 비면 출근을 거꾸로(= commute-brief cbPair). 글자 입력 중 · 경로 찾는 중엔 없음. 누르면 `cm.morn|cm.eve` → `HomeCore.R_COMMUTE` → `startCommuteRoute`(위젯 [출근하기]와 같은 길) → [경로 확정] = 2탭. 옛 앱(f.cm 없음)은 화면 그대로.
+  **앱 아이콘 길게 누르기 바로가기** [출근하기]/[퇴근하기](`ShellActivity.cmShortcuts`, 동적 바로가기 — 위젯과 같은 EXTRA_GO + LaunchKey, 도착지가 있는 쪽만, onResume 마다 상태가 바뀌었을 때만).
+- ③ **메모리**: 홈 장면 시트(1024² = 4MB × 걷기·자세·동작 8명 + 인트로 ≈ 80MB)를 앱이 뒤로 간 지 20초(`MEM_BACK_MS`) · `onTrimMemory(≥BACKGROUND)` · `onLowMemory` 때 돌려준다(`ScreenView.releaseScene` = 떼어질 때와 같은 정리, 다시 그릴 때 새로 읽음) + 그림 LruCache 비움(`trimImages`).
+  메모리가 작은 폰(isLowRamDevice 또는 memoryClass ≤ 192MB)만 시트를 inSampleSize 2 로(한 장 1MB) — `AndroidCv.AImg.k` 배율로 그리는 좌표는 원본 기준 그대로. 동작 시트 지연 읽기는 첫 동작 때 자세 시트로 한두 프레임 바뀌어 보여 하지 않았다.
+  **DEX**: CI 'Check bundle' 이 줄인 APK 의 classes*.dex 합계를 주석(::notice/::warning)으로 남긴다 — 10MB 를 넘으면 proguard `-keep class com.dullyyj.subway.** { *; }` 를 좁혀야 한다(넘지 않으면 요건 대상 아님).
+- 엔진 `route-v2-2026-12-21s545`(home · settings 내장 사본 교체, s544 포함). 시험: `home_engine` +8(⑩ 출퇴근 줄 · 앱 배치 높이 = info.h) · `prep_native`(새 설계) · 새 `s545_commute_mem.test.js`(JVM S545JvmTest + 소스 점검, CI 목록에 추가) · `settings_engine` 개정일.
