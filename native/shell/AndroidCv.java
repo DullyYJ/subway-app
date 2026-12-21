@@ -32,9 +32,12 @@ public final class AndroidCv implements SceneCv {
     /** 스프라이트 시트 한 장. */
     public static final class AImg implements SceneCv.Img {
         public final Bitmap bmp;
-        public AImg(Bitmap b) { bmp = b; }
-        @Override public int w() { return bmp.getWidth(); }
-        @Override public int h() { return bmp.getHeight(); }
+        /** s545 메모리: 비트맵 픽셀 / 원본 픽셀(저사양 폰은 시트를 절반으로 읽는다 → 0.5). 그리는 쪽은 언제나 원본 좌표로 부르고 여기서 맞춘다. */
+        public final float k;
+        public AImg(Bitmap b) { this(b, 1f); }
+        public AImg(Bitmap b, float scale) { bmp = b; k = scale > 0f && scale <= 1f ? scale : 1f; }
+        @Override public int w() { return k == 1f ? bmp.getWidth() : Math.round(bmp.getWidth() / k); }
+        @Override public int h() { return k == 1f ? bmp.getHeight() : Math.round(bmp.getHeight() / k); }
     }
 
     /** 따로 그려 두는 바탕 그림(비트맵 + 그 위에 그리는 도화지). */
@@ -205,6 +208,7 @@ public final class AndroidCv implements SceneCv {
     private static Bitmap bmpOf(SceneCv.Img i) { return i instanceof ALayer ? ((ALayer) i).bmp : ((AImg) i).bmp; }
     @Override public void drawImage(SceneCv.Img img, double sx, double sy, double sw, double sh, double dx, double dy, double dw, double dh) {
         Bitmap b = bmpOf(img); if (b == null || b.isRecycled()) return;
+        if (img instanceof AImg && ((AImg) img).k != 1f) { double k = ((AImg) img).k; sx *= k; sy *= k; sw *= k; sh *= k; }       // s545: 줄여 읽은 시트 — 원본 좌표를 비트맵 좌표로
         srcI.set((int) Math.round(sx), (int) Math.round(sy), (int) Math.round(sx + sw), (int) Math.round(sy + sh));
         dstF.set((float) dx, (float) dy, (float) (dx + dw), (float) (dy + dh));
         paint.setShader(null); paint.setStyle(Paint.Style.FILL); paint.setColor(0xFF000000); paint.setAlpha(Math.round(255f * (float) clamp01(alpha)));
@@ -212,7 +216,7 @@ public final class AndroidCv implements SceneCv {
     }
     @Override public void drawImage(SceneCv.Img img, double dx, double dy, double dw, double dh) {
         Bitmap b = bmpOf(img); if (b == null || b.isRecycled()) return;
-        drawImage(img, 0, 0, b.getWidth(), b.getHeight(), dx, dy, dw, dh);
+        drawImage(img, 0, 0, img.w(), img.h(), dx, dy, dw, dh);
     }
     @Override public SceneCv.Layer newLayer(double w, double h, double dpr) { return new ALayer(w, h, dpr); }
 }

@@ -4384,6 +4384,16 @@ public class ScreenView extends View {
         if (changedView != this) return;
         if (vis != View.VISIBLE) { endEdit(); hideInput(); } else { inShown = false; syncLater(); }
     }
+    /**
+     * s545 메모리: 앱이 뒤로 간 지 한참 됐거나 시스템이 메모리를 돌려 달라고 하면 장면 스프라이트(최대 80MB 남짓)를 돌려준다.
+     * 떼어질 때(onDetachedFromWindow)와 같은 정리 — 다시 그릴 때 장면을 새로 만들고 시트를 다시 읽는다. 장면이 없으면 아무 일도 없다.
+     */
+    public void releaseScene() {
+        ui.removeCallbacks(sceneRetryRun); sceneRetries = 0;
+        if (scene != null) { scene.destroy(); scene = null; sceneJson = ""; sceneFailed = false; trainPosCache = null; }
+    }
+    /** s545: 받아 둔 그림(쇼핑 · 맛집 사진) 메모리 캐시를 비운다 — 파일 캐시는 그대로라 다시 볼 때 파일에서 곧바로 읽는다. */
+    public static void trimImages() { ImageBank.evictMem(); }
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         if (tiles != null) { tiles.unwatch(tileTick); tiles = null; tmValue = ""; }
@@ -4627,6 +4637,7 @@ public class ScreenView extends View {
             }
         }
 
+        static synchronized void evictMem() { if (mem != null) mem.evictAll(); }
         static synchronized void init(Context c) {
             if (mem != null) return;
             int kb = (int) (Runtime.getRuntime().maxMemory() / 1024L / 12L);

@@ -151,7 +151,7 @@ final class CommuteAlarm {
         b.setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle(title).setContentText(text.indexOf('\n') > 0 ? text.substring(0, text.indexOf('\n')) : text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(p);
         try { b.addAction(android.R.drawable.ic_menu_directions, prep ? "경로 보기" : ("eve".equals(kind) ? "퇴근하기" : "출근하기"), WidgetCore.goIntent(c, "eve".equals(kind) ? "eve" : "morn")); } catch (Throwable ignored) { }          // 알림에서 바로 눌러도 앱이 열려 경로탐색
-        // s490 [출근 준비]/[퇴근 준비]: 누르면 위치를 확인하다가 출발지 구역을 나서는(밖이면 들어오는) 순간 경로 · 소요시간을 알린다(PrepService). 출근/퇴근 알림에만 · 도착지가 없으면 달지 않는다.
+        // s490/s545 [출근 준비]/[퇴근 준비]: 누른 그 순간 경로 · 소요시간 · 도착시각을 알린다(PrepService — 위치를 지켜보지 않는다). 출근/퇴근 알림에만 · 도착지가 없으면 달지 않는다.
         if (!prep && ("morn".equals(kind) || "eve".equals(kind))) {
             try { PendingIntent pp = PrepService.button(c, kind); if (pp != null) b.addAction(android.R.drawable.ic_menu_mylocation, "eve".equals(kind) ? "퇴근 준비" : "출근 준비", pp); } catch (Throwable ignored) { }
         }

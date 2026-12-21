@@ -53,9 +53,38 @@ function homeFacts(f) {
   return {
     start: homeStr(f.start, 120), dest: homeStr(f.dest, 120),
     active: f.active === 'start' || f.active === 'dest' ? f.active : '',
-    startSet: !!f.startSet, destSet: !!f.destSet, gps: !!f.gps, rs: !!f.rs,
-    base: { ms: ms, tzo: tzo, today: today, hol: typeof b.hol === 'boolean' ? b.hol : homeHolAt(ms != null ? ms : (isFinite(Number(b.now)) && Number(b.now) > 0 ? Number(b.now) : null)) }
+    startSet: !!f.startSet, destSet: !!f.destSet, gps: !!f.gps, rs: !!f.rs, cm: homeCmFacts(f.cm),
+    base: { ms: ms, tzo: tzo, today: today, now: (isFinite(Number(b.now)) && Number(b.now) > 0) ? Number(b.now) : null, hol: typeof b.hol === 'boolean' ? b.hol : homeHolAt(ms != null ? ms : (isFinite(Number(b.now)) && Number(b.now) > 0 ? Number(b.now) : null)) }
   };
+}
+// s545 출퇴근 바로 찾기(YJ 2026-12-21: 앱을 열자마자 2탭 안에 하차 알림까지) — 앱은 설정에 적힌 출퇴근 장소 이름만 보낸다 { f, t, ef, et }.
+//   어느 쪽(출근/퇴근)을 먼저 보일지 · 퇴근 장소가 비었을 때 출근을 거꾸로 쓰는 규칙은 엔진(commute-brief 의 cbPair 와 같은 규칙)이 정한다. 장소 글은 40자까지.
+function homeCmFacts(c) {
+  if (!c || typeof c !== 'object') return null;
+  var g = function (k) { return homeStr(c[k], 40).trim(); };
+  var o = { f: g('f'), t: g('t'), ef: g('ef'), et: g('et') };
+  return (o.t || o.ef || o.et) ? o : null;
+}
+function homeCmPair(cm, kind) {                                        // [출발, 도착] — 도착이 없으면 그 쪽은 못 보인다
+  if (kind === 'morn') return [cm.f, cm.t];
+  if (cm.ef || cm.et) return [cm.ef || cm.t, cm.et || cm.f];
+  return [cm.t, cm.f];
+}
+function homeCmHour(f) {                                               // 한국 시각의 시(0~23): 앱이 보낸 지금 시각(base.now), 없으면 서버 시계
+  var now = f && f.base && isFinite(Number(f.base.now)) && Number(f.base.now) > 0 ? Number(f.base.now) : Date.now();
+  return new Date(now + 324e5).getUTCHours();
+}
+function homeCmRow(f) {
+  if (!f.cm || f.active || f.rs) return null;                          // 글자를 치는 중 · 경로를 찾는 중에는 안 보인다
+  var first = homeCmHour(f) >= 4 && homeCmHour(f) < 12 ? 'morn' : 'eve';
+  var other = first === 'morn' ? 'eve' : 'morn';
+  var p1 = homeCmPair(f.cm, first), p2 = homeCmPair(f.cm, other);
+  if (!p1[1]) { var tk = first; first = other; other = tk; var tp = p1; p1 = p2; p2 = tp; }
+  if (!p1[1]) return null;
+  var lb = function (k) { return k === 'morn' ? '출근' : '퇴근'; };
+  var r = { t: 'sug', badge: lb(first), bc: first === 'morn' ? '#ff9500' : '#5e5ce6', name: lb(first) + '길 바로 찾기', sub: (p1[0] || '내 위치') + ' → ' + p1[1], act: { a: 'call', v: 'cm.' + first }, last: true };
+  if (p2[1] && p2[1] !== p1[1]) { r.btn = lb(other); r.bact = { a: 'call', v: 'cm.' + other }; }
+  return r;
 }
 // 기준시각 문구: '현재' | '오늘 오후 2:30' | '내일 오전 9:05' | '10/25(토) 오후 1:00'  (예전 _updateBaseTimeDisplay 와 같은 글)
 function homeBaseLabel(base) {
@@ -163,12 +192,15 @@ function homeScreen(inp, factsIn, dataIn) {
   var custom = f.base.ms != null;
   kids.push({ t: 'trow', lb: '\uD83D\uDD50 기준시각', s: homeBaseLabel(f.base), cur: !custom, hint: custom ? '' : '(클릭해서 시간을 변경하세요)',
     day: f.base.hol ? '주말·공휴일' : '평일', dc: f.base.hol ? '#ff9500' : '#30d158', btn: '현재', act: act('bt.pick'), bact: act('bt.now'), h: HOME_TROW_H });
+  var cmRow = homeCmRow(f);
+  if (cmRow) kids.push(cmRow);                                         // s545: 기준시각 줄 아래 한 줄 — [출근길 바로 찾기] · 오른쪽 작은 단추는 반대쪽(퇴근)
   var body = [{ t: 'panel', pad: [14, HOME_PANEL_T, 14, HOME_PANEL_B], ip: [0, 0, 0, 0], r: 16, kids: kids }];
-  var h = HOME_PANEL_T + 2 + HOME_ROW_H + 1 + HOME_ROW_H + 1 + HOME_TROW_H + (rowsS.length + rowsD.length) * HOME_SUG_H + (rowsS.length ? 2 * HOME_SUG_GAP : 0) + (rowsD.length ? 2 * HOME_SUG_GAP : 0) + HOME_PANEL_B;
+  var h = HOME_PANEL_T + 2 + HOME_ROW_H + 1 + HOME_ROW_H + 1 + HOME_TROW_H + (rowsS.length + rowsD.length) * HOME_SUG_H + (rowsS.length ? 2 * HOME_SUG_GAP : 0) + (rowsD.length ? 2 * HOME_SUG_GAP : 0) + (cmRow ? HOME_SUG_H + 2 * HOME_SUG_GAP : 0) + HOME_PANEL_B;
   var out = { ok: true, v: 1, screen: 'home', cover: 'chips', head: [], body: body, info: { h: h, active: f.active, ready: ready, rows: rowsS.length + rowsD.length, sx: HOME_SX } };
+  if (cmRow) out.info.cm = cmRow.act.v.slice(3);
   if (pk) out.info.pk = pk;
   out.rev = 'h' + HOME_SCREEN_V + ':' + homeHash(JSON.stringify(body));
   return out;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { homeHolAt: homeHolAt, homeScreen: homeScreen, homeStnFind: homeStnFind, homeFacts: homeFacts, homeBaseLabel: homeBaseLabel, homePick: homePick, homeDist: homeDist, HOME_SWAP_ICON: HOME_SWAP_ICON };
+if (typeof module !== 'undefined' && module.exports) module.exports = { homeCmFacts: homeCmFacts, homeCmPair: homeCmPair, homeCmRow: homeCmRow, homeHolAt: homeHolAt, homeScreen: homeScreen, homeStnFind: homeStnFind, homeFacts: homeFacts, homeBaseLabel: homeBaseLabel, homePick: homePick, homeDist: homeDist, HOME_SWAP_ICON: HOME_SWAP_ICON };
