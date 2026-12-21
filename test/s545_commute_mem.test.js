@@ -45,7 +45,7 @@ const R = n => fs.readFileSync(N(n), 'utf8');
     assert.ok(/public void onTrimMemory\(int level\) \{[\s\S]{0,200}level >= TRIM_MEMORY_BACKGROUND\) \{ main\.removeCallbacks\(memBack\); memBack\.run\(\); \}/.test(a), '뒤에서 모자라면 바로');
     assert.ok(/for \(ScreenView v : new ScreenView\[\] \{ hdr, head, body, tabs, sheetView \}\) if \(v != null\) try \{ v\.releaseScene\(\); \}/.test(a) && /ScreenView\.trimImages\(\)/.test(a), '모든 화면의 장면 · 그림 캐시');
     assert.ok(/public void releaseScene\(\) \{\s*ui\.removeCallbacks\(sceneRetryRun\); sceneRetries = 0;\s*if \(scene != null\) \{ scene\.destroy\(\); scene = null; sceneJson = ""; sceneFailed = false; trainPosCache = null; \}/.test(sv), '떼어질 때와 같은 정리(다시 그릴 때 새로 읽는다)');
-    assert.ok(/static synchronized void trim\(\) \{ if \(mem != null\) mem\.evictAll\(\); \}/.test(sv), '그림 메모리 캐시만 비운다(파일 캐시는 그대로)');
+    assert.ok(/static synchronized void evictMem\(\) \{ if \(mem != null\) mem\.evictAll\(\); \}/.test(sv), '그림 메모리 캐시만 비운다(파일 캐시는 그대로)');
   });
   await t('메모리: 메모리가 작은 폰만 장면 시트를 절반으로 읽고, 그리는 좌표는 원본 기준 그대로(AImg 배율)', () => {
     const d = R('SceneDriver.java'), cv = R('AndroidCv.java');
