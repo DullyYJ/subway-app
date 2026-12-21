@@ -73,4 +73,6 @@ dependencies {
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
     // s431: 구독 결제(Play Billing 8 — 2026-08-31부터 8 이상 필수). 서버가 구독 화면을 보낼 때만 쓰이고, 꺼 두면(BILLING_MODE off) 연결도 하지 않는다.
     implementation 'com.android.billingclient:billing:8.3.0'
+    // s546: Google Play 공식 앱 내 평가 창(도착으로 끝난 안내 3번 이상 · 2일 넘게 쓴 사람에게 평생 최대 2번)
+    implementation 'com.google.android.play:review:2.0.2'
 }
