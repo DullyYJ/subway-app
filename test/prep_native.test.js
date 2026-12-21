@@ -1,6 +1,6 @@
 // s490 출퇴근 준비(브리핑 알림의 [출근 준비]/[퇴근 준비]) — 안드로이드 앱 검증
 //   ① PrepCore(순수 자바: 거리 · 들어올 때/나갈 때 · 정확도 · 연속 2번 · 간격 · 만료 · 저장 · 대기 글 · cm_rad · 출발/도착 규칙)를 JVM 에서 돌린다(PrepJvmTest)
-//   ② 서비스 · 알림 단추 · 수신기 · 탑승 시작 때 끄기 · 앱에서 권한 묻기 · 매니페스트가 명세대로 이어져 있다(소스 점검)
+//   ② s545: 누르면 바로 결과 알림(포그라운드 서비스 · 위치 지켜보기 없음 — Play 2027-01-27 지오펜싱 제외) · 알림 단추 · 수신기 · 매니페스트(소스 점검)
 // 실행: node test/prep_native.test.js   (javac · java 필요)
 const assert = require('assert'), fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
@@ -31,42 +31,40 @@ const R = n => fs.readFileSync(N(n), 'utf8');
     assert.ok(/static final long MAX_MS = 90L \* 60000L;/.test(s) && /static final int HITS = 2;/.test(s) && /if \(acc > s\.rad \/ 2\.0\) return R_SKIP;/.test(s), '90분 · 연속 2번 · 정확도 반경 절반');
     assert.ok(/s\.mode = in \? MODE_EXIT : MODE_ENTER/.test(s), '첫 점이 안이면 나갈 때 · 밖이면 들어올 때(YJ 결정: 둘 다 판정)');
   });
-  await t('서비스: 포그라운드 location · 상주 알림 7105(gdm_prep, 조용히) · [취소] · 90분 · 되살리지 않음 · 끌 때 위치 해제', () => {
+  await t('s545 누르면 바로 알림: 포그라운드 서비스 · 위치 지켜보기 · 상주 알림이 없다(Play 2027-01-27 지오펜싱 제외) — 결과는 기존 브리핑(엔진 /commute-brief eta:1)', () => {
     const s = R('PrepService.java');
-    assert.ok(/NOTI_ID = 7105/.test(s) && /CH = "gdm_prep"/.test(s) && /IMPORTANCE_LOW/.test(s) && /enableVibration\(false\)/.test(s) && /setSound\(null, null\)/.test(s), '알림 7105 · 낮은 중요도 · 소리 · 진동 없음');
-    assert.ok(/startForeground\(NOTI_ID, n, ServiceInfo\.FOREGROUND_SERVICE_TYPE_LOCATION\)/.test(s), '포그라운드 location');
-    assert.ok(!/START_STICKY/.test(s.replace(/START_NOT_STICKY/g, '')) && /return START_NOT_STICKY;/.test(s), '재부팅 · 종료 뒤 되살리지 않는다');
-    assert.ok(/h\.postDelayed\(expire, PrepCore\.MAX_MS\)/.test(s), '위치가 안 와도 90분 뒤 끝');
-    assert.ok(/"취소", stop/.test(s) && /setAction\(ACT_STOP\)/.test(s), '[취소] = ACT_STOP');
-    assert.ok(/private void finish\(String why\) \{[\s\S]{0,200}loc\.stopPrep\(\)/.test(s) && /public void onDestroy\(\) \{\s*if \(loc != null\) loc\.stopPrep\(\);/.test(s), '끝낼 때 위치 요청 해제');
-    assert.ok(/if \(running && h != null\) \{ startFg\(ongoing\(\)\); return START_NOT_STICKY; \}/.test(s), '두 번째 누름은 무시(서비스 하나)');
-    assert.ok(/CommuteAlarm\.send\(this, kind, gps, true\)/.test(s), '결과는 기존 브리핑(엔진 /commute-brief eta:1) — 서비스가 가진 현재 좌표로');
-    assert.ok(/if \(oName\.length\(\) == 0\) \{ fire\(null\); return; \}/.test(s), '출발지를 비워 두면 판정 없이 곧바로 결과');
-    assert.ok(/GwCore\.parseRoute\(r\.body\)/.test(s) && /GwCore\.putOrigin\(store, kind, rt\)/.test(s) && /GwCore\.origin\(store, "eve"\.equals\(kind\) \? GwCore\.K_E : GwCore\.K_M\)/.test(s), '구역 중심: 엔진이 찾아 준 출발지(위젯이 없어도 새로) → 못 받으면 저장값');
-    assert.ok(/PrepCore\.highAcc\(d\)/.test(s) && /PrepCore\.nextIntervalMs\(d\)/.test(s), '거리에 따라 간격 · 정밀도');
+    assert.ok(/public final class PrepService \{/.test(s) && !/extends Service/.test(s), '서비스가 아니다');
+    assert.ok(!/startForeground|FOREGROUND_SERVICE_TYPE_LOCATION|startForegroundService|LocFused|requestLocationUpdates|loc\.prep\(/.test(s), '위치를 지켜보지 않는다');
+    assert.ok(!/NOTI_ID\s*=\s*7105/.test(s) && !/setOngoing\(true\)/.test(s), '상주 알림 없음');
+    assert.ok(/static void run\(Context c, String kind\) \{[\s\S]{0,120}running = true;\s*try \{ CommuteAlarm\.send\(c, "eve"\.equals\(kind\) \? "eve" : "morn", null, true\); \}[\s\S]{0,120}finally \{ running = false; \}/.test(s), '누른 순간 브리핑(eta:1) 한 번 · 결과 알림은 [경로 보기]');
+    assert.ok(/static int arm\(final Context c, final String kind\) \{[\s\S]{0,300}new Thread\(/.test(s), '앱에서 부를 때도 통신은 뒤 스레드');
+    assert.ok(/static void stop\(Context c\) \{ \}/.test(s), '탑승 시작 때 끌 것이 없다(옛 호출부 호환)');
     assert.ok(!/ACCESS_BACKGROUND_LOCATION/.test(s), '백그라운드 위치 권한 없음');
   });
-  await t('시작 조건: 도착지 · 위치 권한 · 위치 기능 · 탑승 안내 중 · 이미 도는 중', () => {
+  await t('시작 조건: 도착지 · 탑승 안내 중 · 이미 받는 중 — 위치 권한은 묻지 않는다', () => {
     const s = R('PrepService.java');
-    assert.ok(/destName\(CommuteAlarm\.store\(c\), kind\)\.length\(\) == 0\) return NO_DEST/.test(s) && /if \(!hasPerm\(c\)\) return NO_PERM;/.test(s) && /if \(!locOn\(c\)\) return LOC_OFF;/.test(s) && /if \(RideService\.running\) return RIDING;/.test(s) && /if \(running\) return BUSY;/.test(s), 'check 순서');
-    assert.ok(/if \(r == BUSY\) return;\s*if \(r != OK\) \{ note\(c, kind, r\); return; \}/.test(s), '안 되면 알림 한 줄(앱을 열면 이어서)');
-    assert.ok(/if \(hasPerm\(c\)\) \{\s*Intent i = new Intent\(c, CommuteReceiver\.class\)\.setAction\(ACT_ARM\)/.test(s) && /PendingIntent\.getActivity\(c, eve \? REQ_APP_E : REQ_APP_M, appIntent/.test(s), '권한이 있으면 수신기로 · 없으면 앱을 열어 묻는다');
+    assert.ok(/destName\(CommuteAlarm\.store\(c\), kind\)\.length\(\) == 0\) return NO_DEST/.test(s) && /if \(RideService\.running\) return RIDING;/.test(s) && /if \(running\) return BUSY;/.test(s), 'check 순서');
+    assert.ok(!/return NO_PERM|return LOC_OFF/.test(s), '권한 · 위치 기능은 시작 조건이 아니다');
+    assert.ok(/if \(r == BUSY\) return;\s*if \(r != OK\) \{ note\(c, kind, r\); return; \}\s*run\(c, kind\);/.test(s), '안 되면 알림 한 줄');
+    assert.ok(/Intent i = new Intent\(c, CommuteReceiver\.class\)\.setAction\(ACT_ARM\)/.test(s) && !/if \(hasPerm\(c\)\) \{/.test(s.slice(s.indexOf('static PendingIntent button('), s.indexOf('static Intent appIntent('))), '단추는 언제나 수신기로(권한과 상관없이)');
   });
   await t('알림 · 수신기 · 탑승 · 앱 연결', () => {
     const ca = R('CommuteAlarm.java'), cr = R('CommuteReceiver.java'), rs = R('RideService.java'), sa = R('ShellActivity.java');
     assert.ok(/static boolean send\(Context c, String kind\) \{ return send\(c, kind, null, false\); \}/.test(ca) && /if \(gps == null\) gps = lastKnown\(c\);/.test(ca), '기존 send 그대로 · gps 오버로드');
     assert.ok(/prep \? "경로 보기" : \("eve"\.equals\(kind\) \? "퇴근하기" : "출근하기"\)/.test(ca) && /PrepService\.button\(c, kind\)/.test(ca) && /"eve"\.equals\(kind\) \? "퇴근 준비" : "출근 준비"/.test(ca), '[출근하기]는 그대로 + [출근 준비] · 결과 알림은 [경로 보기]');
-    assert.ok(/if \(PrepService\.ACT_ARM\.equals\(act\)\) \{[\s\S]{0,200}PrepService\.fromButton\(c, "eve"\.equals\(kind\) \? "eve" : "morn"\);[\s\S]{0,60}return;\s*\}\s*final PendingResult pr = goAsync\(\);/.test(cr), '수신기: 누른 즉시 켜고 알람 다시 걸기는 하지 않는다');
-    assert.ok(/private static void go\(Context c, boolean fresh\) \{\s*PrepService\.stop\(c\);/.test(rs), '탑승 안내가 시작되면 끈다');
-    assert.ok(/widgetLaunch\(\); briefLaunch\(\); prepLaunch\(getIntent\(\)\);/.test(sa) && /widgetLaunch\(\); briefLaunch\(\); prepLaunch\(it\);/.test(sa), '앱이 열릴 때(처음 · 다시) 준비 요청을 받는다');
-    assert.ok(/private static final int REQ_PREP = 77;/.test(sa) && /if \(code == REQ_PREP\) \{[\s\S]{0,300}PrepService\.arm\(this, k\);/.test(sa) && /locGate\(new Runnable\(\) \{ @Override public void run\(\) \{ requestPermissions\([^)]*\}, REQ_PREP\)/.test(sa), '권한은 기존 흐름(위치 안내 → 기기 창)으로 묻고 허용되면 켠다');
+    assert.ok(/if \(PrepService\.ACT_ARM\.equals\(act\)\) \{\s*[^\n]*\n\s*final PendingResult pp = goAsync\(\);[\s\S]{0,300}PrepService\.fromButton\(c, "eve"\.equals\(kind\) \? "eve" : "morn"\);[\s\S]{0,120}pp\.finish\(\);[\s\S]{0,80}return;\s*\}/.test(cr), '수신기: 뒤 스레드(goAsync)에서 곧바로 결과 · 알람 다시 걸기는 하지 않는다');
+    assert.ok(/private static void go\(Context c, boolean fresh\) \{\s*PrepService\.stop\(c\);/.test(rs), '탑승 시작 호출부는 그대로(할 일 없음)');
+    assert.ok(/widgetLaunch\(\); briefLaunch\(\); prepLaunch\(getIntent\(\)\);/.test(sa) && /widgetLaunch\(\); briefLaunch\(\); prepLaunch\(it\);/.test(sa), '앱이 열릴 때(처음 · 다시) 옛 알림의 준비 요청도 받는다');
+    assert.ok(/private void prepStart\(final String k\) \{\s*if \(PrepService\.check\(this, k\) == PrepService\.NO_DEST\) \{ startCommuteRoute\(k\); return; \}[^\n]*\n\s*PrepService\.arm\(this, k\);/.test(sa), '앱에서는 권한을 묻지 않고 곧바로');
   });
-  await t('매니페스트: PrepService(location) 한 줄 · 새 권한 없음 · 요청 코드 · 알림 번호가 겹치지 않는다', () => {
+  await t('매니페스트: PrepService 가 없다(위치 포그라운드 서비스는 탑승 안내 RideService 하나) · 새 권한 없음 · 요청 코드 · 알림 번호가 겹치지 않는다', () => {
     const m = fs.readFileSync(path.join(ROOT, 'shell-android', 'app', 'src', 'main', 'AndroidManifest.xml'), 'utf8');
-    assert.ok(/<service\s+android:name="\.PrepService"\s+android:exported="false"\s+android:foregroundServiceType="location" \/>/.test(m), 'service');
+    assert.ok(!/\.PrepService/.test(m), 'PrepService 서비스 줄이 없다');
+    assert.strictEqual((m.match(/android:foregroundServiceType="location"/g) || []).length, 1, '위치 포그라운드 서비스는 하나(RideService)');
+    assert.ok(/<service\s+android:name="\.RideService"\s+android:exported="false"\s+android:foregroundServiceType="location" \/>/.test(m), 'RideService 그대로');
     assert.ok(!/ACCESS_BACKGROUND_LOCATION/.test(m), '백그라운드 위치 권한 없음');
     const all = fs.readdirSync(path.join(ROOT, 'native', 'shell')).filter(f => f.endsWith('.java') && f !== 'PrepService.java').map(f => R(f)).join('\n');
-    for (const c of [7720, 7721, 7722, 7723, 7724, 7725, 7726, 7105, 7106]) assert.ok(!new RegExp('\\b' + c + '\\b').test(all), c + ' 는 다른 곳에서 안 쓴다');
+    for (const c of [7720, 7721, 7723, 7724, 7726, 7106]) assert.ok(!new RegExp('\\b' + c + '\\b').test(all), c + ' 는 다른 곳에서 안 쓴다');
   });
   console.log(`\n${pass} 통과 / ${fail} 실패`);
   process.exit(fail ? 1 : 0);
