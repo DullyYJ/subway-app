@@ -277,6 +277,7 @@ public final class HomeCore {
         StringBuilder b = new StringBuilder("{\"cap\":").append(cap).append(",\"f\":{");
         b.append("\"start\":").append(ShellCore.q(text[START])).append(",\"dest\":").append(ShellCore.q(text[DEST]));
         b.append(",\"active\":").append(ShellCore.q(key));
+        if (cmFacts != null && cmFacts.startsWith("{") && cmFacts.endsWith("}")) b.append(",\"cm\":").append(cmFacts);      // s545 출퇴근 장소 이름(엔진이 [출근길 바로 찾기] 줄을 만든다)
         b.append(",\"startSet\":").append(loc[START] != null).append(",\"destSet\":").append(loc[DEST] != null).append(",\"gps\":").append(gps).append(",\"rs\":").append(routing);
         b.append(",\"base\":{\"ms\":").append(baseMs >= 0 ? String.valueOf(baseMs) : "null");
         b.append(",\"tzo\":").append(env.tzoMin).append(",\"today\":[").append(env.y).append(',').append(env.m).append(',').append(env.d).append(']');
@@ -357,9 +358,13 @@ public final class HomeCore {
     }
 
     // ═════════════ 눌림 ═════════════
-    public static final int R_NONE = 0, R_RENDER = 1, R_GPS = 2, R_GO = 3, R_PICK_TIME = 4, R_FIELDS = 5, R_NEED_BOTH = 6, R_RESULT = 7, R_FAV = 8, R_LD = 9, R_ROOM = 10, R_DETAIL = 11, R_STOP = 12, R_SLOT = 13, R_CONFIRM = 14, R_LOCK = 15;
+    public static final int R_NONE = 0, R_RENDER = 1, R_GPS = 2, R_GO = 3, R_PICK_TIME = 4, R_FIELDS = 5, R_NEED_BOTH = 6, R_RESULT = 7, R_FAV = 8, R_LD = 9, R_ROOM = 10, R_DETAIL = 11, R_STOP = 12, R_SLOT = 13, R_CONFIRM = 14, R_LOCK = 15, R_COMMUTE = 16;
     public static final int D_NONE = 0, D_CLOSE = 1, D_RENDER = 2, D_KAKAO = 3, D_NAVER = 4, D_CONFIRM = 5, D_STOP = 6;
 
+    /** s545 출퇴근 바로 찾기: 설정에 적힌 출퇴근 장소 이름(JSON {f,t,ef,et}, 없으면 빈 글) — 요청 f.cm 으로 실어 보내면 엔진이 홈 카드에 [출근길 바로 찾기] 줄을 만든다. */
+    public String cmFacts = "";
+    /** 그 줄을 눌렀을 때 어느 쪽인가(morn | eve) — R_COMMUTE 와 함께 읽는다. */
+    public String cmKind = "";
     /** 방금 후보를 골라 출발·도착이 모두 정해졌다 — 바로 경로를 찾아야 한다(한 번 읽으면 꺼진다). */
     public boolean autoGo;
     public boolean takeAutoGo() { boolean g = autoGo; autoGo = false; return g; }
@@ -378,6 +383,10 @@ public final class HomeCore {
             boolean okc = choose(kind, idx);
             autoGo = okc && !riding() && bothSet();                       // 후보를 골라 출발·도착이 다 채워졌으면 [경로 탐색]을 안 눌러도 바로 찾는다(앱은 이 신호를 따라 찾기만 한다)
             return okc ? R_FIELDS : R_NONE;
+        }
+        if ("cm.morn".equals(v) || "cm.eve".equals(v)) {                      // s545 [출근길 바로 찾기]: 설정한 출퇴근 장소로 곧바로 경로 탐색(위젯 [출근하기]와 같은 길)
+            if (riding()) return R_LOCK;
+            cmKind = v.substring(3); active = -1; return R_COMMUTE;
         }
         if ("rt.gps".equals(v)) return gps ? R_NONE : R_GPS;
         if ("rt.swap".equals(v)) { if (riding()) return R_LOCK; swap(); return R_FIELDS; }

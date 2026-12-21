@@ -97,6 +97,16 @@ public final class CmCore {
         return b.append('}').toString();
     }
 
+    /**
+     * s545 홈 카드 [출근길 바로 찾기] 줄: 엔진 /screen/home 요청 f.cm 에 실을 출퇴근 장소 이름 { f, t, ef, et, h }. 도착지가 하나도 없으면 빈 글(줄을 안 만든다).
+     * 어느 쪽을 보일지 · 퇴근 장소가 비면 거꾸로 쓰는 규칙은 엔진이 정한다. h(기기 시각의 시)는 화면 캐시 열쇠가 시간마다 달라지게만 쓴다(엔진은 보낸 지금 시각으로 정한다).
+     */
+    public static String homeFacts(ShellCore.Store st, int hour) {
+        String t = place(st, "to").trim(), et = place(st, "eTo").trim(), ef = place(st, "eFrom").trim();
+        if (t.length() == 0 && et.length() == 0 && ef.length() == 0) return "";
+        return "{\"f\":" + ShellCore.q(place(st, "from").trim()) + ",\"t\":" + ShellCore.q(t) + ",\"ef\":" + ShellCore.q(ef) + ",\"et\":" + ShellCore.q(et) + ",\"h\":" + Math.max(0, Math.min(23, hour)) + "}";
+    }
+
     // ═════════════ 엔진 요청 본문 ═════════════
     /** POST /commute-brief 본문. gps 가 null 이면 싣지 않는다. */
     public static String briefBody(ShellCore.Store st, String kind, long nowMs, double[] gps) { return briefBody(st, kind, nowMs, gps, false); }

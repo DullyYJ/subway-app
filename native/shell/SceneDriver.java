@@ -67,6 +67,7 @@ public final class SceneDriver implements SceneCore.Host {
 
     public SceneDriver(Context context, Listener listener) {
         ctx = context.getApplicationContext() != null ? context.getApplicationContext() : context; ls = listener;
+        ss = sampleFor(ctx);
         acv = new AndroidCv(new Canvas());
         final Random rnd = new Random();
         core = new SceneCore(this, acv, new SceneUtil.Rng() { @Override public double next() { return rnd.nextDouble(); } });
@@ -92,8 +93,8 @@ public final class SceneDriver implements SceneCore.Host {
                         loading = false;
                         if (destroyed) { for (Bitmap b : got.values()) if (b != null) b.recycle(); if (introBmp != null) introBmp.recycle(); return; }
                         if (err != null || introBmp == null) { fail("스프라이트를 못 읽었다: " + err); return; }
-                        for (java.util.Map.Entry<String, Bitmap> e : got.entrySet()) sheets.put(e.getKey(), new AndroidCv.AImg(e.getValue()));
-                        intro = new AndroidCv.AImg(introBmp);
+                        for (java.util.Map.Entry<String, Bitmap> e : got.entrySet()) sheets.put(e.getKey(), new AndroidCv.AImg(e.getValue(), 1f / ss));
+                        intro = new AndroidCv.AImg(introBmp, 1f / ss);
                         loaded = true;
                         try { core.apply(core.last()); } catch (RuntimeException e) { fail("장면을 못 만들었다: " + e); return; }
                         ls.onReady();
@@ -102,10 +103,22 @@ public final class SceneDriver implements SceneCore.Host {
             }
         }, "scene-native-load").start();
     }
+    /**
+     * s545 메모리(Play 2027-02-15 비트맵 P90): 시트 한 장이 1024×1024(4MB)라 친구 8명 걷기 · 자세 · 동작 시트를 다 풀면 80MB 남짓이다.
+     * 메모리가 작은 폰(저사양 표시 또는 앱 몫 192MB 이하)만 절반으로 읽는다(한 장 1MB) — 그리는 좌표는 AImg 가 원본 기준으로 맞춘다. 그 밖의 폰은 화질 그대로.
+     */
+    private final int ss;
+    static int sampleFor(Context c) {
+        try {
+            android.app.ActivityManager am = (android.app.ActivityManager) c.getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null && (am.isLowRamDevice() || am.getMemoryClass() <= 192)) return 2;
+        } catch (RuntimeException e) { /* 모르면 원래대로 */ }
+        return 1;
+    }
     private Bitmap decode(String path) throws java.io.IOException {
         InputStream in = ctx.getAssets().open(path);
         try {
-            BitmapFactory.Options o = new BitmapFactory.Options(); o.inScaled = false; o.inPreferredConfig = Bitmap.Config.ARGB_8888;
+            BitmapFactory.Options o = new BitmapFactory.Options(); o.inScaled = false; o.inPreferredConfig = Bitmap.Config.ARGB_8888; o.inSampleSize = ss;
             Bitmap b = BitmapFactory.decodeStream(in, null, o);
             if (b == null) throw new java.io.IOException(path + " 를 해석하지 못했다");
             return b;

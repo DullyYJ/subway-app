@@ -395,9 +395,23 @@ public class ShellActivity extends Activity {
         try { if (it != null && it.hasExtra("kids_open")) { it.removeExtra("kids_open"); String kp = it.getStringExtra("kids_pop"); it.removeExtra("kids_pop"); if (kp != null && kids != null && kids.linked()) kids.popFromIntent(kp); return kids != null && kids.linked(); } } catch (Throwable ignored) { }
         return false;
     }
-    @Override protected void onStart() { super.onStart(); WidgetCore.setAppFront(this, true); if (vec != null) vec.onStart(); }      // s497: 앱이 앞에 있는 동안 위젯 그림은 멈춘다(안 보인다)
-    @Override protected void onStop() { RideService.setAppFront(false); if (vec != null) vec.onStop(); super.onStop(); WidgetCore.onAppLeft(this); }
-    @Override public void onLowMemory() { super.onLowMemory(); if (vec != null) vec.onLowMemory(); }
+    @Override protected void onStart() { super.onStart(); main.removeCallbacks(memBack); WidgetCore.setAppFront(this, true); if (vec != null) vec.onStart(); }      // s497: 앱이 앞에 있는 동안 위젯 그림은 멈춘다(안 보인다)
+    @Override protected void onStop() { RideService.setAppFront(false); if (vec != null) vec.onStop(); super.onStop(); WidgetCore.onAppLeft(this); main.removeCallbacks(memBack); main.postDelayed(memBack, MEM_BACK_MS); }
+    @Override public void onLowMemory() { super.onLowMemory(); if (vec != null) vec.onLowMemory(); memBack.run(); }
+    /**
+     * s545 메모리(Play 2027-02-15 메모리 · 비트맵 P90): 앱이 뒤로 간 지 20초가 지나면(잠깐 알림창 · 다른 앱을 보고 오는 것은 그대로) 홈 장면 스프라이트와
+     * 그림 메모리 캐시를 돌려준다. 시스템이 메모리를 돌려 달라고 하면(뒤에 있을 때) 바로. 다시 앞으로 오면 장면은 그릴 때 새로 읽는다(파일 캐시 · 에셋에서).
+     */
+    private static final long MEM_BACK_MS = 20000L;
+    private final Runnable memBack = new Runnable() { @Override public void run() {
+        for (ScreenView v : new ScreenView[] { hdr, head, body, tabs, sheetView }) if (v != null) try { v.releaseScene(); } catch (Throwable ignored) { }
+        try { ScreenView.trimImages(); } catch (Throwable ignored) { }
+    } };
+    @Override public void onTrimMemory(int level) {
+        super.onTrimMemory(level);
+        if (level >= TRIM_MEMORY_BACKGROUND) { main.removeCallbacks(memBack); memBack.run(); }                  // 뒤에 있고 시스템이 메모리를 모자라 한다 — 기다리지 않고 바로
+        else if (level == TRIM_MEMORY_RUNNING_CRITICAL) { try { ScreenView.trimImages(); } catch (Throwable ignored) { } }       // 앞에 있는데 아주 모자라다 — 보이는 장면은 두고 그림 캐시만
+    }
 
     private boolean resumed;
     /** 위젯 본체 → 커뮤니티 탭 · 위젯 [출근하기]/[퇴근하기] → 설정한 출발·도착으로 길찾기(경로는 엔진이 장소 이름으로 찾아 준 좌표). */
@@ -421,15 +435,37 @@ public class ShellActivity extends Activity {
     }
     private void prepStart(final String k) {
         if (PrepService.check(this, k) == PrepService.NO_DEST) { startCommuteRoute(k); return; }          // 장소가 없다 — [출근하기]와 같은 안내
-        if (!PrepService.hasPerm(this)) {
-            prepWant = k;
-            locGate(new Runnable() { @Override public void run() { requestPermissions(new String[] { android.Manifest.permission.ACCESS_FINE_LOCATION, android.Manifest.permission.ACCESS_COARSE_LOCATION }, REQ_PREP); } },
-                new Runnable() { @Override public void run() { prepWant = null; } });
-            return;
-        }
-        PrepService.arm(this, k);                               // 진행은 서비스의 상주 알림이 보여 준다(하단 토스트는 쓰지 않는다)
+        PrepService.arm(this, k);                               // s545: 위치를 지켜보지 않으니 권한을 묻지 않는다 — 곧바로 결과 알림(하단 토스트는 쓰지 않는다)
     }
 
+    /**
+     * s545 앱 아이콘 길게 누르기 → [출근하기] · [퇴근하기] 바로가기(YJ 2026-12-21: 앱을 열자마자 2탭 안에 하차 알림까지).
+     * 위젯 [출근하기]와 같은 인텐트(EXTRA_GO + 이 기기 열쇠 LaunchKey)라 누르면 startCommuteRoute → [경로 확정] 한 번. 도착지가 정해진 쪽만 단다(없으면 모두 뗀다).
+     * 퇴근 도착지 규칙은 엔진 commute-brief 의 cbPair 와 같다(퇴근 장소를 따로 안 정했으면 출근을 거꾸로). 같은 상태면 다시 만들지 않는다.
+     */
+    private String cmScSig = null;
+    private void cmShortcuts() {
+        try {
+            String f = CmCore.place(store, "from").trim(), t = CmCore.place(store, "to").trim(), ef = CmCore.place(store, "eFrom").trim(), et = CmCore.place(store, "eTo").trim();
+            String eDest = (ef.length() > 0 || et.length() > 0) ? (et.length() > 0 ? et : f) : f;
+            boolean mo = t.length() > 0, ev = eDest.length() > 0;
+            String sig = (mo ? "m" : "") + (ev ? "e" : "");
+            if (sig.equals(cmScSig)) return;
+            android.content.pm.ShortcutManager sm = getSystemService(android.content.pm.ShortcutManager.class);
+            if (sm == null) return;
+            List<android.content.pm.ShortcutInfo> l = new ArrayList<>();
+            if (mo) l.add(cmShortcut("morn", "출근하기", "출근길 경로 바로 찾기"));
+            if (ev) l.add(cmShortcut("eve", "퇴근하기", "퇴근길 경로 바로 찾기"));
+            if (l.isEmpty()) sm.removeAllDynamicShortcuts(); else sm.setDynamicShortcuts(l);
+            cmScSig = sig;
+        } catch (Throwable ignored) { /* 바로가기를 못 달아도 앱은 그대로 */ }
+    }
+    private android.content.pm.ShortcutInfo cmShortcut(String kind, String shortLb, String longLb) {
+        Intent it = LaunchKey.tag(this, new Intent(this, ShellActivity.class)).setAction(Intent.ACTION_MAIN)
+            .putExtra(WidgetCore.EXTRA_GO, kind).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return new android.content.pm.ShortcutInfo.Builder(this, "cm_" + kind).setShortLabel(shortLb).setLongLabel(longLb)
+            .setIcon(android.graphics.drawable.Icon.createWithResource(this, getApplicationInfo().icon)).setIntent(it).build();
+    }
     /** 출근/퇴근 단추(위젯 · 알림 · 브리핑 창): 설정한 출발·도착을 엔진이 찾아 준 좌표로 넣고 곧바로 경로탐색 — 그 뒤는 경로탐색 그대로. */
     private void startCommuteRoute(final String go) {
         if (rideLocked()) return;
@@ -492,7 +528,7 @@ public class ShellActivity extends Activity {
         } catch (Throwable t) { /* 못 읽으면 이전 값 */ }
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
-    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
     @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); super.onPause(); }
 
     private View sbStripV;
@@ -4255,6 +4291,7 @@ public class ShellActivity extends Activity {
         e.nowMs = System.currentTimeMillis();
         e.tzoMin = -(c.getTimeZone().getOffset(e.nowMs) / 60000);
         e.y = c.get(Calendar.YEAR); e.m = c.get(Calendar.MONTH); e.d = c.get(Calendar.DAY_OF_MONTH);
+        try { home.cmFacts = CmCore.homeFacts(store, c.get(Calendar.HOUR_OF_DAY)); } catch (Throwable t) { home.cmFacts = ""; }      // s545 홈 카드 출퇴근 줄(엔진이 정한다)
         return e;
     }
 
@@ -4594,6 +4631,7 @@ public class ShellActivity extends Activity {
             case HomeCore.R_PICK_TIME: pickBase(); break;
             case HomeCore.R_GO: goRoute(); break;
             case HomeCore.R_LOCK: rideLocked(); break;
+            case HomeCore.R_COMMUTE: startCommuteRoute(home.cmKind); break;          // s545 홈 카드 [출근길 바로 찾기] — 위젯 [출근하기]와 같은 길(경로 탐색 → [경로 확정] 한 번)
             case HomeCore.R_NEED_BOTH: toast("출발지와 도착지를 입력해 주세요"); break;
             default: break;
         }
