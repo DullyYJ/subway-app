@@ -4393,7 +4393,7 @@ public class ScreenView extends View {
         if (scene != null) { scene.destroy(); scene = null; sceneJson = ""; sceneFailed = false; trainPosCache = null; }
     }
     /** s545: 받아 둔 그림(쇼핑 · 맛집 사진) 메모리 캐시를 비운다 — 파일 캐시는 그대로라 다시 볼 때 파일에서 곧바로 읽는다. */
-    public static void trimImages() { ImageBank.trim(); }
+    public static void trimImages() { ImageBank.evictMem(); }
     @Override protected void onDetachedFromWindow() {
         super.onDetachedFromWindow();
         if (tiles != null) { tiles.unwatch(tileTick); tiles = null; tmValue = ""; }
@@ -4637,7 +4637,7 @@ public class ScreenView extends View {
             }
         }
 
-        static synchronized void trim() { if (mem != null) mem.evictAll(); }
+        static synchronized void evictMem() { if (mem != null) mem.evictAll(); }
         static synchronized void init(Context c) {
             if (mem != null) return;
             int kb = (int) (Runtime.getRuntime().maxMemory() / 1024L / 12L);
