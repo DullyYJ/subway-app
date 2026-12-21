@@ -75,6 +75,7 @@ jobs:
           - next_train_live_first.test.js
           - train_tt.test.js
           - prep_native.test.js
+          - s545_commute_mem.test.js
           - cpk_native.test.js
           - ride_overlay_level.test.js
           - ride_detour.test.js
@@ -203,6 +204,10 @@ jobs:
           AAPT2=$(ls $ANDROID_HOME/build-tools/*/aapt2 | tail -1)
           "$AAPT2" dump badging "$APK" | grep -E "^package|sdkVersion|targetSdkVersion|native-code" | tee /tmp/badging.txt
           grep -q "targetSdkVersion:'36'" /tmp/badging.txt || { echo "::error::targetSdkVersion 이 36 이 아님"; exit 1; }
+          # s545: Play 2027-02-15 DEX 최적화 요건(DEX 10MB 넘는 앱만 25% 이상) — 줄인(R8) APK 의 DEX 합계를 남긴다
+          unzip -l "$APK" | grep -E 'classes[0-9]*\.dex' | tee /tmp/dex.txt
+          DEXB=$(awk '{s+=$1} END {print s+0}' /tmp/dex.txt)
+          if [ "$DEXB" -gt 10485760 ]; then echo "::warning::DEX 합계 ${DEXB} bytes — 10MB 초과: Play DEX 최적화 25% 요건 대상"; else echo "::notice::DEX 합계 ${DEXB} bytes — 10MB 이하(Play DEX 최적화 요건 대상 아님)"; fi
           # 16 KB 페이지: 플레이는 API 35+ 를 겨냥한 앱의 64비트 네이티브 라이브러리가 16 KB 로 정렬돼 있기를 요구한다(LOAD 구간 정렬 0x4000 이상)
           rm -rf /tmp/libs && mkdir /tmp/libs && unzip -q -o "$APK" 'lib/*' -d /tmp/libs || true
           BAD=0
