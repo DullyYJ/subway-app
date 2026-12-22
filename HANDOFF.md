@@ -4865,3 +4865,17 @@ YJ: "앱에서 한번 훑어서 있는 데이터는 그대로 쓰고 다른 탭�
   메모리가 작은 폰(isLowRamDevice 또는 memoryClass ≤ 192MB)만 시트를 inSampleSize 2 로(한 장 1MB) — `AndroidCv.AImg.k` 배율로 그리는 좌표는 원본 기준 그대로. 동작 시트 지연 읽기는 첫 동작 때 자세 시트로 한두 프레임 바뀌어 보여 하지 않았다.
   **DEX**: CI 'Check bundle' 이 줄인 APK 의 classes*.dex 합계를 주석(::notice/::warning)으로 남긴다 — 10MB 를 넘으면 proguard `-keep class com.dullyyj.subway.** { *; }` 를 좁혀야 한다(넘지 않으면 요건 대상 아님).
 - 엔진 `route-v2-2026-12-21s545`(home · settings 내장 사본 교체, s544 포함). 시험: `home_engine` +8(⑩ 출퇴근 줄 · 앱 배치 높이 = info.h) · `prep_native`(새 설계) · 새 `s545_commute_mem.test.js`(JVM S545JvmTest + 소스 점검, CI 목록에 추가) · `settings_engine` 개정일.
+
+## 2026-12-22 s546 — Play 공식 앱 내 평가 창(평점이 없어 스토어 노출 · 클릭이 약함)
+- 배경: 12/22 Play 콘솔 — 설치 65건 중 46건이 Google Play 탐색 · 스토어 페이지 방문자의 약 50%가 설치(전환은 이미 높음) · 노출 1.16천 → 방문자 113(약 10%) · 스토어 페이지에 평점이 표시되지 않음 · 앱에 평가 요청 기능이 없었다.
+- 추가만 함(기존 동작 그대로): `native/shell/ReviewAsk.java`(새 파일) — 안내가 '도착'으로 끝난 횟수 ≥ 3 · 첫 도착 2일 뒤 · 도착 뒤 24시간 안에 · 화면(ShellActivity)이 앞에 4초 있을 때 · 안내 중 아님 · 한 번. 평생 최대 2번, 사이 30일 이상. 보상 · 만족도 거르기 없음(Play 정책). 저장: SharedPreferences `gdm_review`(arr · first · pend · shown · shownAt).
+- 연결(화면 코드 ShellActivity 는 건드리지 않음): `GdmApp.onCreate` → `ReviewAsk.attach(app)`(ActivityLifecycleCallbacks) · `RideService.finishRide` 의 `arrived` 일 때만 `ReviewAsk.onArrive(this)`. 의존성 `com.google.android.play:review:2.0.2`.
+- 시험: `test/s546_review_ask.test.js` · `shell_native` 컴파일 목록에 `ReviewAsk.java` + 스텁(`test/java/maplibre-stubs/review/*` · `gms/OnCompleteListener` · `gms/Task` 에 addOnCompleteListener · isSuccessful · getResult).
+- 주의: 실제 창이 뜨는지는 Google 한도가 정한다 — 안 뜨는 것은 오류가 아니다. 창이 뜨는 모양은 내부 테스트 트랙에서만 확인할 수 있다.
+
+## 2026-12-22 s547 — 홈 카드 [출근길 바로 찾기] 줄 끄기(원래 카드로)
+- YJ 실기기(1068, 12-22 09:44 송도3동): 기준시각 줄 아래 출근길 줄이 기준시각 글과 겹치고 [퇴근] 단추가 잘려 보임 → "이거 이상해. 이부분은 원래대로 복구해줘".
+- 엔진 `engine/home.js`: `HOME_CM_ROW = false` — homeScreen 이 cmRow 를 만들지 않는다(줄 · 높이 · info.cm 없음 = s545 이전 카드). `homeCmRow` 계산 · 앱의 R_COMMUTE · 아이콘 길게 누르기 바로가기는 그대로.
+- 다시 켜려면 HOME_CM_ROW = true 만 바꾸면 되지만, 앱 쪽 그리기(기준시각 줄과 겹침 · 오른쪽 단추 잘림)를 먼저 고쳐야 한다.
+- 엔진 `route-v2-2026-12-22s547`(워커 안 홈 엔진 본문 교체). 시험: `home_engine` ⑩ 을 새 동작으로.
+- 이 커밋은 워크플로 'Engine patch (manual)'(engine-patch-hedge.yml)이 러너에서 만들었다. HANDOFF-s546.md 는 여기 붙이고 지웠다.

@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-21s545";
+var ENGINE_VERSION = "route-v2-2026-12-22s547";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -19076,6 +19076,7 @@ var HOME_STNS = [
 var HOME_SCREEN_V = 2;
 var HOME_ROW_H = 57, HOME_TROW_H = 34, HOME_SUG_H = 44, HOME_SUG_GAP = 3, HOME_MAX_SUG = 7, HOME_PANEL_T = 14, HOME_PANEL_B = 18;      // \uc6f9 \ud648 \uacbd\ub85c \uce74\ub4dc: \uc785\ub825\uc904 57(+\ubc11\uc904 1) \u00b7 \uae30\uc900\uc2dc\uac01 \uc904 34(+\uc717\uc904 1) \u00b7 \uce74\ub4dc \uc704 14 \u00b7 \uc544\ub798 18
 var HOME_STN_MAX = 8, HOME_SX = 1;
+var HOME_CM_ROW = false; // s547(YJ 2026-12-22 "\uc774\ubd80\ubd84\uc740 \uc6d0\ub798\ub300\ub85c \ubcf5\uad6c\ud574\uc918"): \ud648 \uce74\ub4dc [\ucd9c\uadfc\uae38 \ubc14\ub85c \ucc3e\uae30] \uc904\uc744 \ub048\ub2e4 \u2014 \uae30\uc900\uc2dc\uac01 \uc904 \uc544\ub798\ub294 \uc6d0\ub798 \uce74\ub4dc\ub300\ub85c. homeCmRow \uacc4\uc0b0\uc740 \ub0a8\uaca8 \ub454\ub2e4(\ucf1c\ub824\uba74 true)
 var HOME_STNS;                                                       // Worker \uc5d0\uc11c\ub294 \uc55e\uc5d0 \ubd99\uc740 engine/home-stations.js \uac00 \ucc44\uc6b4\ub2e4. Node(\uc2dc\ud5d8)\uc5d0\uc11c\ub294 \uc544\ub798\uc5d0\uc11c \ubd88\ub7ec\uc628\ub2e4.
 if (typeof HOME_STNS === 'undefined' || !HOME_STNS) { try { if (typeof require === 'function') HOME_STNS = require('./home-stations').HOME_STNS; } catch (eHs) {} }
 var HOME_SWAP_ICON = 'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z';   // www/index.html \uc758 \ubc14\uafb8\uae30 \ub2e8\ucd94 SVG \uc640 \uac19\ub2e4
@@ -19245,7 +19246,7 @@ function homeScreen(inp, factsIn, dataIn) {
   var custom = f.base.ms != null;
   kids.push({ t: 'trow', lb: '\uD83D\uDD50 \uae30\uc900\uc2dc\uac01', s: homeBaseLabel(f.base), cur: !custom, hint: custom ? '' : '(\ud074\ub9ad\ud574\uc11c \uc2dc\uac04\uc744 \ubcc0\uacbd\ud558\uc138\uc694)',
     day: f.base.hol ? '\uc8fc\ub9d0\u00b7\uacf5\ud734\uc77c' : '\ud3c9\uc77c', dc: f.base.hol ? '#ff9500' : '#30d158', btn: '\ud604\uc7ac', act: act('bt.pick'), bact: act('bt.now'), h: HOME_TROW_H });
-  var cmRow = homeCmRow(f);
+  var cmRow = HOME_CM_ROW ? homeCmRow(f) : null; // s547: \uaebc \ub450\uba74 \uc904\ub3c4 \ub192\uc774\ub3c4 info.cm \ub3c4 \uc5c6\ub2e4(\uc6d0\ub798 \uce74\ub4dc)
   if (cmRow) kids.push(cmRow);                                         // s545: \uae30\uc900\uc2dc\uac01 \uc904 \uc544\ub798 \ud55c \uc904 \u2014 [\ucd9c\uadfc\uae38 \ubc14\ub85c \ucc3e\uae30] \u00b7 \uc624\ub978\ucabd \uc791\uc740 \ub2e8\ucd94\ub294 \ubc18\ub300\ucabd(\ud1f4\uadfc)
   var body = [{ t: 'panel', pad: [14, HOME_PANEL_T, 14, HOME_PANEL_B], ip: [0, 0, 0, 0], r: 16, kids: kids }];
   var h = HOME_PANEL_T + 2 + HOME_ROW_H + 1 + HOME_ROW_H + 1 + HOME_TROW_H + (rowsS.length + rowsD.length) * HOME_SUG_H + (rowsS.length ? 2 * HOME_SUG_GAP : 0) + (rowsD.length ? 2 * HOME_SUG_GAP : 0) + (cmRow ? HOME_SUG_H + 2 * HOME_SUG_GAP : 0) + HOME_PANEL_B;

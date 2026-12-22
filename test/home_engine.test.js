@@ -134,21 +134,15 @@ const U = n => Array.from({ length: n }, (_, i) => ({ n: '강남' + i, l: '2호�
   b = sb({ start: '', dest: '', gps: true });
   ok(b[0].spin === true && b[0].dim === true && b[1].spin === false, '위치 감지 중에는 위치 단추만 돈다');
 }
-// ── ⑩ s545 출퇴근 바로 찾기 줄(YJ 2026-12-21: 앱을 열자마자 2탭 안에) ──
+// ── ⑩ s545 출퇴근 바로 찾기 줄 → s547(YJ 2026-12-22 "이부분은 원래대로 복구해줘"): 홈 카드에서는 다시 뺐다(HOME_CM_ROW = false) · homeCmRow 계산은 남겨 둔다 ──
 {
-  const at = (utcH, cm, extra) => Object.assign({ start: '', dest: '', active: '', cm, base: { ms: null, tzo: -540, today: [2026, 11, 21], now: Date.UTC(2026, 11, 21, utcH, 0) } }, extra || {});
-  const cmRow = s => kids(s).filter(x => x.t === 'sug' && /^cm\./.test(x.act.v));
-  let s = E.homeScreen({ cap: 7 }, at(23, { f: '검단사거리', t: '강남' }), {});         // 한국 08시
-  let r = cmRow(s);
-  ok(r.length === 1 && r[0].act.v === 'cm.morn' && r[0].name === '출근길 바로 찾기' && r[0].sub === '검단사거리 \u2192 강남' && r[0].badge === '출근' && r[0].last === true, '아침(한국 4~12시)엔 출근 줄이 기준시각 아래에');
-  ok(r[0].btn === '퇴근' && r[0].bact.v === 'cm.eve' && s.info.cm === 'morn' && kids(s)[kids(s).length - 1] === r[0], '오른쪽 작은 단추는 반대쪽(퇴근) · info.cm');
-  s = E.homeScreen({ cap: 7 }, at(9, { f: '검단사거리', t: '강남' }), {});              // 한국 18시
-  r = cmRow(s); ok(r.length === 1 && r[0].act.v === 'cm.eve' && r[0].sub === '강남 \u2192 검단사거리' && r[0].bact.v === 'cm.morn', '저녁엔 퇴근(퇴근 장소가 없으면 출근을 거꾸로 — commute-brief 와 같은 규칙)');
-  r = cmRow(E.homeScreen({ cap: 7 }, at(9, { f: '집', t: '회사', ef: '헬스장', et: '' }), {})); ok(r[0].sub === '헬스장 \u2192 집', '퇴근 출발만 따로 정했으면 그 곳에서 집으로');
-  r = cmRow(E.homeScreen({ cap: 7 }, at(9, { f: '', t: '강남' }), {})); ok(r[0].act.v === 'cm.morn' && r[0].sub === '내 위치 \u2192 강남' && !r[0].btn, '저녁인데 퇴근 도착지를 못 정하면 출근 줄 · 출발이 비면 내 위치');
-  ok(cmRow(E.homeScreen({ cap: 7 }, at(23, null), {})).length === 0 && E.homeScreen({ cap: 7 }, at(23, null), {}).info.cm === undefined, '출퇴근 장소가 없으면(옛 앱 포함) 줄이 없다');
-  ok(cmRow(E.homeScreen({ cap: 7 }, at(23, { t: '강남' }, { active: 'dest', dest: '강' }), {})).length === 0 && cmRow(E.homeScreen({ cap: 7 }, at(23, { t: '강남' }, { rs: true }), {})).length === 0, '글자를 치는 중 · 경로를 찾는 중엔 안 보인다');
-  const st = E.homeScreen({ cap: 7 }, at(23, { f: '<b>'.repeat(30), t: '강남' }), {}); ok(cmRow(st)[0].sub.length <= 40 + 3 + 2, '장소 글은 40자까지');
+  const fx = (h, cm) => ({ start: '', dest: '', active: '', cm, base: { ms: null, tzo: -540, today: [2026, 11, 22], now: Date.UTC(2026, 11, 22, h - 9, 0), hol: false } });
+  const cm = { f: '검단사거리', t: '강남' };
+  const s = E.homeScreen({ cap: 7 }, fx(8, cm), {}), s0 = E.homeScreen({ cap: 7 }, fx(8, null), {});
+  ok(kids(s).filter(x => x.t === 'sug').length === 0 && s.info.cm === undefined, '홈 카드에 출퇴근 줄이 없다(원래 카드)');
+  ok(s.info.h === s0.info.h && JSON.stringify(s.body) === JSON.stringify(s0.body), '출퇴근 장소가 있어도 카드 높이 · 모양이 예전과 같다');
+  const r = E.homeCmRow(E.homeFacts(fx(8, cm)));
+  ok(r && r.act.v === 'cm.morn' && r.sub === '검단사거리 \u2192 강남', 'homeCmRow 계산은 그대로(다시 켤 때 쓴다)');
 }
 // ── ⑥ 워커 내장 ──
 {

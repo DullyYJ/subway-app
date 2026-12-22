@@ -23,6 +23,7 @@
 var HOME_SCREEN_V = 2;
 var HOME_ROW_H = 57, HOME_TROW_H = 34, HOME_SUG_H = 44, HOME_SUG_GAP = 3, HOME_MAX_SUG = 7, HOME_PANEL_T = 14, HOME_PANEL_B = 18;      // 웹 홈 경로 카드: 입력줄 57(+밑줄 1) · 기준시각 줄 34(+윗줄 1) · 카드 위 14 · 아래 18
 var HOME_STN_MAX = 8, HOME_SX = 1;
+var HOME_CM_ROW = false; // s547(YJ 2026-12-22 "이부분은 원래대로 복구해줘"): 홈 카드 [출근길 바로 찾기] 줄을 끈다 — 기준시각 줄 아래는 원래 카드대로. homeCmRow 계산은 남겨 둔다(켜려면 true)
 var HOME_STNS;                                                       // Worker 에서는 앞에 붙은 engine/home-stations.js 가 채운다. Node(시험)에서는 아래에서 불러온다.
 if (typeof HOME_STNS === 'undefined' || !HOME_STNS) { try { if (typeof require === 'function') HOME_STNS = require('./home-stations').HOME_STNS; } catch (eHs) {} }
 var HOME_SWAP_ICON = 'M16 17.01V10h-2v7.01h-3L15 21l4-3.99h-3zM9 3L5 6.99h3V14h2V6.99h3L9 3z';   // www/index.html 의 바꾸기 단추 SVG 와 같다
@@ -192,7 +193,7 @@ function homeScreen(inp, factsIn, dataIn) {
   var custom = f.base.ms != null;
   kids.push({ t: 'trow', lb: '\uD83D\uDD50 기준시각', s: homeBaseLabel(f.base), cur: !custom, hint: custom ? '' : '(클릭해서 시간을 변경하세요)',
     day: f.base.hol ? '주말·공휴일' : '평일', dc: f.base.hol ? '#ff9500' : '#30d158', btn: '현재', act: act('bt.pick'), bact: act('bt.now'), h: HOME_TROW_H });
-  var cmRow = homeCmRow(f);
+  var cmRow = HOME_CM_ROW ? homeCmRow(f) : null; // s547: 꺼 두면 줄도 높이도 info.cm 도 없다(원래 카드)
   if (cmRow) kids.push(cmRow);                                         // s545: 기준시각 줄 아래 한 줄 — [출근길 바로 찾기] · 오른쪽 작은 단추는 반대쪽(퇴근)
   var body = [{ t: 'panel', pad: [14, HOME_PANEL_T, 14, HOME_PANEL_B], ip: [0, 0, 0, 0], r: 16, kids: kids }];
   var h = HOME_PANEL_T + 2 + HOME_ROW_H + 1 + HOME_ROW_H + 1 + HOME_TROW_H + (rowsS.length + rowsD.length) * HOME_SUG_H + (rowsS.length ? 2 * HOME_SUG_GAP : 0) + (rowsD.length ? 2 * HOME_SUG_GAP : 0) + (cmRow ? HOME_SUG_H + 2 * HOME_SUG_GAP : 0) + HOME_PANEL_B;
