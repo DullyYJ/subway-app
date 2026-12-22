@@ -5436,7 +5436,8 @@ public class ShellActivity extends Activity {
         final boolean pfl = "1".equals(store.get(ShellCore.K_PFL, "0"));
         final int rid = home.routeId;
         final String key = rwKeyOf(rid, home.resTab, off, pfl, th);
-        final String body0 = viewBody((riding || j > 0) ? RideCore.legBody(ShellCore.CAP, facts, j, riding ? RideService.liveArr : null, System.currentTimeMillis()) : RideCore.startBody(ShellCore.CAP, facts, off, pfl), "lp");
+        final String body00 = viewBody((riding || j > 0) ? RideCore.legBody(ShellCore.CAP, facts, j, riding ? RideService.liveArr : null, System.currentTimeMillis()) : RideCore.startBody(ShellCore.CAP, facts, off, pfl), "lp");
+        final String body0 = carRideOk(riding, j) ? topAdd(body00, "\"car\":1") : body00;      // s548: 안내 중이어도 첫 버스를 타기 전이면 맨 위 [차량 이동](엔진 car:1 — 경유지 후보가 있을 때만)
         if (body0.length() == 0) return;
         final String body = (!riding && j == 0) ? topAdd(body0, "\"car\":2") : body0;      // s513: 확정 전 첫 버스 — 맨 위 [차량 이동] 칸도 함께
         if (body.length() == 0) return;
@@ -5468,11 +5469,13 @@ public class ShellActivity extends Activity {
             if (inf instanceof Map && ((Map<String, Object>) inf).get("items") instanceof List)
                 for (Object x : (List<Object>) ((Map<String, Object>) inf).get("items")) if (x instanceof Map && ((Map<String, Object>) x).get("ms") instanceof Number) { ms.add(((Number) ((Map<String, Object>) x).get("ms")).longValue()); Object nv = ((Map<String, Object>) x).get("no"); nos.add(nv == null ? "" : String.valueOf(nv)); }
         } catch (Throwable t) { return; }
-        if (ms.isEmpty() || (riding && patches.isEmpty())) { toast("지금 고를 수 있는 버스가 없어요"); return; }
+        final boolean carCard = riding && js.indexOf("\"car\":1") >= 0;      // s548: 안내 중 [차량 이동] 칸이 있는 창
+        if (!carCard && (ms.isEmpty() || (riding && patches.isEmpty()))) { toast("지금 고를 수 있는 버스가 없어요"); return; }
         dlgPick = -1;
         boolean shown = dlgOpen(js, new Runnable() { @Override public void run() {
             int ix = dlgPick; dlgPick = -1;
             if (ix == DLG_CAR && !riding && rid == home.routeId && home.hasRoute() && !home.riding()) { carPick(key, rid); return; }      // s513: [차량 이동(경유지 선택)]
+            if (ix == DLG_CAR && riding && rid == home.routeId && home.hasRoute() && home.riding()) { carPick(key, rid, true); return; }      // s548: 안내 중(첫 버스 타기 전) — 경유지를 고르면 그때 안내를 다시 시작
             if (ix < 0 || ix >= ms.size() || rid != home.routeId || !home.hasRoute() || riding != home.riding()) return;
             String no = ix < nos.size() ? nos.get(ix) : "";
             if (!patches.isEmpty()) {                                                      // 갈아타는 버스 · 안내 중: 엔진이 만든 그 번호의 변경분
@@ -5540,7 +5543,10 @@ public class ShellActivity extends Activity {
         } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
         if (!shown) toast("창을 띄우지 못했어요");
     }
-    private void carPick(final String key, final int rid) {
+    private void carPick(final String key, final int rid) { carPick(key, rid, false); }
+    /** s548: 안내 중 첫 버스를 타기 전 꾹 누르기 창의 [차량 이동] — 안내는 경유지를 고를 때까지 그대로 둔다(취소하면 아무것도 바뀌지 않는다). */
+    static boolean carRideOk(boolean riding, int j) { return riding && j == 0 && RideService.running && RideService.liveBoardJ == 0 && RideService.liveBoardI == 1; }
+    private void carPick(final String key, final int rid, final boolean fromRide) {
         if (carFly) return;
         final String body = carStartBody();
         carFly = true;
@@ -5549,15 +5555,15 @@ public class ShellActivity extends Activity {
             final String js = b.status == 200 && b.body != null ? b.body : "";
             main.post(new Runnable() { @Override public void run() {
                 carFly = false;
-                if (rid != home.routeId || !home.hasRoute() || home.riding() || isFinishing()) return;
+                if (rid != home.routeId || !home.hasRoute() || home.riding() != fromRide || isFinishing()) return;
                 if (js.indexOf("\"ask\":true") < 0) { toast(js.length() == 0 ? "경유지를 받지 못했어요. 잠시 뒤 다시 눌러 주세요" : "이 경로에서는 차로 갈 경유지가 없어요"); return; }
-                carPickOpen(js, key, rid);
+                carPickOpen(js, key, rid, fromRide);
             } });
         } }, "shell-carpick");
         t.setDaemon(true); t.start();
     }
     @SuppressWarnings("unchecked")
-    private void carPickOpen(String js, final String key, final int rid) {
+    private void carPickOpen(String js, final String key, final int rid, final boolean fromRide) {
         final List<Integer> idx = new ArrayList<Integer>(); final List<String> nms = new ArrayList<String>();
         try {
             Object o = ScreenCore.parse(js); Object inf = o instanceof Map ? ((Map<String, Object>) o).get("info") : null;
@@ -5568,7 +5574,8 @@ public class ShellActivity extends Activity {
         dlgPick = -1;
         boolean shown = dlgOpen(js, new Runnable() { @Override public void run() {
             int ix = dlgPick; dlgPick = -1;
-            if (ix < 0 || ix >= idx.size() || rid != home.routeId || !home.hasRoute() || home.riding()) return;
+            if (ix < 0 || ix >= idx.size() || rid != home.routeId || !home.hasRoute() || home.riding() != fromRide) return;
+            if (fromRide) rideDropKeepRoute();                                            // s548: 지금 안내를 내려놓고(경로는 그대로) 차량 경유지로 다시 확정
             carKey = key; carI = idx.get(ix); carAt = System.currentTimeMillis();
             if (ix < nms.size() && nms.get(ix).length() > 0) toast(nms.get(ix) + "까지 차로 가는 경로로 확정할게요");
             startRide();                                                                  // 경로 확정(권한 확인부터 — 확정 쪽이 고른 경유지를 꺼내 쓴다)
@@ -5760,6 +5767,13 @@ public class ShellActivity extends Activity {
         if (!RideService.running || !("board".equals(sl) || "transfer".equals(sl))) return;
         if (RideService.liveRowCan) RideService.rsAct("press");                      // 진동은 rsAct → 서비스 act 에서 한 번(s228)
         else toast("앞 구간을 내린 뒤에 눌러 주세요");
+    }
+    /** s548: 안내만 내려놓는다(경로 · 도착지는 그대로) — 곧바로 startRide 로 다시 확정할 때. 여정 종료(stopRide)와 달리 홈을 비우지 않는다. */
+    private void rideDropKeepRoute() {
+        store.put(ShellCore.K_RIDESNAP, "");
+        RideService.stop(this);
+        rideGraceUntil = 0L;
+        home.setRide("", "");
     }
     private void stopRide() {
         store.put(ShellCore.K_RIDESNAP, "");
