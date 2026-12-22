@@ -1,8 +1,7 @@
 # 엔진 손질(손으로 실행) — 러너에서 고치고 시험한 뒤 커밋한다. 배포는 'Deploy route-v2 (engine)' 을 따로 실행.
-# 이번: s547 (YJ 2026-12-22 "이부분은 원래대로 복구해줘") — 홈 카드 기준시각 줄 아래 [출근길 바로 찾기] 줄을 끈다(원래 카드로).
-#   engine/home.js: HOME_CM_ROW = false · homeScreen 은 그때 cmRow 를 만들지 않는다(homeCmRow 계산은 남겨 둠 — 켜려면 true)
-#   워커(route-v2-worker.ascii.js) 안의 홈 엔진 본문을 같은 글로 바꾸고 버전 s547 · home_engine 시험 ⑩ 을 새 동작으로
-#   HANDOFF-s546.md 를 HANDOFF.md 끝에 붙이고 지운다 + s547 기록
+# 이번: s548 (YJ 2026-12-22 "사용설명은 … 처음 진입할때 해당 화면에 대한 설명을 돼지꼬리로") — 탭 화면 설명(guide) · 설정 [사용 설명 다시 보기]
+#   engine/tabs.js · engine/settings.js 는 이미 올라가 있다. 워커(route-v2-worker.ascii.js) 안의 두 엔진 본문을 바뀐 글로(37176fa 의 옛 글을 이스케이프해 찾아 바꾼다) · 버전 s548
+#   HANDOFF-s548.md 를 HANDOFF.md 끝에 붙이고 지운다
 name: Engine patch (manual)
 on:
   workflow_dispatch:
@@ -13,6 +12,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-node@v4
         with:
           node-version: '20'
@@ -22,92 +23,42 @@ jobs:
           java-version: '17'
       - name: 고치기
         run: |
+          set -e
+          git show 37176fa:engine/tabs.js > /tmp/tabs_old.js
+          git show 37176fa:engine/settings.js > /tmp/settings_old.js
           python3 - <<'PY'
-          import re, os
-          def esc(s):
-              o = []
-              for ch in s:
-                  c = ord(ch)
-                  if c < 0x80: o.append(ch)
-                  elif c < 0x10000: o.append('\\u%04x' % c)
-                  else:
-                      x = c - 0x10000
-                      o.append('\\u%04x\\u%04x' % (0xd800 + (x >> 10), 0xdc00 + (x & 0x3ff)))
-              return ''.join(o)
-          def body(src):
-              return src[:src.index('if (typeof module')].rstrip()
-
-          H = 'engine/home.js'
-          h0 = open(H, encoding='utf-8').read()
-          a1 = 'var HOME_STN_MAX = 8, HOME_SX = 1;\n'
-          a2 = '  var cmRow = homeCmRow(f);\n'
-          assert h0.count(a1) == 1 and h0.count(a2) == 1, (h0.count(a1), h0.count(a2))
-          h1 = h0.replace(a1, a1 + 'var HOME_CM_ROW = false; // s547(YJ 2026-12-22 "이부분은 원래대로 복구해줘"): 홈 카드 [출근길 바로 찾기] 줄을 끈다 — 기준시각 줄 아래는 원래 카드대로. homeCmRow 계산은 남겨 둔다(켜려면 true)\n')
-          h1 = h1.replace(a2, '  var cmRow = HOME_CM_ROW ? homeCmRow(f) : null; // s547: 꺼 두면 줄도 높이도 info.cm 도 없다(원래 카드)\n')
-          open(H, 'w', encoding='utf-8', newline='\n').write(h1)
-
+          import re
           W = 'engine/route-v2-worker.ascii.js'
-          w = open(W, encoding='ascii').read()
-          ob, nb = esc(body(h0)), esc(body(h1))
-          assert w.count(ob) == 1, w.count(ob)
-          w = w.replace(ob, nb)
-          m = re.findall(r'var ENGINE_VERSION = "route-v2-[^"]+";', w)
-          assert len(m) == 1, m
-          w = w.replace(m[0], 'var ENGINE_VERSION = "route-v2-2026-12-22s547";')
-          open(W, 'w', encoding='ascii', newline='\n').write(w)
-          print('worker', m[0], '-> s547')
-
-          T = 'test/home_engine.test.js'
-          t = open(T, encoding='utf-8').read()
-          mm = re.search(r'\n([ \t]*)// ── [^\n]*s545 출퇴근 바로 찾기 줄[^\n]*\n\1\{\n.*?\n\1\}\n', t, re.S)
-          assert mm, 'home_engine ⑩ 블록 없음'
-          ind = mm.group(1)
-          blk = [
-            '// ── ⑩ s545 출퇴근 바로 찾기 줄 → s547(YJ 2026-12-22 "이부분은 원래대로 복구해줘"): 홈 카드에서는 다시 뺐다(HOME_CM_ROW = false) · homeCmRow 계산은 남겨 둔다 ──',
-            '{',
-            "  const fx = (h, cm) => ({ start: '', dest: '', active: '', cm, base: { ms: null, tzo: -540, today: [2026, 11, 22], now: Date.UTC(2026, 11, 22, h - 9, 0), hol: false } });",
-            "  const cm = { f: '검단사거리', t: '강남' };",
-            "  const s = E.homeScreen({ cap: 7 }, fx(8, cm), {}), s0 = E.homeScreen({ cap: 7 }, fx(8, null), {});",
-            "  ok(kids(s).filter(x => x.t === 'sug').length === 0 && s.info.cm === undefined, '홈 카드에 출퇴근 줄이 없다(원래 카드)');",
-            "  ok(s.info.h === s0.info.h && JSON.stringify(s.body) === JSON.stringify(s0.body), '출퇴근 장소가 있어도 카드 높이 · 모양이 예전과 같다');",
-            "  const r = E.homeCmRow(E.homeFacts(fx(8, cm)));",
-            "  ok(r && r.act.v === 'cm.morn' && r.sub === '검단사거리 \\u2192 강남', 'homeCmRow 계산은 그대로(다시 켤 때 쓴다)');",
-            '}',
-          ]
-          t = t[:mm.start()] + '\n' + ''.join(ind + l + '\n' for l in blk) + t[mm.end():]
-          open(T, 'w', encoding='utf-8', newline='\n').write(t)
-
-          if os.path.exists('HANDOFF-s546.md'):
-              s546 = open('HANDOFF-s546.md', encoding='utf-8').read()
-              sec = s546[s546.index('## 2026-12-22 s546'):]
-          else:
-              sec = ''
-          s547 = '''
-          ## 2026-12-22 s547 — 홈 카드 [출근길 바로 찾기] 줄 끄기(원래 카드로)
-          - YJ 실기기(1068, 12-22 09:44 송도3동): 기준시각 줄 아래 출근길 줄이 기준시각 글과 겹치고 [퇴근] 단추가 잘려 보임 → "이거 이상해. 이부분은 원래대로 복구해줘".
-          - 엔진 `engine/home.js`: `HOME_CM_ROW = false` — homeScreen 이 cmRow 를 만들지 않는다(줄 · 높이 · info.cm 없음 = s545 이전 카드). `homeCmRow` 계산 · 앱의 R_COMMUTE · 아이콘 길게 누르기 바로가기는 그대로.
-          - 다시 켜려면 HOME_CM_ROW = true 만 바꾸면 되지만, 앱 쪽 그리기(기준시각 줄과 겹침 · 오른쪽 단추 잘림)를 먼저 고쳐야 한다.
-          - 엔진 `route-v2-2026-12-22s547`(워커 안 홈 엔진 본문 교체). 시험: `home_engine` ⑩ 을 새 동작으로.
-          - 이 커밋은 워크플로 'Engine patch (manual)'(engine-patch-hedge.yml)이 러너에서 만들었다. HANDOFF-s546.md 는 여기 붙이고 지웠다.
-          '''
-          s547 = '\n'.join(l[10:] if l.startswith(' ' * 10) else l for l in s547.split('\n'))
-          with open('HANDOFF.md', 'a', encoding='utf-8', newline='\n') as fh:
-              if sec: fh.write('\n' + sec.rstrip() + '\n')
-              fh.write(s547)
-          print('patched home.js · worker · home_engine · HANDOFF')
+          def esc(s):
+              return ''.join(ch if ord(ch) < 128 else '\\u%04x' % ord(ch) for ch in s)
+          def src(t):
+              i = t.find('if (typeof module'); return (t[:i] if i > 0 else t).rstrip()
+          w = open(W, encoding='utf-8').read()
+          for name, old, new, ms, me in [('tabs', '/tmp/tabs_old.js', 'engine/tabs.js', '// ===== TABS ENGINE BEGIN =====', '// ===== TABS ENGINE END ====='),
+                                         ('settings', '/tmp/settings_old.js', 'engine/settings.js', '// ===== SETTINGS ENGINE BEGIN =====', '// ===== SETTINGS ENGINE END =====')]:
+              o = esc(src(open(old, encoding='utf-8').read())); n = esc(src(open(new, encoding='utf-8').read()))
+              i = w.index(ms); j = w.index(me); seg = w[i:j]
+              assert seg.count(o) == 1, name + ': 옛 본문을 정확히 한 번 찾지 못함'
+              w = w[:i] + seg.replace(o, n) + w[j:]
+              print(name, len(o), '->', len(n))
+          m = re.search(r'ENGINE_VERSION\s*=\s*"([^"]+)"', w)
+          w = w.replace(m.group(0), m.group(0).replace(m.group(1), 'route-v2-2026-12-22s548'))
+          open(W, 'w', encoding='utf-8').write(w)
+          h = open('HANDOFF.md', encoding='utf-8').read().rstrip('\n') + '\n\n' + open('HANDOFF-s548.md', encoding='utf-8').read()
+          open('HANDOFF.md', 'w', encoding='utf-8').write(h)
           PY
-          git rm -q --ignore-unmatch HANDOFF-s546.md
-      - name: 확인(문법 · /health 버전 · 홈 시험 · 버전 형식 시험)
+          git rm -q --ignore-unmatch HANDOFF-s548.md
+      - name: 확인(문법 · /health 버전 · 시험)
         run: |
           set -e
           cp engine/route-v2-worker.ascii.js /tmp/w.mjs
           node --check /tmp/w.mjs
-          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-22s547')process.exit(2)})"
-          for t in home_engine s545_commute_mem settings_engine shell_native fav_engine route_follow cpk_native store_sync ride_local; do node test/$t.test.js > /tmp/t.log 2>&1 || { tail -n 30 /tmp/t.log; echo "::error::$t 실패"; exit 1; }; echo "$t: $(tail -n 1 /tmp/t.log)"; done
+          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-22s548')process.exit(2)})"
+          for t in s548_guide s548_car_riding tabs_engine settings_engine shell_native prep_native home_engine ride_start_engine s545_commute_mem ride_local; do node test/$t.test.js > /tmp/t.log 2>&1 || { tail -n 40 /tmp/t.log; echo "::error::$t 실패"; exit 1; }; echo "$t: $(tail -n 1 /tmp/t.log)"; done
       - name: 커밋
         run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
-          git add engine/home.js engine/route-v2-worker.ascii.js test/home_engine.test.js HANDOFF.md
-          git commit -m "engine s547: 홈 카드 [출근길 바로 찾기] 줄 끄기 — 원래 카드로 (route-v2-2026-12-22s547) [skip ci]"
+          git add engine/route-v2-worker.ascii.js HANDOFF.md
+          git commit -m "engine s548: 탭 화면 설명(지시선) · 설정 [사용 설명 다시 보기] (route-v2-2026-12-22s548) [skip ci]"
           for i in 1 2 3; do git pull -q --rebase origin native-shell && git push -q origin HEAD:native-shell && break || sleep 5; done
