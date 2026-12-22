@@ -5,7 +5,7 @@ const a = fs.readFileSync(R('native/shell/ShellActivity.java'), 'utf8'), sv = fs
 const T = require('../engine/tabs.js'), S = require('../engine/settings.js');
 let pass = 0, fail = 0; const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  FAIL', m); } };
 // ① 권한
-ok(/private void setupNext\(\) \{\n[^\n]*\n\s*if \(!"1"\.equals\(store\.get\(ShellCore\.K_SETUPGO, "0"\)\)\) return;/.test(a), '앱을 열자마자 설치 승인 차례를 돌리지 않는다(첫 경로 확정 전)');
+ok(/private void setupNext\(\) \{\n[^\n]*\n\s*if \(!"1"\.equals\(store\.get\(ShellCore\.K_SETUPGO, "0"\)\)\) \{ notifAskIfWanted\(\); return; \}/.test(a), '앱을 열자마자 설치 승인 차례를 돌리지 않는다(첫 경로 확정 전 · s549: 알림 기능을 켰을 때의 알림 권한만)');
 ok(/RideService\.save\(ShellActivity\.this, ride\);\n\s*if \(!"1"\.equals\(store\.get\(ShellCore\.K_SETUPGO, "0"\)\)\) \{ store\.put\(ShellCore\.K_SETUPGO, "1"\); setupSoon\(\); \}/.test(a), '첫 탑승 안내가 시작되면 배터리 · 다른 앱 위 안내를 차례로');
 ok(/case HomeCore\.R_NEED_BOTH:\n\s*if \(home\.text\[HomeCore\.START\]\.trim\(\)\.length\(\) == 0 && home\.text\[HomeCore\.DEST\]\.trim\(\)\.length\(\) > 0\) \{ goAfterGps = true;[^\n]*startGps\(\); break; \}/.test(a), '출발지가 비었으면 [경로 탐색] 때 내 위치(권한은 이때)');
 ok(/if \(goAfterGps\) \{ goAfterGps = false; if \(!home\.riding\(\)[^\n]*goRoute\(\); \}/.test(a), '내 위치를 찾으면 바로 경로 탐색');
