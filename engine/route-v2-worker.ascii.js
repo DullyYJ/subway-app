@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-22s548";
+var ENGINE_VERSION = "route-v2-2026-12-22s549";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -4200,6 +4200,30 @@ __name(ymdTodayKST, "ymdTodayKST");
 __name2(ymdTodayKST, "ymdTodayKST");
 var TAGO_BAD = {};
 var TAGO_RR = 0;
+// s549 (YJ 2026-12-22 "\ubaa8\ub450 \uc9c4\ud589\ud574\uc918"): \uc2e4\ud328 \uc774\uc720 \ub098\ub204\uae30 \u00b7 \uc0ac\uc6a9\ub7c9 \ucd08\uacfc\uba74 \uc790\uc815(KST)\uae4c\uc9c0 \uc26c\uae30 \u00b7 1\ubd84\uc5d0 1\uac74 \uc9c4\ub2e8 \uae30\ub85d(bw_diag ld.err)
+function tagoWhyClass(w) {
+  w = String(w || "");
+  if (/LIMITED_NUMBER_OF_SERVICE_REQUESTS/i.test(w)) return "quota";
+  if (/SERVICE_KEY|NOT_REGISTERED|UNREGISTERED/i.test(w)) return "key";
+  if (/^JSON/.test(w)) return "nojson";
+  if (/^body/.test(w)) return "nobody";
+  return "other";
+}
+function tagoMidnightKST() {
+  var k = Date.now() + 9 * 3600 * 1e3;
+  return k - k % 864e5 + 864e5 - 9 * 3600 * 1e3;
+}
+var TAGO_DIAG_AT = 0;
+function tagoDiag(env, svc, via, why) {
+  try {
+    var n = Date.now();
+    if (!env || !env.DB || n - TAGO_DIAG_AT < 6e4) return;
+    TAGO_DIAG_AT = n;
+    env.DB.prepare("INSERT INTO bw_diag (ts, k, v) VALUES (?, ?, ?)").bind(n, "ld.err", JSON.stringify({ s: svc, via, w: String(why || "").slice(0, 160) })).run().catch(function() {
+    });
+  } catch (e) {
+  }
+}
 var TAGO_ANY_HEDGE_MS = 1500;
 async function tagoFetchAny(env, innerNoKey) {
   var all = tagoAttempts(env).slice();
@@ -4218,11 +4242,14 @@ async function tagoFetchAny(env, innerNoKey) {
     var rr = TAGO_RR++ % direct.length;
     direct = direct.slice(rr).concat(direct.slice(0, rr));
   }
-  var list = direct.concat(tail, bad);
+  var list = direct.concat(tail, bad.filter(function(a) {
+    return !(TAGO_BAD[_svc + "|" + a.via] > now0);
+  }));
   var tried = [];
   if (!list.length) return { items: null, via: null, err: "" };
   function runOne(a) {
     return (async function() {
+      var __why = "other", __wt = "";
       try {
         usageAdd("ld." + _svc + "." + a.via);
         var res = await a.run(innerNoKey);
@@ -4234,12 +4261,18 @@ async function tagoFetchAny(env, innerNoKey) {
           return { items: p.items, via: a.via };
         }
         tried.push(a.via + ": " + p.why.slice(0, 80));
+        __why = tagoWhyClass(p.why);
+        __wt = p.why;
       } catch (e) {
         tried.push(a.via + ": " + String(e && e.message || e).slice(0, 80));
+        __why = "exc";
+        __wt = String(e && e.message || e);
       }
       usageAdd("ld." + _svc + "." + a.via + ".err");
+      usageAdd("ld." + _svc + ".why." + __why);
       usageFlush(env);
-      TAGO_BAD[_svc + "|" + a.via] = Date.now();
+      tagoDiag(env, _svc, a.via, __wt);
+      TAGO_BAD[_svc + "|" + a.via] = __why === "quota" ? tagoMidnightKST() : Date.now();
       return null;
     })();
   }
