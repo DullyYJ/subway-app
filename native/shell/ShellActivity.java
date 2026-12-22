@@ -541,6 +541,7 @@ public class ShellActivity extends Activity {
 
     /** 뒤로가기를 우리가 처리했으면 true. 안드로이드 16(targetSdk 36)에서는 onBackPressed 가 불리지 않아 아래 콜백으로도 같은 길을 탄다. */
     private boolean handleBack() {
+        if (guideOn != null) { guideOn.close(); return true; }                          // s549: 화면 설명이 떠 있으면 뒤로가기로 닫는다
         if (kids != null && kids.onBack()) return true;                                  // 가족 팝업 · 화면이 떠 있으면 그것부터 닫는다
         if (OpenHost.back()) return true;                                               // 오프닝 중에 뒤로 가기: 오프닝만 닫는다
         String t = ShellCore.currentTab(store);
@@ -660,6 +661,7 @@ public class ShellActivity extends Activity {
         } catch (Throwable ignored) { }
     }
     private void showTab(String tab) {
+        if (guideOn != null) guideOn.close();                                        // s549: 화면 설명이 떠 있는데 다른 탭으로(위젯 · 알림) — 설명은 닫는다
         if (foodPin != null && !"food".equals(tab)) { foodPin = null; food.refresh(); }          // s532: 맛집 탭을 떠나면 다시 도착지 기준
         if (kbEdit) { main.removeCallbacks(kbRestoreRun); kbRestoreRun.run(); }
         applyIme();
@@ -709,7 +711,7 @@ public class ShellActivity extends Activity {
     private boolean guideTry(String tab, boolean late) {
         if (guideOn != null || isFinishing() || !tab.equals(ShellCore.currentTab(store)) || "1".equals(store.get(ShellCore.K_GUIDE + tab, "0"))) return true;
         if (kids != null && kids.mode()) return true;
-        if (!resumed || (sheet != null && sheet.isShowing()) || (dlgD != null && dlgD.isShowing())) return false;
+        if (!resumed || kbEdit || (sheet != null && sheet.isShowing()) || (dlgD != null && dlgD.isShowing())) return false;      // s549: 글자를 입력하는 중엔 띄우지 않는다
         Object g = guideSpec.get(tab);
         if (!(g instanceof Map) || !(((Map<String, Object>) g).get("items") instanceof List)) return false;
         android.view.ViewGroup root = (android.view.ViewGroup) findViewById(android.R.id.content);
@@ -4298,7 +4300,7 @@ public class ShellActivity extends Activity {
         }
     }
 
-    private void closeSheet() { popBox = null; popSlide = false; popRevealed = false; popRevealQ = false; popLeaving = false; popGot = false; if (mapView != null) mapView.setCover(0f); detLoading = null; brStop(); if (playView != null) { playView.end(); playView = null; } try { if (sheet != null) sheet.dismiss(); } catch (Throwable ignored) { } sheet = null; sheetView = null; sheetName = ""; }
+    private void closeSheet() { popBox = null; popSlide = false; popRevealed = false; popRevealQ = false; popLeaving = false; popGot = false; if (mapView != null) mapView.setCover(0f); detLoading = null; brStop(); if (playView != null) { playView.end(); playView = null; } try { if (sheet != null) sheet.dismiss(); } catch (Throwable ignored) { } sheet = null; sheetView = null; sheetName = ""; setupSoon(); }          // s549: 설정에서 알림 기능을 켜고 닫으면 그때 알림 권한
 
     private final class SheetHost implements ScreenView.Listener {
         @Override public void onAction(ScreenCore.Act a) {
@@ -6714,7 +6716,8 @@ public class ShellActivity extends Activity {
     }
     private void setupNext() {
         if (!resumed || setupDeclined || setupNoEngine || setupPhase != 0 || (sheet != null && sheet.isShowing())) return;
-        if (!"1".equals(store.get(ShellCore.K_SETUPGO, "0"))) return;                // s548 (YJ: "각 알람창을 각 기능을 이용할때 띄우는건 어때?"): 앱을 열자마자 묻지 않는다 — 첫 [경로 확정] 뒤부터 차례로(위치 · 알림은 그 기능을 쓸 때 이미 묻는다)
+        if (!"1".equals(store.get(ShellCore.K_SETUPGO, "0"))) { notifAskIfWanted(); return; }      // s549: 경로 확정 전이어도 알림 기능(출퇴근 브리핑 · 남은 시간 알림 · 가족 알림)을 켰으면 알림 권한은 묻는다
+        // s548 (YJ: "각 알람창을 각 기능을 이용할때 띄우는건 어때?"): 앱을 열자마자 묻지 않는다 — 첫 [경로 확정] 뒤부터 차례로(위치 · 알림은 그 기능을 쓸 때 이미 묻는다)
         if (!"2".equals(store.get(ShellCore.K_SETUPV, ""))) { store.put(ShellCore.K_SETUPV, "2"); store.put(ShellCore.K_BATASK, "0"); store.put(ShellCore.K_SAMASK, "0"); store.put(ShellCore.K_OVLASK, "0"); }          // 안내가 엔진에 없어 건너뛰며 '물었다'로 굳은 기기를 한 번 되돌린다
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !"1".equals(store.get(ShellCore.K_NOTIFASK, "0"))) {
             store.put(ShellCore.K_NOTIFASK, "1");
@@ -6746,6 +6749,15 @@ public class ShellActivity extends Activity {
             store.put(ShellCore.K_OVLASK, "1");
             openSetPage("askovl");
         }
+    }
+    /** s549 (1071 점검): 알림을 쓰는 기능을 켰는데 알림 권한이 없으면(안드로이드 13+) 한 번 묻는다 — 첫 [경로 확정] 전에도. */
+    private boolean notifWanted() {
+        try { return CmCore.on(store) || !WlCore.items(store).isEmpty() || (kids != null && kids.linked()); } catch (Throwable t) { return false; }
+    }
+    private void notifAskIfWanted() {
+        if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED || "1".equals(store.get(ShellCore.K_NOTIFASK, "0")) || !notifWanted()) return;
+        store.put(ShellCore.K_NOTIFASK, "1");
+        requestPermissions(new String[] { android.Manifest.permission.POST_NOTIFICATIONS }, REQ_SETUP_NOTIF);
     }
     /** 안내 창의 [나중에] · [설정하기]: 나중에 = 바로 다음 승인으로, 설정하기 = 기기 창을 열고 돌아오면 다음 승인으로. */
     private void askDone(String page, boolean go) {
