@@ -328,6 +328,13 @@ function posAt(ms, stops) {                 // 열차·버스가 계획대로 �
         ok(!(JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b).head || []).some(n => n.act && n.act.v === 'dl.car'), 's513: car 가 없으면 예전 그대로');
         const l5c = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', car: 2, r: fb5() }))).b), tl5 = JSON.stringify(hb(l5c));
         ok(l5c.ask === true && hb(l5c).some(n => n.act && n.act.v === 'dl.car') && tl5.indexOf('탈 버스를 다시 골라 주세요') > 0, 's513: 첫 버스 정류장 꾹 누르기 창에도 [차량 이동] ' + tl5.slice(0, 300));
+        {   // s548 (YJ: "특정 목적지까지 차량탑승이 사라졌어"): 안내 중 첫 버스를 타기 전 꾹 누르기(legBody: r.leg 0 · now) + car:1 — [차량 이동] 칸과 버스 줄(번호마다 변경분)이 함께
+          const rl = Object.assign(fb5(), { leg: 0, now: T0 });
+          const g5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', car: 1, r: rl }))).b), tg5 = JSON.stringify(hb(g5));
+          ok(g5.ask === true && g5.car === 1 && hb(g5).some(n => n.act && n.act.v === 'dl.car') && g5.info.items.length > 0 && g5.leg && g5.leg.patch && Object.keys(g5.leg.patch).length > 0, 's548: 안내 중 첫 버스 창에도 [차량 이동] + 버스 줄 · 변경분 ' + tg5.slice(0, 200));
+          const g6 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'lp', r: Object.assign(fb5(), { leg: 0, now: T0 }) }))).b);
+          ok(g6.ask === true && !hb(g6).some(n => n.act && n.act.v === 'dl.car'), 's548: car 가 없으면(갈아탄 뒤 · 첫 버스를 탄 뒤) 예전 그대로');
+        }
       }
       arr = { '931': [300, 500] };
       const one5 = JSON.parse((await ctx.__h(rq({ cap: 23, view: 'res', r: fb5() }))).b);
