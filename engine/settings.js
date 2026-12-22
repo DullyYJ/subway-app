@@ -75,6 +75,7 @@ function settingsFacts(f) {
     id: settingsStr(f.id, 12), np: {}, npd: settingsFlag(f.npd, false), rl: settingsFlag(f.rl, true), th: f.th === 'dark' ? 'dark' : 'pastel',
     sam: settingsFlag(f.sam, false), samw: settingsFlag(f.samw, false), ig: f.ig == null ? null : settingsFlag(f.ig, false), gr: f.gr == null ? null : settingsFlag(f.gr, false), sup: f.sup == null ? null : settingsFlag(f.sup, true), errn: Math.max(0, Math.min(999, Math.floor(Number(f.errn) || 0))),
     cm: f.cm == null ? null : settingsFlag(f.cm, false), ovl: f.ovl == null ? null : settingsFlag(f.ovl, false),
+    gd: settingsFlag(f.gd, false),          // s548: 이 앱은 화면 설명(처음 들어갈 때 지시선)을 그린다 — 그때만 [사용 설명 다시 보기]
     cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false), cmm: settingsFlag(f.cmm, false), cmv: settingsFlag(f.cmv, false),          // s500 cmv: 출퇴근 환승역 칸(새 앱만)          // s491 cmm: 장소 칸을 누르면 지도 팝업(새 앱만)
                                                          // s278: 새 앱은 출퇴근 브리핑을 설정 화면 안에 그대로 펼친다(옛 앱은 '시간 · 장소 · 요일 설정' 줄 → 하위 화면)
     cmf: f.cmf && typeof f.cmf === 'object' ? settingsPageFacts(f.cmf) : null,
@@ -193,6 +194,10 @@ function settingsScreen(inp, factsIn) {
   ]);
   if (menu) { body.push(themeP, menuPanel); if (devP) body.push(devP); }          // s407 순서: 커뮤니티 아이디 → 출퇴근 브리핑 → 테마 → 알림 · 편의 기능 → (앱이 끼우는 길동무 패밀리) → 개발자 도구 → 약관
   else body.push(themeP);
+
+  // 7-1) s548 사용 설명(화면 설명을 그리는 새 앱만)
+  if (f.gd) body.push(settingsPanelN([settingsTitleN('사용 설명', 4), settingsDescN('각 화면에 처음 들어갈 때 보여 준 설명을 다시 볼 수 있어요.', 6),
+    settingsNavN('사용 설명 다시 보기', '', { a: 'call', v: 'gd.reset' }, true)]));
 
   // 8) 약관
   body.push(settingsPanelN([

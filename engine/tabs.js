@@ -22,6 +22,39 @@ var TABS_LIST = [
   { id: 'shop', label: '쇼핑센터', icon: 'M19 6h-2c0-2.76-2.24-5-5-5S7 3.24 7 6H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-7-3c1.66 0 3 1.34 3 3H9c0-1.66 1.34-3 3-3zm7 17H5V8h14v12z' },
   { id: 'food', label: '맛집', icon: 'M18.06 22.99h1.66c.84 0 1.53-.64 1.63-1.46L23 5.05h-5V1h-1.97v4.05h-4.97l.3 2.34c1.71.47 3.31 1.32 4.27 2.26 1.44 1.42 2.43 2.89 2.43 5.29v8.05zM1 21.99V21h15.03v.99c0 .55-.45 1-1.01 1H2.01c-.56 0-1.01-.45-1.01-1zm15.03-7c0-4.5-6.72-5-8.03-5-1.31 0-8.03.5-8.03 5h16.06zm-4.7-9.5c-.7-.79-2.69-1.5-4.33-1.5C5.37 3.99 3 5 3 6.5h13.33c0-1-.46-2-4.97-3z' }
 ];
+// ★ s548 (YJ 2026-12-22: "사용설명은 실제 화면으로 해당 화면에 처음 진입할때 해당 화면에 대한 설명을 돼지꼬리로"): 탭마다 처음 들어갈 때 한 번 보여 줄 화면 설명.
+//   앱은 실제 화면 위를 어둡게 덮고, 아래 s(고르개)에 맞는 칸을 밝게 남긴 뒤 지시선(돼지꼬리)으로 t(설명)를 단다. s 가 없는 줄은 가운데 설명 상자.
+//   s = { v: 행동 값(정확히) | p: 행동 값 앞부분 | a: 행동 종류 | k: 칸 종류('scene') } — 화면에 없는 칸은 앱이 건너뛴다. hand:1 = 잡아서 던지는 손짓을 함께.
+//   한 화면에 최대 4줄 · 한 줄 글(짧게 — 상자가 칸 사이에 들어가야 한다). 글은 엔진이 정한다(앱 업데이트 없이 바꾼다). 앱은 보여 준 탭을 기기에 기억해 다시 띄우지 않는다(설정 '사용 설명 다시 보기'로 지운다).
+var TABS_GUIDE_V = 1;
+var TABS_GUIDE = {
+  home: [
+    { s: { v: 'rt.gps' }, t: '[위치 감지]로 지금 위치를 출발지로' },
+    { s: { v: 'rt.go' }, t: '도착지를 넣고 [경로 탐색]' },
+    { s: { k: 'scene' }, t: '길동무 친구들을 잡아서 던져 보세요', hand: 1 }
+  ],
+  map: [
+    { s: { p: 'm:' }, t: '지하철 · 버스 노선도 바꾸기' },
+    { s: { v: 'mp.loc' }, t: '역 이름 검색 · [내 위치]로 가까운 역' },
+    { t: '노선도에서 역을 누르면 출발 · 도착 · 시간표' }
+  ],
+  community: [
+    { s: { p: 'cc.' }, t: '실시간 소통 · 게시판 · 뉴스 · 설정' },
+    { s: { v: 'bd.write' }, t: '게시판에 글쓰기' }
+  ],
+  shop: [
+    { t: '출퇴근길에 쓸 만한 추천 상품을 모았어요' }
+  ],
+  food: [
+    { s: { a: 'cat' }, t: '음식 종류 고르기' },
+    { t: '도착역 근처 맛집을 보여 줘요' }
+  ]
+};
+function tabsGuide(tab) {
+  var g = TABS_GUIDE[tab];
+  if (!g) return null;
+  return { id: tab, v: TABS_GUIDE_V, items: g.slice(0, 4).map(function (x) { var o = { t: String(x.t) }; if (x.s) o.s = x.s; if (x.hand) o.hand = 1; return o; }) };
+}
 function tabsHash(s) {                              // djb2 — 같은 화면이면 같은 rev
   var h = 5381;
   for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
@@ -52,6 +85,7 @@ function tabsScreen(inp, factsIn) {
   var body = [{ t: 'tabbar', h: 56, items: items }];
   var out = { ok: true, v: 1, screen: 'tabs', cover: 'tab', head: [], body: body, info: { tab: f.tab } };
   out.rev = 't' + TABS_SCREEN_V + ':' + tabsHash(JSON.stringify(body));
+  var gd = tabsGuide(f.tab); if (gd) out.guide = gd;          // s548: 이 탭 화면에 처음 들어갈 때의 설명(앱이 실제 화면 위에 지시선으로 그린다 · 옛 앱은 모르는 칸이라 무시)
   return out;
 }
 
@@ -78,4 +112,4 @@ function tabsScreens(inp, factsIn, altsIn) {
   return out;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { tabsScreen: tabsScreen, tabsScreens: tabsScreens, tabsFacts: tabsFacts, TABS_LIST: TABS_LIST };
+if (typeof module !== 'undefined' && module.exports) module.exports = { tabsScreen: tabsScreen, tabsScreens: tabsScreens, tabsFacts: tabsFacts, tabsGuide: tabsGuide, TABS_LIST: TABS_LIST, TABS_GUIDE: TABS_GUIDE };
