@@ -67,8 +67,14 @@ public final class GuideView extends View {
         invalidate();
     }
 
+    // s550 (YJ 2026-12-23: "화면에 설명이 한번에 나오는게 아니라 한부분씩 차례대로"): 한 번에 한 칸만 — 누르면 다음 칸, 마지막에서 누르면 닫힌다.
+    private int step;
+    private long stepAt = SystemClock.uptimeMillis();
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (e.getActionMasked() == MotionEvent.ACTION_UP && !closing && SystemClock.uptimeMillis() - born > 350L) close();      // 뜨자마자 누른 손가락(탭을 누른 그 손)은 무시
+        if (e.getActionMasked() == MotionEvent.ACTION_UP && !closing && SystemClock.uptimeMillis() - stepAt > 350L) {      // 뜨자마자(또는 막 넘긴 뒤) 누른 손가락은 무시
+            if (step < items.size() - 1) { step++; stepAt = SystemClock.uptimeMillis(); born = stepAt; invalidate(); }
+            else close();
+        }
         return true;                                                     // 설명이 떠 있는 동안 아래 화면은 눌리지 않는다
     }
     public void close() {
@@ -86,11 +92,12 @@ public final class GuideView extends View {
         boxes.clear(); texts.clear(); lines.clear();
         float W = getWidth(), H = getHeight(), m = 16f * d, maxW = Math.min(W - 2 * m, 260f * d), padX = 13f * d, padY = 10f * d;
         float topB = 0f, botB = H - bottomGap - 40f * d;
-        List<RectF> holes = new ArrayList<RectF>();
-        for (Item it : items) if (it.r != null) holes.add(grow(it.r, 8f * d));
-        List<RectF> taken = new ArrayList<RectF>(holes);
         int centerN = 0;
         for (Item it : items) {
+            List<RectF> holes = new ArrayList<RectF>();                    // s550: 한 칸씩 보여 주므로 자리는 칸마다 따로(그 칸만 피한다)
+            if (it.r != null) holes.add(grow(it.r, 8f * d));
+            List<RectF> taken = new ArrayList<RectF>(holes);
+            centerN = 0;
             StaticLayout sl = make(it.t, (int) (maxW - 2 * padX));
             float bw = maxLine(sl) + 2 * padX, bh = sl.getHeight() + 2 * padY;
             RectF b;
@@ -123,7 +130,6 @@ public final class GuideView extends View {
                 float ax = Math.max(b.left + 18f * d, Math.min(b.right - 18f * d, tx));
                 lines.add(new float[] { ax, dir > 0 ? b.top : b.bottom, tx, dir > 0 ? it.r.bottom + 3f * d : it.r.top - 3f * d, dir });
             }
-            taken.add(grow(b, 6f * d));
             boxes.add(b); texts.add(sl);
         }
         laid = true;
@@ -143,24 +149,31 @@ public final class GuideView extends View {
         // ① 어둡게 덮고 설명할 칸만 뚫는다
         path.reset(); path.setFillType(Path.FillType.EVEN_ODD);
         path.addRect(0f, 0f, getWidth(), getHeight(), Path.Direction.CW);
-        for (Item it : items) if (it.r != null) path.addRoundRect(grow(it.r, 6f * d), 14f * d, 14f * d, Path.Direction.CW);
+        int k = Math.max(0, Math.min(step, items.size() - 1));
+        Item cur = items.isEmpty() ? null : items.get(k);
+        if (cur != null && cur.r != null) path.addRoundRect(grow(cur.r, 6f * d), 14f * d, 14f * d, Path.Direction.CW);
         cv.drawPath(path, dim);
-        for (Item it : items) if (it.r != null) cv.drawRoundRect(grow(it.r, 6f * d), 14f * d, 14f * d, ring);
-        // ② 지시선(돼지꼬리) · 설명 상자
-        for (int i = 0; i < boxes.size(); i++) {
+        if (cur != null && cur.r != null) cv.drawRoundRect(grow(cur.r, 6f * d), 14f * d, 14f * d, ring);
+        // ② 지시선(돼지꼬리) · 설명 상자 — 지금 차례 한 칸만
+        float ap = Math.min(1f, (SystemClock.uptimeMillis() - stepAt) / 220f);
+        for (int i = k; i < boxes.size() && i == k; i++) {
             float[] ln = lines.get(i);
             if (ln != null) pigtail(cv, ln[0], ln[1], ln[2], ln[3], ln[4]);
             RectF b = boxes.get(i);
+            box.setAlpha((int) (255 * ap));
             cv.drawRoundRect(b, 12f * d, 12f * d, box);
+            box.setAlpha(255);
             cv.save(); cv.translate(b.left + 13f * d, b.top + 10f * d); texts.get(i).draw(cv); cv.restore();
         }
         // ③ 던지기 손짓
         boolean anim = false;
-        for (Item it : items) if (it.hand && it.r != null) { hand(cv, it.r); anim = true; }
-        // ④ 닫기 안내
-        float hy = getHeight() - bottomGap - 16f * d, hw = hint.measureText("화면을 누르면 닫혀요");
+        if (cur != null && cur.hand && cur.r != null) { hand(cv, cur.r); anim = true; }
+        if (ap < 1f) anim = true;
+        // ④ 차례 · 다음/닫기 안내
+        String hs = (items.size() > 1 ? (k + 1) + "/" + items.size() + "  " : "") + (k < items.size() - 1 ? "화면을 누르면 다음" : "화면을 누르면 닫혀요");
+        float hy = getHeight() - bottomGap - 16f * d, hw = hint.measureText(hs);
         box.setColor(0x96000000); cv.drawRoundRect(new RectF(getWidth() / 2f - hw / 2f - 12f * d, hy - 14.5f * d, getWidth() / 2f + hw / 2f + 12f * d, hy + 6f * d), 10f * d, 10f * d, box); box.setColor(Color.WHITE);
-        cv.drawText("화면을 누르면 닫혀요", getWidth() / 2f, hy, hint);
+        cv.drawText(hs, getWidth() / 2f, hy, hint);
         if (anim && !closing) postInvalidateOnAnimation();
     }
     /** 상자 쪽 끝에서 한 번 작게 말렸다가(돼지꼬리) 칸까지 부드럽게 휘어 내려가는 선 + 칸 쪽 끝의 점. */

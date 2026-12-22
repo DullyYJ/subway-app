@@ -740,9 +740,8 @@ public class ShellActivity extends Activity {
             found++;
             out.add(new GuideView.Item(r, t, hand));
         }
-        if (want > 0 && found == 0) return late;                                       // 설명할 칸이 하나도 안 보인다 — 화면을 더 기다리고, 끝내 없으면 이번엔 띄우지 않는다
-        if (found < want && !late) return false;
-        if (out.isEmpty()) return true;
+        if (want > 0 && found == 0 && !late) return false;                            // 설명할 칸이 하나도 안 보인다 — 화면이 그려지길 조금 더 기다린다
+        if (out.isEmpty()) return true;                                                // s550: 하나라도 찾았으면 바로(이 화면에 없는 칸은 건너뛴다 — 예전엔 칸을 다 찾을 때까지 5초 넘게 기다려 커뮤니티 · 노선도에서 안 보였다)
         float gap = 0f;
         if (tabs != null && tabs.getHeight() > 0) { int[] tl = new int[2]; tabs.getLocationInWindow(tl); gap = Math.max(0f, root.getHeight() - (tl[1] - rl[1])); }
         final String tb = tab;

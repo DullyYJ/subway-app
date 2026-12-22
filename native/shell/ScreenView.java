@@ -2640,16 +2640,22 @@ public class ScreenView extends View {
     public RectF guideFind(String v, String p, String a, String k) {
         ScreenCore.Layout L = lay;
         if (L == null || getWidth() == 0 || getHeight() == 0) return null;
-        float vh = viewHdp(), ft = L.footH > 0f ? footTop() : vh;
-        for (ScreenCore.Item it : L.head) if (guideHit(it, v, p, a, k)) { float x = it.fixed ? it.x : it.x - scrollX; if (x + it.w > 0f && x < getWidth() / dpr) return new RectF(x * dpr, it.y * dpr, (x + it.w) * dpr, (it.y + it.h) * dpr); }
+        boolean all = (v == null || v.length() == 0) && (k == null || k.length() == 0);      // s550: 앞부분 · 종류 고르개는 맞는 칸을 모두 감싼다(칩 줄 전체)
+        float vh = viewHdp(), ft = L.footH > 0f ? footTop() : vh, vw = getWidth() / dpr;
+        RectF u = null;
+        for (ScreenCore.Item it : L.head) if (guideHit(it, v, p, a, k)) { float x = it.fixed ? it.x : it.x - scrollX; if (x + it.w > 0f && x < vw) { RectF r = new RectF(Math.max(0f, x) * dpr, it.y * dpr, Math.min(vw, x + it.w) * dpr, (it.y + it.h) * dpr); if (u == null) u = r; else u.union(r); if (!all) return u; } }
+        if (u != null) return u;
         for (ScreenCore.Item it : L.body) if (guideHit(it, v, p, a, k)) {
             float y = it.y + L.headH - scrollY, cy = y + it.h / 2f;
             if (cy < L.headH || cy > ft) continue;                                         // 가운데가 보이지 않으면 건너뛴다(밀려 나간 칸)
             float top = Math.max(y, L.headH), bot = Math.min(y + it.h, ft);
-            return new RectF(it.x * dpr, top * dpr, (it.x + it.w) * dpr, bot * dpr);
+            RectF r = new RectF(it.x * dpr, top * dpr, (it.x + it.w) * dpr, bot * dpr);
+            if (u == null) u = r; else u.union(r);
+            if (!all) return u;
         }
-        if (L.footH > 0f) for (ScreenCore.Item it : L.foot) if (guideHit(it, v, p, a, k)) return new RectF(it.x * dpr, (it.y + ft) * dpr, (it.x + it.w) * dpr, (it.y + ft + it.h) * dpr);
-        return null;
+        if (u != null) return u;
+        if (L.footH > 0f) for (ScreenCore.Item it : L.foot) if (guideHit(it, v, p, a, k)) { RectF r = new RectF(it.x * dpr, (it.y + ft) * dpr, (it.x + it.w) * dpr, (it.y + ft + it.h) * dpr); if (u == null) u = r; else u.union(r); if (!all) return u; }
+        return u;
     }
     private static boolean guideHit(ScreenCore.Item it, String v, String p, String a, String k) {
         if (it == null || it.w <= 0f || it.h <= 0f) return false;
