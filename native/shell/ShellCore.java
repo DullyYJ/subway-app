@@ -81,6 +81,7 @@ public final class ShellCore {
         b.append(",\"cmi\":1,\"cmh\":1,\"cmv\":1,\"cmf\":").append(CmCore.inlineFacts(st));                          // s278: 출퇴근 브리핑을 설정 화면 안에 펼친다(옛 엔진은 모르는 칸이라 무시)
         b.append(",\"cmm\":1");                                                                          // s491: 장소 칸을 누르면 지도 팝업(cpk) — 옛 엔진은 모르는 칸이라 그대로 입력칸
         b.append(",\"errn\":").append(ErrCore.count(st));
+        b.append(",\"gd\":1");                                                                          // s548: 화면 설명을 그린다 — 설정에 [사용 설명 다시 보기]
         b.append(",\"wlc\":1,\"wleft\":").append(GwCore.left(st)).append(",\"wl\":").append(WlCore.itemsJson(st));                 // s486: 남은 시간 알림 카드(스위치 · 내 알림 목록)
         b.append(",\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\",\"wl\"]");                           // 이 앱이 열 수 있는 하위 화면(나머지 줄은 엔진이 감춘다)
         b.append(",\"rl\":").append("1".equals(st.get(K_RIDELOG_OFF, "0")) ? 0 : 1);
@@ -383,6 +384,7 @@ public final class ShellCore {
     public static final String S_SETTINGS = "settings", S_SHOP = "shop", S_NEWS = "news", S_CCHIPS = "cchips", S_PENDING = "pending", S_HOME = "home", S_BOARD = "board", S_WRITE = "write", S_CHAT = "chat", S_FOOD = "food", S_FOODSHEET = "foodsheet", S_MAPH = "maph", S_MAPB = "mapb", S_MAPSTN = "mapstn", S_MAPTT = "maptt", S_MAPBR = "mapbr", S_FAV = "fav", S_DETAIL = "detail", S_WALK = "walk", S_SETPG = "setpg", S_HDR = "hdr";
     /** 다른 앱 위 안내: 켜기로 직접 고른 적이 있을 때만(저장값 "1") 켜진 것이다(웹 _ovlEnabled — YJ: "처음엔 꺼 두기"). 실제로 뜨려면 '다른 앱 위에 표시' 허용도 있어야 하고, 앱이 화면에 없을 때만 뜬다. */
     public static boolean ovlOn(String v) { return "1".equals(v); }
+    public static final String K_GUIDE = "guide_", K_SETUPGO = "setup_go";          // s548: 탭마다 화면 설명을 본 표시(guide_<탭>=1) · 첫 [경로 확정] 뒤에야 배터리 · 다른 앱 위 안내를 묻는다
     public static final String K_OVL = "ovl_on", K_RIDESNAP = "ride_snap", K_GPSASK = "gps_asked", K_OVLHINT = "ovl_hint", K_PFL = "pf_live", K_SAM = "dev_sam", K_SAMW = "dev_samw";
 
     /** 탭이 보여 줄 화면 칸들(위에서 아래로). 첫 칸이 머리(높이는 그린 내용만큼), 마지막 칸이 본문(남은 높이). 한 칸이면 본문만. */

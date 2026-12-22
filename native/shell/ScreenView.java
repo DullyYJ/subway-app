@@ -2633,6 +2633,35 @@ public class ScreenView extends View {
     }
     private void finishTouch() { if (!helloOn()) hiRate(false); ui.removeCallbacks(lpRun); ui.removeCallbacks(trkLpRun); trkLpIt = null; ui.removeCallbacks(mnRun); mnPress = null; ui.removeCallbacks(tmLpRun); ui.removeCallbacks(sceneLpRun); ui.removeCallbacks(sceneTickRun); pickHit = null; vsHit = false; pressed = null; fabDown = false; mode = 0; if (vt != null) { vt.recycle(); vt = null; } }
 
+    /**
+     * s548 화면 설명(처음 들어갈 때 지시선): 고르개에 맞는 첫 칸의 지금 화면 위 자리(이 뷰 기준 px)를 돌려준다. 없거나 화면 밖이면 null.
+     *   v = 행동 값(정확히) · p = 행동 값 앞부분 · a = 행동 종류 · k = 칸 종류('scene'). 그리기 · 계산은 바꾸지 않는다(읽기만).
+     */
+    public RectF guideFind(String v, String p, String a, String k) {
+        ScreenCore.Layout L = lay;
+        if (L == null || getWidth() == 0 || getHeight() == 0) return null;
+        float vh = viewHdp(), ft = L.footH > 0f ? footTop() : vh;
+        for (ScreenCore.Item it : L.head) if (guideHit(it, v, p, a, k)) { float x = it.fixed ? it.x : it.x - scrollX; if (x + it.w > 0f && x < getWidth() / dpr) return new RectF(x * dpr, it.y * dpr, (x + it.w) * dpr, (it.y + it.h) * dpr); }
+        for (ScreenCore.Item it : L.body) if (guideHit(it, v, p, a, k)) {
+            float y = it.y + L.headH - scrollY, cy = y + it.h / 2f;
+            if (cy < L.headH || cy > ft) continue;                                         // 가운데가 보이지 않으면 건너뛴다(밀려 나간 칸)
+            float top = Math.max(y, L.headH), bot = Math.min(y + it.h, ft);
+            return new RectF(it.x * dpr, top * dpr, (it.x + it.w) * dpr, bot * dpr);
+        }
+        if (L.footH > 0f) for (ScreenCore.Item it : L.foot) if (guideHit(it, v, p, a, k)) return new RectF(it.x * dpr, (it.y + ft) * dpr, (it.x + it.w) * dpr, (it.y + ft + it.h) * dpr);
+        return null;
+    }
+    private static boolean guideHit(ScreenCore.Item it, String v, String p, String a, String k) {
+        if (it == null || it.w <= 0f || it.h <= 0f) return false;
+        if (k != null && k.length() > 0) return "scene".equals(k) && it.kind == ScreenCore.K_SCENE;
+        ScreenCore.Act ac = it.act;
+        if (ac == null) return false;
+        if (a != null && a.length() > 0 && !a.equals(ac.a)) return false;
+        if (v != null && v.length() > 0) return v.equals(ac.v);
+        if (p != null && p.length() > 0) return ac.v != null && ac.v.startsWith(p);
+        return a != null && a.length() > 0;
+    }
+
     private ScreenCore.Item findItem(float px, float py) {
         float x = px / dpr, y = py / dpr;
         if (lay.footH > 0f && y >= footTop()) {

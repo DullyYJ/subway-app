@@ -16,6 +16,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.View;
+import android.graphics.RectF;
 import android.view.ViewGroup;
 import android.view.WindowInsets;
 import android.widget.FrameLayout;
@@ -674,8 +675,90 @@ public class ShellActivity extends Activity {
         for (int i = 0; i < slots.length; i++) loadSlot(i, false);
         tabSettle();
         if ("home".equals(tab)) main.post(new Runnable() { @Override public void run() { autoGps(); } });
+        guideMaybe(tab);                                                                // s548: 이 화면에 처음 들어왔으면 실제 화면 위에 설명(지시선)
         main.postDelayed(new Runnable() { @Override public void run() { prefetchIfCold(); } }, 1500L);          // 아직 미리 받지 못한 화면이 있으면 지금 채워 둔다(다음에 옮길 때 빈 화면이 없게)
     }
+    // ───────────── s548 화면 설명(YJ 2026-12-22: "처음 진입할때 해당 화면에 대한 설명을 돼지꼬리로") ─────────────
+    //   엔진 /screen/tabs 의 guide(탭마다 최대 4줄: 고를 칸 s · 설명 t · 손짓 hand)를 받아 두었다가, 그 탭에 처음 들어가 화면이 그려지면
+    //   실제 칸 자리를 찾아(ScreenView.guideFind) GuideView 로 덮어 그린다. 한 번 닫으면 그 탭은 다시 띄우지 않는다(설정 '사용 설명 다시 보기'로 지운다).
+    private final java.util.HashMap<String, Object> guideSpec = new java.util.HashMap<String, Object>();
+    private GuideView guideOn;
+    private int guideSeq;
+    @SuppressWarnings("unchecked")
+    private void guideTake(String tab, String json) {
+        try {
+            if (json == null || json.indexOf("\"guide\"") < 0) return;
+            Object o = ScreenCore.parse(json);
+            if (o instanceof Map && ((Map<String, Object>) o).get("guide") instanceof Map) guideSpec.put(tab, ((Map<String, Object>) o).get("guide"));
+        } catch (Throwable ignored) { }
+    }
+    private void guideMaybe(final String tab) {
+        final int my = ++guideSeq;
+        if (guideOn != null || "1".equals(store.get(ShellCore.K_GUIDE + tab, "0"))) return;
+        main.postDelayed(new Runnable() {
+            int n;
+            @Override public void run() {
+                if (my != guideSeq) return;
+                if (guideTry(tab, n >= 10)) return;
+                if (++n < 16) main.postDelayed(this, 450L);                       // 화면이 아직 안 그려졌다 — 조금 뒤 다시(약 7초까지)
+            }
+        }, 700L);
+    }
+    /** 끝났으면(띄웠거나 띄울 일이 없으면) true · 아직 화면이 준비 안 됐으면 false. late = 칸을 다 못 찾아도 찾은 것만으로 띄운다. */
+    @SuppressWarnings("unchecked")
+    private boolean guideTry(String tab, boolean late) {
+        if (guideOn != null || isFinishing() || !tab.equals(ShellCore.currentTab(store)) || "1".equals(store.get(ShellCore.K_GUIDE + tab, "0"))) return true;
+        if (kids != null && kids.mode()) return true;
+        if (!resumed || (sheet != null && sheet.isShowing()) || (dlgD != null && dlgD.isShowing())) return false;
+        Object g = guideSpec.get(tab);
+        if (!(g instanceof Map) || !(((Map<String, Object>) g).get("items") instanceof List)) return false;
+        android.view.ViewGroup root = (android.view.ViewGroup) findViewById(android.R.id.content);
+        if (root == null || root.getWidth() == 0) return false;
+        int[] rl = new int[2]; root.getLocationInWindow(rl);
+        List<GuideView.Item> out = new ArrayList<GuideView.Item>();
+        int want = 0, found = 0;
+        for (Object x : (List<Object>) ((Map<String, Object>) g).get("items")) {
+            if (!(x instanceof Map) || out.size() >= 4) continue;
+            Map<String, Object> m = (Map<String, Object>) x;
+            String t = m.get("t") instanceof String ? (String) m.get("t") : "";
+            if (t.length() == 0) continue;
+            boolean hand = m.get("hand") != null && !"0".equals(String.valueOf(m.get("hand")));
+            if (!(m.get("s") instanceof Map)) { out.add(new GuideView.Item(null, t, false)); continue; }
+            Map<String, Object> sl = (Map<String, Object>) m.get("s");
+            want++;
+            RectF r = null;
+            for (ScreenView v : new ScreenView[] { body, head }) {
+                if (v == null || v.getVisibility() != View.VISIBLE) continue;
+                RectF f = v.guideFind(gStr(sl, "v"), gStr(sl, "p"), gStr(sl, "a"), gStr(sl, "k"));
+                if (f == null) continue;
+                int[] vl = new int[2]; v.getLocationInWindow(vl);
+                f.offset(vl[0] - rl[0], vl[1] - rl[1]); r = f; break;
+            }
+            if (r == null) continue;
+            found++;
+            out.add(new GuideView.Item(r, t, hand));
+        }
+        if (want > 0 && found == 0) return late;                                       // 설명할 칸이 하나도 안 보인다 — 화면을 더 기다리고, 끝내 없으면 이번엔 띄우지 않는다
+        if (found < want && !late) return false;
+        if (out.isEmpty()) return true;
+        float gap = 0f;
+        if (tabs != null && tabs.getHeight() > 0) { int[] tl = new int[2]; tabs.getLocationInWindow(tl); gap = Math.max(0f, root.getHeight() - (tl[1] - rl[1])); }
+        final String tb = tab;
+        final GuideView gv = new GuideView(this, dpr, "dark".equals(ShellCore.theme(store)));
+        gv.setItems(out, gap, new GuideView.Done() { @Override public void done() { if (guideOn == gv) guideOn = null; store.put(ShellCore.K_GUIDE + tb, "1"); } });
+        gv.setAlpha(0f);
+        root.addView(gv, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+        gv.animate().alpha(1f).setDuration(220L).start();
+        guideOn = gv;
+        return true;
+    }
+    private static String gStr(Map<String, Object> m, String k) { Object o = m.get(k); return o instanceof String ? (String) o : ""; }
+    /** 설정 '사용 설명 다시 보기': 탭마다 '봤다' 표시를 지운다 — 다음에 들어갈 때 다시 보여 준다. */
+    private void guideReset() {
+        for (String t : ShellCore.TABS) store.put(ShellCore.K_GUIDE + t, "0");
+        toast("각 화면에 들어갈 때 사용 설명을 다시 보여 드려요");
+    }
+
     /** 어느 탭의 화면이 캐시에 없으면(켠 직후 · 오래 지난 뒤) 미리 받기를 한 번 더 돌린다. 이미 돌고 있거나 1분 안에 돌렸으면 건너뛴다. */
     private void prefetchIfCold() {
         try {
@@ -707,12 +790,13 @@ public class ShellActivity extends Activity {
         String c = cacheGet(ck, true);
         if (c == null) c = tabsLast(tab);                                  // s372: 디스크 캐시를 아직 못 읽었어도 마지막으로 받은 탭 막대를 바로(앱을 다시 켠 뒤 몇 초 동안 빈 띠가 초록으로 보이던 일)
         final boolean shown = c != null && showCached(tabs, c);
+        if (c != null) guideTake(tab, c);                                      // s548: 이 탭의 화면 설명(처음 들어갈 때 지시선)
         Long at = tabsAt.get(ck);
         if (shown && at != null && System.currentTimeMillis() - at < 600000L) return;            // 하단 탭 막대는 10분 안에 받은 화면이면 그대로(탭을 옮길 때마다 다시 받지 않는다)
         new Thread(new Runnable() {
             @Override public void run() {
                 final String txt = screenCall(ck, false, url, json, null, 8000); warm(txt);
-                main.post(new Runnable() { @Override public void run() { if (my == seqTabs) { present(tabs, txt, shown); if (txt.length() > 0) tabsAt.put(ck, System.currentTimeMillis()); } } });       // 캐시를 이미 보여 줬으면 같은 글은 다시 그리지 않고, 다르면 자리·깜빡임 없이 바꾼다
+                main.post(new Runnable() { @Override public void run() { if (my == seqTabs) { present(tabs, txt, shown); if (txt.length() > 0) { tabsAt.put(ck, System.currentTimeMillis()); guideTake(tab, txt); } } } });       // 캐시를 이미 보여 줬으면 같은 글은 다시 그리지 않고, 다르면 자리·깜빡임 없이 바꾼다
             }
         }, "shell-tabs").start();
     }
@@ -1837,6 +1921,7 @@ public class ShellActivity extends Activity {
             if ("call".equals(a.a) && ShellCore.RETRY_ACT.equals(a.v)) { if (deb.gate("retry", 600L)) showTab(ShellCore.currentTab(store)); return; }
             if (which != 2 && "call".equals(a.a) && a.v != null && a.v.startsWith("bp.lp.")) { busRepick(a.v); return; }
             if (which != 2 && "call".equals(a.a) && "car.lp".equals(a.v)) { carAsk(); return; }
+            if (which != 2 && "call".equals(a.a) && "gd.reset".equals(a.v)) { guideReset(); return; }          // s548: 설정 [사용 설명 다시 보기]
             if (which != 2 && "call".equals(a.a) && ("nd.food".equals(a.v) || "nd.dest".equals(a.v))) { nodeMenu(a); return; }
             if (which != 2 && "call".equals(a.a) && "nd.next".equals(a.v)) { nextCar(a); return; }          // s543: 승차역 · 환승역 꾹 — [다음차 탑승]          // s532: 경유지 원 2.5초 꾹 — [맛집 보기] · [목적지로 변경]          // s511: 출발점을 꾹 눌렀다 — [차량 이동(경유지 선택)](첫 버스 고르기도 함께)          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
             ShellCore.Effect e;
@@ -4632,7 +4717,9 @@ public class ShellActivity extends Activity {
             case HomeCore.R_GO: goRoute(); break;
             case HomeCore.R_LOCK: rideLocked(); break;
             case HomeCore.R_COMMUTE: startCommuteRoute(home.cmKind); break;          // s545 홈 카드 [출근길 바로 찾기] — 위젯 [출근하기]와 같은 길(경로 탐색 → [경로 확정] 한 번)
-            case HomeCore.R_NEED_BOTH: toast("출발지와 도착지를 입력해 주세요"); break;
+            case HomeCore.R_NEED_BOTH:
+                if (home.text[HomeCore.START].trim().length() == 0 && home.text[HomeCore.DEST].trim().length() > 0) { goAfterGps = true; toast("내 위치를 출발지로 찾을게요"); startGps(); break; }      // s548: 출발지가 비었으면 내 위치(권한은 이때 묻는다) → 찾으면 바로 경로 탐색
+                toast("출발지와 도착지를 입력해 주세요"); break;
             default: break;
         }
     }
@@ -4657,9 +4744,10 @@ public class ShellActivity extends Activity {
         if (recent != null) gotGps(recent);                                      // 방금 받은 현재 위치는 0초에 먼저 채우고
         locateNow(12000L, 1000L, 2500L, 60000L, new LocCb() {                     // 곧바로 새로 받은 현재 위치(약 1초)로 바로잡는다
             @Override public void fix(Location l) { gotGps(l); }
-            @Override public void fail(boolean noperm) { if (!home.gps) return; home.gps = false; toast("현재 위치를 찾지 못했어요"); reloadHome(); }
+            @Override public void fail(boolean noperm) { goAfterGps = false; if (!home.gps) return; home.gps = false; toast("현재 위치를 찾지 못했어요"); reloadHome(); }
         });
     }
+    private boolean goAfterGps;                                                       // s548: 출발지가 비어 [경로 탐색] → 내 위치를 찾으면 바로 탐색
     private void gotGps(Location l) {
         saveLoc(l);
         HomeCore.Loc cur = home.loc[HomeCore.START];
@@ -4669,6 +4757,7 @@ public class ShellActivity extends Activity {
         hcFixFrom(l.getLatitude(), l.getLongitude());                                 // 이 위치의 동 이름도 같이 알아 둔다(AI 승무원 카드와 같은 이름)
         home.setGpsStart(l.getLatitude(), l.getLongitude(), hc.dongNow());
         setHomeFields(); reloadHome();
+        if (goAfterGps) { goAfterGps = false; if (!home.riding() && home.text[HomeCore.START].trim().length() > 0 && home.text[HomeCore.DEST].trim().length() > 0) goRoute(); }      // s548: [경로 탐색]을 눌러 내 위치를 찾던 중이었다
     }
     @Override protected void onActivityResult(int rq, int rs, Intent data) {
         super.onActivityResult(rq, rs, data);
@@ -4698,7 +4787,7 @@ public class ShellActivity extends Activity {
         }
         if (code != REQ_LOC) return;
         boolean ok = res.length > 0 && res[0] == PackageManager.PERMISSION_GRANTED;
-        if (ok) { startGps(); launchLocate(); } else toast("위치 권한이 필요해요");
+        if (ok) { startGps(); launchLocate(); } else { goAfterGps = false; toast("위치 권한이 필요해요"); }
         setupSoon();                                                                 // 위치 창이 닫혔다 — 다음 승인(배터리 안내)으로
     }
 
@@ -5708,6 +5797,7 @@ public class ShellActivity extends Activity {
             if (err.length() > 0) { toast(err); try { ErrLog.record(this, new IllegalStateException("RIDE_START " + err), false); } catch (Throwable ignored) { } return; }
             repickApply(rid);                                                              // s508: 확정 전에 꾹 눌러 고른 갈아탈 버스
             RideService.save(ShellActivity.this, ride);
+            if (!"1".equals(store.get(ShellCore.K_SETUPGO, "0"))) { store.put(ShellCore.K_SETUPGO, "1"); setupSoon(); }      // s548: 첫 탑승 안내 — 이제 배터리 · 다른 앱 위 표시 안내를 차례로
             store.put(ShellCore.K_RIDESNAP, home.rideSnapshot());
             try { RideService.start(ShellActivity.this, true); } catch (Throwable t) { toast("탑승 안내를 켜지 못했어요"); try { ErrLog.record(this, t, false); } catch (Throwable ignored) { } return; }
             home.rideRouteId = rid; rideSeq = seqRoute; lostN = 0;
@@ -6624,6 +6714,7 @@ public class ShellActivity extends Activity {
     }
     private void setupNext() {
         if (!resumed || setupDeclined || setupNoEngine || setupPhase != 0 || (sheet != null && sheet.isShowing())) return;
+        if (!"1".equals(store.get(ShellCore.K_SETUPGO, "0"))) return;                // s548 (YJ: "각 알람창을 각 기능을 이용할때 띄우는건 어때?"): 앱을 열자마자 묻지 않는다 — 첫 [경로 확정] 뒤부터 차례로(위치 · 알림은 그 기능을 쓸 때 이미 묻는다)
         if (!"2".equals(store.get(ShellCore.K_SETUPV, ""))) { store.put(ShellCore.K_SETUPV, "2"); store.put(ShellCore.K_BATASK, "0"); store.put(ShellCore.K_SAMASK, "0"); store.put(ShellCore.K_OVLASK, "0"); }          // 안내가 엔진에 없어 건너뛰며 '물었다'로 굳은 기기를 한 번 되돌린다
         if (Build.VERSION.SDK_INT >= 33 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED && !"1".equals(store.get(ShellCore.K_NOTIFASK, "0"))) {
             store.put(ShellCore.K_NOTIFASK, "1");
