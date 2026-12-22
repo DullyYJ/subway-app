@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-22s547";
+var ENGINE_VERSION = "route-v2-2026-12-22s548";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -15645,6 +15645,7 @@ function settingsFacts(f) {
     id: settingsStr(f.id, 12), np: {}, npd: settingsFlag(f.npd, false), rl: settingsFlag(f.rl, true), th: f.th === 'dark' ? 'dark' : 'pastel',
     sam: settingsFlag(f.sam, false), samw: settingsFlag(f.samw, false), ig: f.ig == null ? null : settingsFlag(f.ig, false), gr: f.gr == null ? null : settingsFlag(f.gr, false), sup: f.sup == null ? null : settingsFlag(f.sup, true), errn: Math.max(0, Math.min(999, Math.floor(Number(f.errn) || 0))),
     cm: f.cm == null ? null : settingsFlag(f.cm, false), ovl: f.ovl == null ? null : settingsFlag(f.ovl, false),
+    gd: settingsFlag(f.gd, false),          // s548: \uc774 \uc571\uc740 \ud654\uba74 \uc124\uba85(\ucc98\uc74c \ub4e4\uc5b4\uac08 \ub54c \uc9c0\uc2dc\uc120)\uc744 \uadf8\ub9b0\ub2e4 \u2014 \uadf8\ub54c\ub9cc [\uc0ac\uc6a9 \uc124\uba85 \ub2e4\uc2dc \ubcf4\uae30]
     cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false), cmm: settingsFlag(f.cmm, false), cmv: settingsFlag(f.cmv, false),          // s500 cmv: \ucd9c\ud1f4\uadfc \ud658\uc2b9\uc5ed \uce78(\uc0c8 \uc571\ub9cc)          // s491 cmm: \uc7a5\uc18c \uce78\uc744 \ub204\ub974\uba74 \uc9c0\ub3c4 \ud31d\uc5c5(\uc0c8 \uc571\ub9cc)
                                                          // s278: \uc0c8 \uc571\uc740 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551\uc744 \uc124\uc815 \ud654\uba74 \uc548\uc5d0 \uadf8\ub300\ub85c \ud3bc\uce5c\ub2e4(\uc61b \uc571\uc740 '\uc2dc\uac04 \u00b7 \uc7a5\uc18c \u00b7 \uc694\uc77c \uc124\uc815' \uc904 \u2192 \ud558\uc704 \ud654\uba74)
     cmf: f.cmf && typeof f.cmf === 'object' ? settingsPageFacts(f.cmf) : null,
@@ -15763,6 +15764,10 @@ function settingsScreen(inp, factsIn) {
   ]);
   if (menu) { body.push(themeP, menuPanel); if (devP) body.push(devP); }          // s407 \uc21c\uc11c: \ucee4\ubba4\ub2c8\ud2f0 \uc544\uc774\ub514 \u2192 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551 \u2192 \ud14c\ub9c8 \u2192 \uc54c\ub9bc \u00b7 \ud3b8\uc758 \uae30\ub2a5 \u2192 (\uc571\uc774 \ub07c\uc6b0\ub294 \uae38\ub3d9\ubb34 \ud328\ubc00\ub9ac) \u2192 \uac1c\ubc1c\uc790 \ub3c4\uad6c \u2192 \uc57d\uad00
   else body.push(themeP);
+
+  // 7-1) s548 \uc0ac\uc6a9 \uc124\uba85(\ud654\uba74 \uc124\uba85\uc744 \uadf8\ub9ac\ub294 \uc0c8 \uc571\ub9cc)
+  if (f.gd) body.push(settingsPanelN([settingsTitleN('\uc0ac\uc6a9 \uc124\uba85', 4), settingsDescN('\uac01 \ud654\uba74\uc5d0 \ucc98\uc74c \ub4e4\uc5b4\uac08 \ub54c \ubcf4\uc5ec \uc900 \uc124\uba85\uc744 \ub2e4\uc2dc \ubcfc \uc218 \uc788\uc5b4\uc694.', 6),
+    settingsNavN('\uc0ac\uc6a9 \uc124\uba85 \ub2e4\uc2dc \ubcf4\uae30', '', { a: 'call', v: 'gd.reset' }, true)]));
 
   // 8) \uc57d\uad00
   body.push(settingsPanelN([
@@ -17922,6 +17927,39 @@ var TABS_LIST = [
   { id: 'shop', label: '\uc1fc\ud551\uc13c\ud130', icon: 'M19 6h-2c0-2.76-2.24-5-5-5S7 3.24 7 6H5c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h14c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm-7-3c1.66 0 3 1.34 3 3H9c0-1.66 1.34-3 3-3zm7 17H5V8h14v12z' },
   { id: 'food', label: '\ub9db\uc9d1', icon: 'M18.06 22.99h1.66c.84 0 1.53-.64 1.63-1.46L23 5.05h-5V1h-1.97v4.05h-4.97l.3 2.34c1.71.47 3.31 1.32 4.27 2.26 1.44 1.42 2.43 2.89 2.43 5.29v8.05zM1 21.99V21h15.03v.99c0 .55-.45 1-1.01 1H2.01c-.56 0-1.01-.45-1.01-1zm15.03-7c0-4.5-6.72-5-8.03-5-1.31 0-8.03.5-8.03 5h16.06zm-4.7-9.5c-.7-.79-2.69-1.5-4.33-1.5C5.37 3.99 3 5 3 6.5h13.33c0-1-.46-2-4.97-3z' }
 ];
+// \u2605 s548 (YJ 2026-12-22: "\uc0ac\uc6a9\uc124\uba85\uc740 \uc2e4\uc81c \ud654\uba74\uc73c\ub85c \ud574\ub2f9 \ud654\uba74\uc5d0 \ucc98\uc74c \uc9c4\uc785\ud560\ub54c \ud574\ub2f9 \ud654\uba74\uc5d0 \ub300\ud55c \uc124\uba85\uc744 \ub3fc\uc9c0\uaf2c\ub9ac\ub85c"): \ud0ed\ub9c8\ub2e4 \ucc98\uc74c \ub4e4\uc5b4\uac08 \ub54c \ud55c \ubc88 \ubcf4\uc5ec \uc904 \ud654\uba74 \uc124\uba85.
+//   \uc571\uc740 \uc2e4\uc81c \ud654\uba74 \uc704\ub97c \uc5b4\ub461\uac8c \ub36e\uace0, \uc544\ub798 s(\uace0\ub974\uac1c)\uc5d0 \ub9de\ub294 \uce78\uc744 \ubc1d\uac8c \ub0a8\uae34 \ub4a4 \uc9c0\uc2dc\uc120(\ub3fc\uc9c0\uaf2c\ub9ac)\uc73c\ub85c t(\uc124\uba85)\ub97c \ub2e8\ub2e4. s \uac00 \uc5c6\ub294 \uc904\uc740 \uac00\uc6b4\ub370 \uc124\uba85 \uc0c1\uc790.
+//   s = { v: \ud589\ub3d9 \uac12(\uc815\ud655\ud788) | p: \ud589\ub3d9 \uac12 \uc55e\ubd80\ubd84 | a: \ud589\ub3d9 \uc885\ub958 | k: \uce78 \uc885\ub958('scene') } \u2014 \ud654\uba74\uc5d0 \uc5c6\ub294 \uce78\uc740 \uc571\uc774 \uac74\ub108\ub6f4\ub2e4. hand:1 = \uc7a1\uc544\uc11c \ub358\uc9c0\ub294 \uc190\uc9d3\uc744 \ud568\uaed8.
+//   \ud55c \ud654\uba74\uc5d0 \ucd5c\ub300 4\uc904 \u00b7 \ud55c \uc904 \uae00(\uc9e7\uac8c \u2014 \uc0c1\uc790\uac00 \uce78 \uc0ac\uc774\uc5d0 \ub4e4\uc5b4\uac00\uc57c \ud55c\ub2e4). \uae00\uc740 \uc5d4\uc9c4\uc774 \uc815\ud55c\ub2e4(\uc571 \uc5c5\ub370\uc774\ud2b8 \uc5c6\uc774 \ubc14\uafbc\ub2e4). \uc571\uc740 \ubcf4\uc5ec \uc900 \ud0ed\uc744 \uae30\uae30\uc5d0 \uae30\uc5b5\ud574 \ub2e4\uc2dc \ub744\uc6b0\uc9c0 \uc54a\ub294\ub2e4(\uc124\uc815 '\uc0ac\uc6a9 \uc124\uba85 \ub2e4\uc2dc \ubcf4\uae30'\ub85c \uc9c0\uc6b4\ub2e4).
+var TABS_GUIDE_V = 1;
+var TABS_GUIDE = {
+  home: [
+    { s: { v: 'rt.gps' }, t: '[\uc704\uce58 \uac10\uc9c0]\ub85c \uc9c0\uae08 \uc704\uce58\ub97c \ucd9c\ubc1c\uc9c0\ub85c' },
+    { s: { v: 'rt.go' }, t: '\ub3c4\ucc29\uc9c0\ub97c \ub123\uace0 [\uacbd\ub85c \ud0d0\uc0c9]' },
+    { s: { k: 'scene' }, t: '\uae38\ub3d9\ubb34 \uce5c\uad6c\ub4e4\uc744 \uc7a1\uc544\uc11c \ub358\uc838 \ubcf4\uc138\uc694', hand: 1 }
+  ],
+  map: [
+    { s: { p: 'm:' }, t: '\uc9c0\ud558\ucca0 \u00b7 \ubc84\uc2a4 \ub178\uc120\ub3c4 \ubc14\uafb8\uae30' },
+    { s: { v: 'mp.loc' }, t: '\uc5ed \uc774\ub984 \uac80\uc0c9 \u00b7 [\ub0b4 \uc704\uce58]\ub85c \uac00\uae4c\uc6b4 \uc5ed' },
+    { t: '\ub178\uc120\ub3c4\uc5d0\uc11c \uc5ed\uc744 \ub204\ub974\uba74 \ucd9c\ubc1c \u00b7 \ub3c4\ucc29 \u00b7 \uc2dc\uac04\ud45c' }
+  ],
+  community: [
+    { s: { p: 'cc.' }, t: '\uc2e4\uc2dc\uac04 \uc18c\ud1b5 \u00b7 \uac8c\uc2dc\ud310 \u00b7 \ub274\uc2a4 \u00b7 \uc124\uc815' },
+    { s: { v: 'bd.write' }, t: '\uac8c\uc2dc\ud310\uc5d0 \uae00\uc4f0\uae30' }
+  ],
+  shop: [
+    { t: '\ucd9c\ud1f4\uadfc\uae38\uc5d0 \uc4f8 \ub9cc\ud55c \ucd94\ucc9c \uc0c1\ud488\uc744 \ubaa8\uc558\uc5b4\uc694' }
+  ],
+  food: [
+    { s: { a: 'cat' }, t: '\uc74c\uc2dd \uc885\ub958 \uace0\ub974\uae30' },
+    { t: '\ub3c4\ucc29\uc5ed \uadfc\ucc98 \ub9db\uc9d1\uc744 \ubcf4\uc5ec \uc918\uc694' }
+  ]
+};
+function tabsGuide(tab) {
+  var g = TABS_GUIDE[tab];
+  if (!g) return null;
+  return { id: tab, v: TABS_GUIDE_V, items: g.slice(0, 4).map(function (x) { var o = { t: String(x.t) }; if (x.s) o.s = x.s; if (x.hand) o.hand = 1; return o; }) };
+}
 function tabsHash(s) {                              // djb2 \u2014 \uac19\uc740 \ud654\uba74\uc774\uba74 \uac19\uc740 rev
   var h = 5381;
   for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
@@ -17952,6 +17990,7 @@ function tabsScreen(inp, factsIn) {
   var body = [{ t: 'tabbar', h: 56, items: items }];
   var out = { ok: true, v: 1, screen: 'tabs', cover: 'tab', head: [], body: body, info: { tab: f.tab } };
   out.rev = 't' + TABS_SCREEN_V + ':' + tabsHash(JSON.stringify(body));
+  var gd = tabsGuide(f.tab); if (gd) out.guide = gd;          // s548: \uc774 \ud0ed \ud654\uba74\uc5d0 \ucc98\uc74c \ub4e4\uc5b4\uac08 \ub54c\uc758 \uc124\uba85(\uc571\uc774 \uc2e4\uc81c \ud654\uba74 \uc704\uc5d0 \uc9c0\uc2dc\uc120\uc73c\ub85c \uadf8\ub9b0\ub2e4 \u00b7 \uc61b \uc571\uc740 \ubaa8\ub974\ub294 \uce78\uc774\ub77c \ubb34\uc2dc)
   return out;
 }
 
