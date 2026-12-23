@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-23s550";
+var ENGINE_VERSION = "route-v2-2026-12-23s551";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -4225,9 +4225,24 @@ function tagoDiag(env, svc, via, why) {
   }
 }
 var TAGO_ANY_HEDGE_MS = 1500;
+var TAGO_DOWN = {};
+var TAGO_DOWN_MS = 12e4;
+function tagoDownUntil(svc) {
+  var u = TAGO_DOWN[svc];
+  return u && u > Date.now() ? u : 0;
+}
+__name(tagoDownUntil, "tagoDownUntil");
+function tagoIs52x(t) {
+  return /error code: 52\d/.test(String(t || ""));
+}
+__name(tagoIs52x, "tagoIs52x");
 async function tagoFetchAny(env, innerNoKey) {
   var all = tagoAttempts(env).slice();
   var _svcM = /\/([A-Za-z]+Info)\//.exec(innerNoKey), _svc = _svcM ? _svcM[1] : "_";
+  if (tagoDownUntil(_svc)) {
+    usageAdd("ld." + _svc + ".down.skip");
+    return { items: null, via: null, err: "down" };
+  }
   var now0 = Date.now(), good = [], bad = [];
   for (var q = 0; q < all.length; q++) {
     var bt = TAGO_BAD[_svc + "|" + all[q].via];
@@ -4273,6 +4288,10 @@ async function tagoFetchAny(env, innerNoKey) {
       usageFlush(env);
       tagoDiag(env, _svc, a.via, __wt);
       TAGO_BAD[_svc + "|" + a.via] = __why === "quota" ? tagoMidnightKST() : Date.now();
+      if (tagoIs52x(__wt)) {
+        if (!tagoDownUntil(_svc)) usageAdd("ld." + _svc + ".down");
+        TAGO_DOWN[_svc] = Date.now() + TAGO_DOWN_MS;
+      }
       return null;
     })();
   }
@@ -4280,7 +4299,16 @@ async function tagoFetchAny(env, innerNoKey) {
   return await new Promise(function(resolve) {
     var idx = 0, pending = 0, finished = false, timer = null;
     function launch() {
-      if (finished || idx >= list.length) return;
+      if (finished) return;
+      if (tagoDownUntil(_svc)) {
+        if (pending === 0) {
+          finished = true;
+          if (timer) clearTimeout(timer);
+          resolve({ items: null, via: null, err: tried.join(" | ") || "down" });
+        }
+        return;
+      }
+      if (idx >= list.length) return;
       var a = list[idx++];
       pending++;
       runOne(a).then(function(r) {
@@ -5437,6 +5465,8 @@ async function ldPairsWarm(env, ctx, mode, idx) {
   var t0 = Date.now(), now = Date.now();
   var dates = [ldNextYmdByDow(3, now), ldNextYmdByDow(6, now)];
   var svcPath = mode === "expbus" ? "/ExpBusInfo/GetStrtpntAlocFndExpbusInfo" : "/SuburbsBusInfo/GetStrtpntAlocFndSuberbsBusInfo";
+  var svcNm = mode === "expbus" ? "ExpBusInfo" : "SuburbsBusInfo";
+  if (tagoDownUntil(svcNm)) return { idx, dep: dep.nm, down: true };
   var arrs = T.filter(function(t, j) {
     return j !== idx && t.id && hav(dep.lat, dep.lng, t.lat, t.lng) >= LD_PAIRS_MIN_M;
   });
@@ -5476,6 +5506,7 @@ async function ldPairsWarm(env, ctx, mode, idx) {
       else neg++;
     }
   }
+  if (unknown.length && tagoDownUntil(svcNm)) return { idx, dep: dep.nm, down: true, served: served.length, unknown: unknown.length, calls };
   await env.ROWS_KV.put("ldp:" + mode + ":" + dep.id, JSON.stringify({ at: Date.now(), ver: LD_PAIRS_VER, p: dates, a: served, u: unknown }), { expirationTtl: 40 * 24 * 3600 });
   LD_PAIRS_MEM.delete(mode + ":" + dep.id);
   return { idx, dep: dep.nm, pairs: arrs.length, served: served.length, neg, unknown: unknown.length, calls, ms: Date.now() - t0 };
@@ -5496,6 +5527,10 @@ async function ldPairsCron(env, ctx) {
     var it = order[cur % order.length];
     cur = (cur + 1) % order.length;
     var r = await ldPairsWarm(env, ctx, it[0], it[1]);
+    if (r && r.down) {
+      cur = (cur - 1 + order.length) % order.length;
+      break;
+    }
     if (!r || !r.skipped) break;
   }
   try {
