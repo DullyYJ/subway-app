@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-23s558";
+var ENGINE_VERSION = "route-v2-2026-12-23s559";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -17972,7 +17972,11 @@ function chatScreen(inp, factsIn, dataIn) {
   });
   var head = [{ t: 'chips', pad: [14, 0, 14, 2], gap: 6, h: 31, fs: 12.5, px: 15, onc: 'gold', onfg: '#ffffff', offb: 'border2', offt: 'text', items: chips }];       // \uc6f9 .chat-line-chip: 12.5px \u00b7 \ub192\uc774 31 \u00b7 \uc544\ub798 2
   if (!f.mine.length) head.push({ t: 'text', s: '\ud83d\udccd \ub0b4\uac00 \ud0c4 \ub178\uc120\uc740 \uc55e\uc5d0 \ud45c\uc2dc\ub3fc\uc694', size: 11, color: 'sub', lh: 1.4, pad: [16, 3, 16, 2] });
-  var poll = f.sel === 'all' ? chtPoll(d.poll) : null;
+  // s559 (YJ 2026-12-23 "\uc624\ub298\uc758 \ud22c\ud45c\uac00 \ud654\uba74\uc744 \uac00\ub824 \u00b7 \ud22c\ud45c\ud558\uba74 \uc0ac\ub77c\uc9c0\uace0 \uacb0\uacfc\ub9cc \u2026 \uc54c\ub78c"): \ud558\ub8e8 \ub450 \ubc88 \uce78(slot)\uc774 \uc788\ub294 \ud22c\ud45c\ub294 \ud22c\ud45c \uc2dc\uac04\uc5d0\ub9cc, \uc544\uc9c1 \uc548 \uace8\ub790\uc744 \ub54c\ub9cc \ubcf4\uc778\ub2e4.
+  //   \uace8\ub790\uac70\ub098 \uc2dc\uac04\uc774 \uc9c0\ub098\uba74 \uce74\ub4dc\ub97c \ube7c\uace0 \uacb0\uacfc\ub294 \uc54c\ub9bc(12\uc2dc \u00b7 22\uc2dc)\uc73c\ub85c \uac04\ub2e4. slot \uc774 \uc5c6\ub294 \uc608\uc804 \uc790\ub8cc\ub294 \uc608\uc804\ucc98\ub7fc(\uace0\ub978 \ub4a4 \ube44\uc728 \u00b7 \uacf5\uc720).
+  var pv = d.poll && typeof d.poll === 'object' ? d.poll : null;
+  var pHide = !!(pv && (pv.open === false || (pv.slot && Math.floor(Number(pv.mine)) >= 0)));
+  var poll = f.sel === 'all' && !pHide ? chtPoll(d.poll) : null;
   if (poll) poll.forEach(function (x) { head.push(x); });
   var pshare = poll && poll.share ? poll.share : '', pcard = poll && poll.card ? poll.card : null;
   head.push({ t: 'divider', pad: [0, f.mine.length ? 6 : 4, 0, 0], c: 'border' });                    // \uc6f9 .comm-fixed-top \uc544\ub798 1px \uc904 (\uba38\ub9ac 103)
