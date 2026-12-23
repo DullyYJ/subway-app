@@ -1330,7 +1330,7 @@ async function generateComments(env) {
   const cols = await getCols(env, "comments");
   if (!cols.length) return { made: 0, skipped: "no-comments-table" };
   const cut = Date.now() - 36 * 3600e3;
-  const ps = await env.DB.prepare("SELECT id, title, body FROM posts WHERE ts > ? ORDER BY id DESC LIMIT 14").bind(cut).all();
+  const ps = await env.DB.prepare("SELECT id, title, body, owner FROM posts WHERE ts > ? ORDER BY id DESC LIMIT 14").bind(cut).all();
   const posts = ps.results || [];
   if (!posts.length) return { made: 0, skipped: "no-recent-posts" };
   const cnt = {};
@@ -1363,13 +1363,16 @@ async function generateComments(env) {
   }).slice(0, CMT_PER_CYCLE);
   const SPAN = 19 * 60e3;
   let made = 0;
+  const ownerOf = {};
+  posts.forEach(function(p) { if (p.owner) ownerOf[p.id] = p.owner; });
   for (const g of kept) {
-    const ts = Date.now() + 20e3 + Math.floor(Math.random() * SPAN);
+    const ts = Date.now() + 20e3 + (ownerOf[g.post_id] ? 0 : Math.floor(Math.random() * SPAN));   // s554: \uc774\uc6a9\uc790 \uae00\uc5d0 \ub2e4\ub294 \ub2f5\uc740 \ubc14\ub85c(\uc54c\ub9bc\uacfc \uac19\uc740 \ub54c)
     try {
       const data = { post_id: g.post_id, nick: g.nick, body: g.text, ts };
       const use = Object.keys(data).filter((k) => cols.indexOf(k) >= 0);
       await env.DB.prepare("INSERT INTO comments (" + use.join(",") + ") VALUES (" + use.map(() => "?").join(",") + ")").bind(...use.map((k) => data[k])).run();
       made++;
+      if (ownerOf[g.post_id]) await pushOwner(env, ownerOf[g.post_id], { k: "bw", title: g.nick + "(\uae38\ub3d9\ubb34 \uce5c\uad6c)\ub2d8\uc774 \ub0b4 \uae00\uc5d0 \ub313\uae00\uc744 \ub0a8\uacbc\uc5b4\uc694", body: g.text, tag: "bw" + g.post_id, pid: g.post_id });   // s554
     } catch (e) {
       console.log("[board-writer] \ub313\uae00 INSERT \uc2e4\ud328:", e.message);
       break;
@@ -1992,7 +1995,7 @@ async function generateReaction(env, userNick, userText, line) {
       break;
     }
   }
-  return { made, ai: usedAi };
+  return { made, ai: usedAi, first: usedAi && replies && replies[0] ? { nick: replies[0].nick, text: replies[0].text } : null };   // s554: \ub2f5\uae00 \uc54c\ub9bc\uc6a9
 }
 __name(generateReaction, "generateReaction");
 var BAD_WORDS = [
@@ -2137,6 +2140,85 @@ async function pollHandle(req, env, url, cors) {
     return J({ ok: false, error: bwErr(e) }, 500);
   }
 }
+// \u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550\u2550
+// s554 (YJ 2026-12-23 "\ube60\uc9c4\uac83\ub3c4 \ud574\uc918"): \ucee4\ubba4\ub2c8\ud2f0 \ub2f5\uae00 \uc54c\ub9bc(FCM).
+//   \u00b7 POST /push/reg { owner_key, ft, on? } \u2192 push_reg(oh = \uae00 \uc8fc\uc778 \ud0a4\uc758 \ud574\uc2dc, ft = \uc54c\ub9bc \ud1a0\ud070, ts). on:0 \uc774\uba74 \uc9c0\uc6b4\ub2e4. \ud0a4 \uc6d0\ubb38 \u00b7 IP \ub294 \ub0a8\uae30\uc9c0 \uc54a\ub294\ub2e4.
+//   \u00b7 \ubcf4\ub0b4\ub294 \ub54c: \u2460 \ub0b4 \uac8c\uc2dc\uae00(posts.owner)\uc5d0 \ub2e4\ub978 \uc0ac\ub78c \u00b7 \uae38\ub3d9\ubb34 \uce5c\uad6c\uac00 \ub313\uae00\uc744 \ub2ec\uc558\uc744 \ub54c(k=bw) \u2461 \ub0b4\uac00 \ub300\ud654\uc5d0 \ubcf4\ub0b8 \ud55c\ub9c8\ub514\uc5d0 \uae38\ub3d9\ubb34 \uce5c\uad6c\uac00 \ub2f5\ud588\uc744 \ub54c(k=bwc).
+//   \u00b7 \ud55c \uae30\uae30 \ud55c \uc2dc\uac04 \ucd5c\ub300 PUSH_PER_HR \ubc88. \uc11c\ube44\uc2a4 \uacc4\uc815(JSON \ud1b5\uc9f8)\uc740 \uc6cc\ucee4 \ube44\ubc00\uac12 FCM_SA \u2014 \uc5c6\uc73c\uba74 \uc54c\ub9bc\ub9cc \uac74\ub108\ub6f4\ub2e4(\ub098\uba38\uc9c0\ub294 \uadf8\ub300\ub85c).
+//   \u00b7 \ud1a0\ud070\uc774 \uc8fd\uc5c8\uc73c\uba74(UNREGISTERED \ub4f1) \uadf8 \uc904\uc744 \uc9c0\uc6b4\ub2e4. 90\uc77c \ub118\uac8c \ub2e4\uc2dc \ub9e1\uae30\uc9c0 \uc54a\uc740 \ud1a0\ud070\uc740 \ud06c\ub860\uc774 \uc9c0\uc6b4\ub2e4.
+var PUSH_PER_HR = 6;
+var _pushReady = false;
+async function ensurePush(env) {
+  if (_pushReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_reg (oh TEXT PRIMARY KEY, ft TEXT NOT NULL, ts INTEGER NOT NULL)").run();
+  _pushReady = true;
+}
+const pB64u = (buf) => { let r = ""; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i++) r += String.fromCharCode(a[i]); return btoa(r).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const pB64s = (x) => pB64u(new TextEncoder().encode(x));
+function pushSa(env) {
+  try { const j = JSON.parse(env.FCM_SA || ""); return j && j.client_email && j.private_key && j.project_id ? j : null; } catch (e) { return null; }
+}
+var _pushTok = null;
+async function pushAccess(sa) {
+  const now = Date.now();
+  if (_pushTok && _pushTok.exp > now + 60000) return _pushTok.t;
+  const h = pB64s(JSON.stringify({ alg: "RS256", typ: "JWT" })), iat = Math.floor(now / 1000);
+  const c = pB64s(JSON.stringify({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat, exp: iat + 3600 }));
+  const pem = sa.private_key.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (ch) => ch.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(h + "." + c));
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=" + h + "." + c + "." + pB64u(sig) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.access_token) throw new Error("google auth " + r.status);
+  _pushTok = { t: j.access_token, exp: now + (j.expires_in || 3000) * 1000 };
+  return _pushTok.t;
+}
+/** \uae00 \uc8fc\uc778(\ud574\uc2dc oh)\uc758 \uae30\uae30\ub85c \ub370\uc774\ud130 \uba54\uc2dc\uc9c0 \ud558\ub098. \ubcf4\ub0c8\uc73c\uba74 true. */
+async function pushOwner(env, oh, data) {
+  try {
+    if (!oh) return false;
+    const sa = pushSa(env);
+    if (!sa) return false;
+    await ensurePush(env);
+    const row = await env.DB.prepare("SELECT ft FROM push_reg WHERE oh = ?1").bind(oh).first();
+    if (!row || !row.ft) return false;
+    if (!(await bumpLimit(env, "push:" + oh.slice(0, 24), Math.floor(Date.now() / 36e5), PUSH_PER_HR))) return false;
+    const d = {};
+    for (const k of Object.keys(data)) d[k] = String(data[k]).slice(0, 300);
+    const at = await pushAccess(sa);
+    const res = await fetch("https://fcm.googleapis.com/v1/projects/" + sa.project_id + "/messages:send", {
+      method: "POST", headers: { authorization: "Bearer " + at, "content-type": "application/json" },
+      body: JSON.stringify({ message: { token: row.ft, data: d, android: { priority: "HIGH", ttl: "21600s" } } })
+    });
+    if (res.ok) { await usageAddBw(env, "push.ok"); return true; }
+    const t = await res.text().catch(() => "");
+    if ((res.status === 404 || res.status === 400) && /UNREGISTERED|INVALID_ARGUMENT|NOT_FOUND/.test(t)) await env.DB.prepare("DELETE FROM push_reg WHERE oh = ?1 AND ft = ?2").bind(oh, row.ft).run();
+    await usageAddBw(env, "push.err");
+    return false;
+  } catch (e) { return false; }
+}
+async function usageAddBw(env, k) { try { await bwDiag(env, "push", { k: k }); } catch (e) {} }
+function pushLater(env, p) { try { if (_CTX && _CTX.waitUntil) _CTX.waitUntil(p.catch(function () {})); else p.catch(function () {}); } catch (e) {} }
+async function pushRegHandle(req, env, cors) {
+  const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
+  try {
+    let b = {};
+    try { b = await req.json(); } catch (e) {}
+    const ok = String(b.owner_key || ""), ft = String(b.ft || "");
+    if (ok.length < 16 || ok.length > 64) return J({ ok: false, error: "owner" }, 400);
+    const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
+    if (!(await bumpLimit(env, "preg:" + ip, Math.floor(Date.now() / 864e5), 30))) return J({ ok: false, error: "rate limited" }, 429);
+    await ensurePush(env);
+    const oh = await ownerHash(ok);
+    if (b.on === 0 || b.on === false) { await env.DB.prepare("DELETE FROM push_reg WHERE oh = ?1").bind(oh).run(); return J({ ok: true, off: true }); }
+    if (ft.length < 20 || ft.length > 400 || !/^[A-Za-z0-9_:\-.]+$/.test(ft)) return J({ ok: false, error: "ft" }, 400);
+    await env.DB.prepare("INSERT INTO push_reg (oh, ft, ts) VALUES (?1, ?2, ?3) ON CONFLICT(oh) DO UPDATE SET ft = excluded.ft, ts = excluded.ts").bind(oh, ft, Date.now()).run();
+    return J({ ok: true });
+  } catch (e) {
+    return J({ ok: false, error: bwErr(e) }, 500);
+  }
+}
 async function bumpLimit(env, key, bucket, max) {
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS react_rl (k TEXT, hr INTEGER, n INTEGER, PRIMARY KEY (k, hr))").run();
@@ -2183,6 +2265,7 @@ var worker_default = {
       try { await flushGemUse(env); } catch (e) {}
       try { console.log("[board-writer][linetalks]", JSON.stringify(await generateLineTalks(env))); } catch (e) { console.log("[board-writer][linetalks] \uc2e4\ud328:", e && e.message); }
       try { await ensurePoll(env); await env.DB.prepare("DELETE FROM poll_votes WHERE ts < ?1").bind(Date.now() - 30 * 864e5).run(); } catch (e) {}   // s553: 30\uc77c \uc9c0\ub09c \ud22c\ud45c \uae30\ub85d
+      try { await ensurePush(env); await env.DB.prepare("DELETE FROM push_reg WHERE ts < ?1").bind(Date.now() - 90 * 864e5).run(); } catch (e) {}   // s554: 90\uc77c \ub118\uac8c \ub2e4\uc2dc \ub9e1\uae30\uc9c0 \uc54a\uc740 \uc54c\ub9bc \ud1a0\ud070
     })());
   },
   // \uc218\ub3d9 \ud14c\uc2a4\ud2b8/\uc0c1\ud0dc \ud655\uc778
@@ -2432,6 +2515,12 @@ var worker_default = {
         const sql = "INSERT INTO comments (" + use.join(",") + ") VALUES (" + use.map(() => "?").join(",") + ")";
         const res = await env.DB.prepare(sql).bind(...use.map((k) => data[k])).run();
         const id = res && res.meta ? res.meta.last_row_id : null;
+        // s554: \uae00 \uc8fc\uc778\uc5d0\uac8c \ub2f5\uae00 \uc54c\ub9bc(\ub0b4 \uae00\uc5d0 \ub0b4\uac00 \ub2e8 \ub313\uae00\uc740 \ube7c\uace0)
+        try {
+          const po = await env.DB.prepare("SELECT owner, title FROM posts WHERE id = ?1").bind(postId).first();
+          const mine = String(body.owner_key || "").length >= 16 ? await ownerHash(String(body.owner_key)) : "";
+          if (po && po.owner && po.owner !== mine) pushLater(env, pushOwner(env, po.owner, { k: "bw", title: "\ub0b4 \uae00\uc5d0 \ub313\uae00\uc774 \ub2ec\ub838\uc5b4\uc694", body: nick + ": " + text, tag: "bw" + postId, pid: postId }));
+        } catch (e) {}
         return new Response(JSON.stringify({ ok: true, id, ts }), { headers: cors });
       } catch (e) {
         return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
@@ -2631,6 +2720,7 @@ var worker_default = {
       }
     }
     if (url.pathname === "/poll") return pollHandle(req, env, url, cors);   // s553: \uc624\ub298\uc758 \ud22c\ud45c
+    if (url.pathname === "/push/reg" && req.method === "POST") return pushRegHandle(req, env, cors);   // s554: \ub2f5\uae00 \uc54c\ub9bc \ud1a0\ud070
     if (url.pathname === "/react" && req.method === "POST") {
       let body = {};
       try {
@@ -2667,6 +2757,13 @@ var worker_default = {
       if (!await reactAllowed(req, env))
         return new Response(JSON.stringify({ ok: false, error: "rate limited", stored }), { status: 429, headers: cors });
       const r = await generateReaction(env, nick, text, rline || null);
+      // s554: \ubcf4\ub0b8 \uc0ac\ub78c \uae30\uae30\ub85c \uae38\ub3d9\ubb34 \uce5c\uad6c\uc758 \ub2f5\uc744 \uc54c\ub9b0\ub2e4(\ub300\ud654\ubc29\uc744 \ubcf4\uace0 \uc788\uc73c\uba74 \uc571\uc774 \uc54c\ub9bc\uc744 \uc0dd\ub7b5\ud55c\ub2e4)
+      try {
+        if (r && r.first && String(body.owner_key || "").length >= 16) {
+          const oh = await ownerHash(String(body.owner_key));
+          pushLater(env, pushOwner(env, oh, { k: "bwc", title: r.first.nick + "(\uae38\ub3d9\ubb34 \uce5c\uad6c)\ub2d8\uc774 \ub2f5\ud588\uc5b4\uc694", body: r.first.text, tag: "bwc" }));
+        }
+      } catch (e) {}
       return new Response(JSON.stringify({ ok: true, stored, result: r }), { headers: cors });
     }
     if (url.pathname === "/gentalk") {
