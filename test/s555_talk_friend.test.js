@@ -16,7 +16,7 @@ const pv = {}; new Function('ctx', 'function isRestDay(k){var d=k.getUTCDay();re
 const at = (d, h) => new Date(Date.UTC(2026, 11, d, h, 10));
 ok(pv.f(at(23, 8)) === 100 && pv.f(at(23, 18)) === 100 && pv.f(at(23, 12)) === 60 && pv.f(at(23, 3)) === 2 && pv.f(at(26, 8)) === 40, '시간당 합계: 출퇴근 100 · 낮 60 · 새벽 2 · 주말 아침 40');
 ok(/const perHour = Math\.max\(floorPerHour, total \* room\.w \/ wsum\);/.test(w) && /const floorPerHour = kst\.getUTCHours\(\) < 6 \? 0 : 1;/.test(w) && /const HORIZON_MIN = 180;/.test(w), '예전(×3 · 낮 하한 6줄 · 6시간치)보다 약 10분의 1');
-ok(/var LINE_POOL_SRC = \[/.test(w) && /section\/geo\//.test(w) && /yna\.co\.kr\/rss\/society\.xml/.test(w) && /k='linepool'/.test(w) && /30 \* 60e3/.test(w) && /분양\|청약\|역세권/.test(w), '노선 · 역 오늘 뉴스(s557: 워커에서 받아지는 머리기사 묶음 30분 · 이름이 든 기사만 · 광고성 제외)');
+ok(/var LINE_POOL_SRC = \[/.test(w) && /_lpMemo/.test(w) && /yna\.co\.kr\/rss\/society\.xml/.test(w) && /k='linepool'/.test(w) && /30 \* 60e3/.test(w) && /분양\|청약\|역세권/.test(w), '노선 · 역 오늘 뉴스(s557: 워커에서 받아지는 머리기사 묶음 30분 · 이름이 든 기사만 · 광고성 제외)');
 const lp = {}; new Function('ctx', 'async function linePool(){return ctx.pool;}' + 'async ' + grab('lineNews') + 'ctx.f = lineNews;')(lp);
 ok(/kind IN \('delay','crowd'\) AND ipk<>'ai'/.test(w), '실제 이용자 지연 · 혼잡 제보만 사실로');
 const newsP = (async () => { lp.pool = ['지하철 2호선 탈선사고 지연…출근길 시민 발동동', '신촌역 일대 용적률 1000% 고밀개발', '홍대입구역 앞 20층 관광호텔', '날씨 맑음']; const r = await lp.f({}, { name: '2호선', stns: ['강남', '홍대입구', '신촌'] }); ok(r.length === 2 && /탈선/.test(r[0]) && /관광호텔/.test(r[1]), '노선 뉴스 고르기: ' + JSON.stringify(r)); })();
