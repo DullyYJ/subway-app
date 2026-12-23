@@ -75,6 +75,7 @@ function settingsFacts(f) {
     id: settingsStr(f.id, 12), np: {}, npd: settingsFlag(f.npd, false), rl: settingsFlag(f.rl, true), th: f.th === 'dark' ? 'dark' : 'pastel',
     sam: settingsFlag(f.sam, false), samw: settingsFlag(f.samw, false), ig: f.ig == null ? null : settingsFlag(f.ig, false), gr: f.gr == null ? null : settingsFlag(f.gr, false), sup: f.sup == null ? null : settingsFlag(f.sup, true), errn: Math.max(0, Math.min(999, Math.floor(Number(f.errn) || 0))),
     cm: f.cm == null ? null : settingsFlag(f.cm, false), ovl: f.ovl == null ? null : settingsFlag(f.ovl, false),
+    yt: settingsFlag(f.yt, false),          // s556: 이 앱은 설정 줄의 https 주소를 열 줄 안다 — 그때만 [길동무 친구들 이야기]
     gd: settingsFlag(f.gd, false),          // s548: 이 앱은 화면 설명(처음 들어갈 때 지시선)을 그린다 — 그때만 [사용 설명 다시 보기]
     cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false), cmm: settingsFlag(f.cmm, false), cmv: settingsFlag(f.cmv, false),          // s500 cmv: 출퇴근 환승역 칸(새 앱만)          // s491 cmm: 장소 칸을 누르면 지도 팝업(새 앱만)
                                                          // s278: 새 앱은 출퇴근 브리핑을 설정 화면 안에 그대로 펼친다(옛 앱은 '시간 · 장소 · 요일 설정' 줄 → 하위 화면)
@@ -198,6 +199,10 @@ function settingsScreen(inp, factsIn) {
   // 7-1) s548 사용 설명(화면 설명을 그리는 새 앱만)
   if (f.gd) body.push(settingsPanelN([settingsTitleN('사용 설명', 4), settingsDescN('각 화면에 처음 들어갈 때 보여 준 설명을 다시 볼 수 있어요.', 6),
     settingsNavN('사용 설명 다시 보기', '', { a: 'call', v: 'gd.reset' }, true)]));
+
+  // 7-2) s556 길동무 친구들 이야기(유튜브) — 주소를 여는 새 앱(yt:1)만
+  if (f.yt) body.push(settingsPanelN([settingsTitleN('길동무 친구들 이야기', 4), settingsDescN('길동무와 함께 다니는 친구들의 이야기와 이용 꿀팁을 유튜브에서 볼 수 있어요.', 6),
+    settingsNavN('유튜브에서 보기', '', { a: 'open', url: 'https://www.youtube.com/@GilDongMu_Official?utm_source=app&utm_medium=settings&utm_campaign=friends' }, true)]));
 
   // 8) 약관
   body.push(settingsPanelN([

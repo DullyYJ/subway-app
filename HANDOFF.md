@@ -5024,3 +5024,9 @@ YJ: "빠진것도 해줘" (s553 에서 빠진 두 가지)
 - engine/settings.js 1. 수집하는 항목에 "커뮤니티 답글 알림을 켠 경우: 기기 알림 토큰(FCM) … 90일 동안 갱신되지 않으면 삭제" 한 줄 추가. 개정일 2026-12-23.
 - 서버(board-writer) push_reg 는 90일 지난 행을 크론이 지움(s554). FCM_SA 비밀값은 YJ가 2026-12-23 직접 등록.
 - 방침은 route-v2 /legal/privacy 와 앱 설정 화면(서버 구동)에서 바로 바뀜 — 앱 재빌드 불필요.
+
+## s556 (2026-12-23) — 설정 [길동무 친구들 이야기 · 유튜브에서 보기] 줄(채널 홍보)
+- YJ "전부 진행해" — 채널(@GilDongMu_Official) 조회·구독이 신규 위주라(98%) 기존 앱 사용자를 채널로 잇는 입구를 앱 설정에 둔다.
+- 앱: `ShellCore.route` 설정 화면에서 `open` 행동은 `linkEffect(url)`(https 주소만) · 기기 사실에 `yt:1`. 화면 코드는 그대로(설정 눌림은 이미 `ShellCore.route` 를 지난다).
+- 엔진 `engine/settings.js`: `yt` 사실이 있을 때만 [사용 설명] 아래에 "길동무 친구들 이야기" 카드 — `{a:'open', url:'https://www.youtube.com/@GilDongMu_Official?utm_source=app&utm_medium=settings&utm_campaign=friends'}`. 옛 앱(yt 없음)은 줄이 안 보인다. 워커 본문은 `test/s556_patch.py` 로 교체(엔진 `route-v2-2026-12-23s556`).
+- 시험: `test/s556_yt_link.test.js` · `ShellJvmTest` 기본 기기 사실에 `yt`. 새 앱 빌드를 올려야 줄이 보인다(엔진만 먼저 배포돼도 옛 앱은 변화 없음).

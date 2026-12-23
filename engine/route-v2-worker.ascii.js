@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-23s555";
+var ENGINE_VERSION = "route-v2-2026-12-23s556";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -15740,6 +15740,7 @@ function settingsFacts(f) {
     id: settingsStr(f.id, 12), np: {}, npd: settingsFlag(f.npd, false), rl: settingsFlag(f.rl, true), th: f.th === 'dark' ? 'dark' : 'pastel',
     sam: settingsFlag(f.sam, false), samw: settingsFlag(f.samw, false), ig: f.ig == null ? null : settingsFlag(f.ig, false), gr: f.gr == null ? null : settingsFlag(f.gr, false), sup: f.sup == null ? null : settingsFlag(f.sup, true), errn: Math.max(0, Math.min(999, Math.floor(Number(f.errn) || 0))),
     cm: f.cm == null ? null : settingsFlag(f.cm, false), ovl: f.ovl == null ? null : settingsFlag(f.ovl, false),
+    yt: settingsFlag(f.yt, false),          // s556: \uc774 \uc571\uc740 \uc124\uc815 \uc904\uc758 https \uc8fc\uc18c\ub97c \uc5f4 \uc904 \uc548\ub2e4 \u2014 \uadf8\ub54c\ub9cc [\uae38\ub3d9\ubb34 \uce5c\uad6c\ub4e4 \uc774\uc57c\uae30]
     gd: settingsFlag(f.gd, false),          // s548: \uc774 \uc571\uc740 \ud654\uba74 \uc124\uba85(\ucc98\uc74c \ub4e4\uc5b4\uac08 \ub54c \uc9c0\uc2dc\uc120)\uc744 \uadf8\ub9b0\ub2e4 \u2014 \uadf8\ub54c\ub9cc [\uc0ac\uc6a9 \uc124\uba85 \ub2e4\uc2dc \ubcf4\uae30]
     cmi: settingsFlag(f.cmi, false), cmh: settingsFlag(f.cmh, false), cmm: settingsFlag(f.cmm, false), cmv: settingsFlag(f.cmv, false),          // s500 cmv: \ucd9c\ud1f4\uadfc \ud658\uc2b9\uc5ed \uce78(\uc0c8 \uc571\ub9cc)          // s491 cmm: \uc7a5\uc18c \uce78\uc744 \ub204\ub974\uba74 \uc9c0\ub3c4 \ud31d\uc5c5(\uc0c8 \uc571\ub9cc)
                                                          // s278: \uc0c8 \uc571\uc740 \ucd9c\ud1f4\uadfc \ube0c\ub9ac\ud551\uc744 \uc124\uc815 \ud654\uba74 \uc548\uc5d0 \uadf8\ub300\ub85c \ud3bc\uce5c\ub2e4(\uc61b \uc571\uc740 '\uc2dc\uac04 \u00b7 \uc7a5\uc18c \u00b7 \uc694\uc77c \uc124\uc815' \uc904 \u2192 \ud558\uc704 \ud654\uba74)
@@ -15863,6 +15864,10 @@ function settingsScreen(inp, factsIn) {
   // 7-1) s548 \uc0ac\uc6a9 \uc124\uba85(\ud654\uba74 \uc124\uba85\uc744 \uadf8\ub9ac\ub294 \uc0c8 \uc571\ub9cc)
   if (f.gd) body.push(settingsPanelN([settingsTitleN('\uc0ac\uc6a9 \uc124\uba85', 4), settingsDescN('\uac01 \ud654\uba74\uc5d0 \ucc98\uc74c \ub4e4\uc5b4\uac08 \ub54c \ubcf4\uc5ec \uc900 \uc124\uba85\uc744 \ub2e4\uc2dc \ubcfc \uc218 \uc788\uc5b4\uc694.', 6),
     settingsNavN('\uc0ac\uc6a9 \uc124\uba85 \ub2e4\uc2dc \ubcf4\uae30', '', { a: 'call', v: 'gd.reset' }, true)]));
+
+  // 7-2) s556 \uae38\ub3d9\ubb34 \uce5c\uad6c\ub4e4 \uc774\uc57c\uae30(\uc720\ud29c\ube0c) \u2014 \uc8fc\uc18c\ub97c \uc5ec\ub294 \uc0c8 \uc571(yt:1)\ub9cc
+  if (f.yt) body.push(settingsPanelN([settingsTitleN('\uae38\ub3d9\ubb34 \uce5c\uad6c\ub4e4 \uc774\uc57c\uae30', 4), settingsDescN('\uae38\ub3d9\ubb34\uc640 \ud568\uaed8 \ub2e4\ub2c8\ub294 \uce5c\uad6c\ub4e4\uc758 \uc774\uc57c\uae30\uc640 \uc774\uc6a9 \uafc0\ud301\uc744 \uc720\ud29c\ube0c\uc5d0\uc11c \ubcfc \uc218 \uc788\uc5b4\uc694.', 6),
+    settingsNavN('\uc720\ud29c\ube0c\uc5d0\uc11c \ubcf4\uae30', '', { a: 'open', url: 'https://www.youtube.com/@GilDongMu_Official?utm_source=app&utm_medium=settings&utm_campaign=friends' }, true)]));
 
   // 8) \uc57d\uad00
   body.push(settingsPanelN([
