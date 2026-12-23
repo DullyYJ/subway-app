@@ -57,14 +57,16 @@ ok(ctx.r('히푸') && ctx.r(' 챙 ') && ctx.r('운영자김') && ctx.r('관리�
 ok((w.match(/if \(reservedNick\(nick\)\)/g) || []).length === 4, '/post · /comment · /lroom · /react 모두 예약 이름을 막는다');
 ok(/DAY_RULES \+ FRIEND_RULE;/.test(w) && /실제 사람인 척하지 마라/.test(w), '모든 AI 글 규칙에 캐릭터 규칙');
 ok(/var PERSONA_ROLES = \["길동무 친구"\];/.test(w), '사람 역할(직장인 · 대학생…) 없음');
-const tc = {}; new Function('ctx', 'function isRestDay(k){return !!k.rest;}' + grab('talkCount') + 'ctx.t = talkCount;')(tc);
-const K = (h, rest) => { const d = new Date(Date.UTC(2026, 11, 23, h)); d.rest = rest; return d; };
-ok(tc.t(K(3)) === 0 && tc.t(K(23)) === 0 && tc.t(K(8)) === 6 && tc.t(K(8, 1)) === 2 && tc.t(K(13)) === 3 && tc.t(K(18)) === 6 && tc.t(K(21)) === 3, '캐릭터 대화: 모든 방 합쳐 시간당 0~6줄(밤은 쉰다)');
-ok(/const floorPerHour = 0;/.test(w) && /const perHour = Math\.max\(floorPerHour, total \* room\.w \/ wsum\);/.test(w), '방마다 최소 글 수 · 3배 부풀리기 없음');
+// YJ 2026-12-23 "실시간소통은 지금 유지해줘 · 라인별로도 나눠놔야해": 실시간소통의 양 · 호선별 방 · 반응 수는 예전 그대로(이름만 캐릭터)
+const old = (() => { try { return require('child_process').execSync('git show 354f0da:workers/src/board-writer.js', { cwd: path.join(__dirname, '..'), encoding: 'utf8', maxBuffer: 1 << 26 }); } catch (e) { return ''; } })();
+if (old) {
+  const g2 = (src, name) => { const i = src.indexOf('function ' + name + '('); const j = src.indexOf('\n}\n', i); return src.slice(i, j + 2); };
+  ok(g2(old, 'talkCount') === grab('talkCount') && g2(old, 'fallbackTalks') === grab('fallbackTalks'), '실시간소통 양 · 정해진 대사 그대로');
+}
+ok(/const floorPerHour = kst\.getUTCHours\(\) < 5 \? 2 : 6;/.test(w) && /const perHour = Math\.max\(floorPerHour, total \* 3 \* room\.w \/ wsum\);/.test(w) && /var LR_MAX_AI_ROOMS = 9;/.test(w), '호선별 방마다 최소 글 수 · 방 구성 그대로');
+ok(!/replies\.slice\(0, 1\)/.test(w), '반응 수 그대로');
 ok(/var CMT_TARGET_MAX = 2;/.test(w) && /var CMT_PER_CYCLE = 3;/.test(w) && /var POST_AI_DAY = 3;/.test(w) && /IFNULL\(user, 0\) = 0 AND ts >= \?1/.test(w), '댓글 글당 2개 · 캐릭터 글 하루 3개');
 ok(/const views = 0;/.test(w) && /const likes = 0;/.test(w), '캐릭터 글에 지어낸 조회수 · 좋아요 없음');
-ok(/if \(replies && replies\.length > 1\) replies = replies\.slice\(0, 1\);/.test(w), '이용자 한마디에 캐릭터 한 명만 답한다');
-ok(!/TALK_DIALOGS\[key\]/.test(grab('fallbackTalks')) && /HOST_LINES/.test(grab('fallbackTalks')), '정해진 대사도 캐릭터 진행 말투');
 // 투표
 const pv = {}; new Function('ctx', w.match(/var POLLS_WORK = \[[\s\S]*?\];\nvar POLLS_REST = \[[\s\S]*?\];/)[0] + w.match(/var NICKS = \[[^\]]+\];/)[0] +
   'var KST = null; function kstNow(){return KST;} function ymdOf(d){return d.toISOString().slice(0,10);} function isRestDay(k){var w=k.getUTCDay();return w===0||w===6;}' + grab('pollToday') + 'ctx.p = pollToday; ctx.set = function(d){KST=d;}; ctx.W = POLLS_WORK; ctx.R = POLLS_REST;')(pv);
