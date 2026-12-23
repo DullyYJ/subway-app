@@ -1819,48 +1819,48 @@ function lineTalkPerHour(kst) {
   return 20;
 }
 __name(lineTalkPerHour, "lineTalkPerHour");
-// \u2605 s555: \ub178\uc120 \u00b7 \uc5ed\uc758 \uc624\ub298 \uc2e4\uc81c \uc18c\uc2dd(\uad6c\uae00 \ub274\uc2a4 \uac80\uc0c9 RSS, 24\uc2dc\uac04 \uc548) \u2014 1\uc2dc\uac04 \ub3d9\uc548 D1 \uc5d0 \ub2f4\uc544 \ub454\ub2e4. \ubd84\uc591 \u00b7 \ubd80\ub3d9\uc0b0 \uad11\uace0\uc131 \uae30\uc0ac\ub294 \ube80\ub2e4.
-var _lnReady = false, _lnFetchLeft = 4;   // \ud55c \ud68c\ucc28\uc5d0 \uc0c8\ub85c \ubc1b\uc544 \uc624\ub294 \ub178\uc120 \uc218(\uc678\ubd80 \uc694\uccad \uc218 \uc544\ub07c\uae30)
-async function lineNews(env, room, allowFetch) {
+// \u2605 s555/s557: \ub178\uc120 \u00b7 \uc5ed\uc758 \uc624\ub298 \uc2e4\uc81c \uc18c\uc2dd \u2014 \uba38\ub9ac\uae30\uc0ac \ubb36\uc74c(linePool)\uc5d0\uc11c \ub178\uc120 \u00b7 \uc5ed \uc774\ub984\uc774 \ub4e0 \uac83\ub9cc. \ubd84\uc591 \u00b7 \ubd80\ub3d9\uc0b0 \uad11\uace0\uc131 \uae30\uc0ac\ub294 \ube80\ub2e4.
+// s557: \uc6cc\ucee4\uc5d0\uc11c \uad6c\uae00 \ub274\uc2a4 '\uac80\uc0c9' RSS \ub294 \uc2e4\ud328(-1)\ud558\uace0 Bing \uc740 0\uac74\uc774\ub77c, \uc6cc\ucee4\uac00 \uc2e4\uc81c\ub85c \ubc1b\uc544\uc9c0\ub294 \uba38\ub9ac\uae30\uc0ac \ubb36\uc74c(\uad6c\uae00 \ub274\uc2a4 \uc804\uad6d \u00b7 \uc11c\uc6b8 \u00b7 \uc778\ucc9c \u00b7 \uacbd\uae30 \uba38\ub9ac\uae30\uc0ac + \uc5f0\ud569\ub274\uc2a4 \uc0ac\ud68c)\uc744
+//   30\ubd84\ub9c8\ub2e4 \ud55c \ubc88 \ubc1b\uc544 \ub450\uace0(friend_cache 'linepool'), \ub178\uc120 \u00b7 \uc5ed \uc774\ub984\uc774 \uc81c\ubaa9\uc5d0 \ub4e0 \uae30\uc0ac\ub9cc \uace8\ub77c \uc4f4\ub2e4 \u2014 \ud070 \uc0ac\uac74 \u00b7 \uc0ac\uace0 \u00b7 \uc6b4\ud589 \ucc28\uc9c8\uc740 \uba38\ub9ac\uae30\uc0ac\uc5d0 \uc624\ub978\ub2e4.
+var LINE_POOL_SRC = [
+  "https://news.google.com/rss/headlines/section/topic/NATION?hl=ko&gl=KR&ceid=KR:ko",
+  "https://news.google.com/rss/headlines/section/geo/%EC%84%9C%EC%9A%B8?hl=ko&gl=KR&ceid=KR:ko",
+  "https://news.google.com/rss/headlines/section/geo/%EC%9D%B8%EC%B2%9C?hl=ko&gl=KR&ceid=KR:ko",
+  "https://news.google.com/rss/headlines/section/geo/%EA%B2%BD%EA%B8%B0?hl=ko&gl=KR&ceid=KR:ko",
+  "https://www.yna.co.kr/rss/society.xml"
+];
+async function linePool(env) {
+  await ensureFriend(env);
   try {
-    if (!_lnReady) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS line_news (line TEXT PRIMARY KEY, at INTEGER, js TEXT)").run(); _lnReady = true; }
-    const row = await env.DB.prepare("SELECT at, js FROM line_news WHERE line=?1").bind(room.name).first();
-    if (row && (Date.now() - row.at < 60 * 60e3 || !allowFetch)) return JSON.parse(row.js || "[]");
-    if (!allowFetch || _lnFetchLeft <= 0) return row ? JSON.parse(row.js || "[]") : [];
-    _lnFetchLeft--;
-    const stns = room.stns.slice(0, 3);
-    const lineQ = /^\d\ud638\uc120$/.test(room.name) ? "\"\uc9c0\ud558\ucca0 " + room.name + "\"" : "\"" + room.name + "\"";
-    const q = "(" + [lineQ].concat(stns.map(function(x) { return "\"" + x + "\uc5ed\""; })).join(" OR ") + ") when:1d";
-    let items = [], gst = 0, bst = 0;
+    const row = await env.DB.prepare("SELECT at, v FROM friend_cache WHERE k='linepool'").first();
+    if (row && Date.now() - row.at < 30 * 60e3) return JSON.parse(row.v || "[]");
+  } catch (e) {}
+  const cut = Date.now() - 26 * 3600e3, out = [], st = [];
+  for (const u of LINE_POOL_SRC) {
     try {
-      const r = await fetchT("https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=ko&gl=KR&ceid=KR:ko", 6000);
-      gst = r.status;
-      if (r.ok) items = parseItemsFull(await r.text());
-    } catch (e) { gst = -1; }
-    // s557: \uc6cc\ucee4\uc5d0\uc11c \uad6c\uae00 \ub274\uc2a4 \uac80\uc0c9\uc774 \ube44\uba74(\ub9c9\ud798 \u00b7 0\uac74) Bing \ub274\uc2a4 RSS \ub85c \ud55c \ubc88 \ub354(\uac19\uc740 \uac80\uc0c9\uc5b4, \ub0a0\uc9dc\ub294 \uc544\ub798\uc5d0\uc11c 26\uc2dc\uac04\uc73c\ub85c \uac70\ub978\ub2e4)
-    if (!items.length) {
-      try {
-        const bq = [lineQ].concat(stns.map(function(x) { return "\"" + x + "\uc5ed\""; })).join(" OR ");
-        const r2 = await fetchT("https://www.bing.com/news/search?q=" + encodeURIComponent(bq) + "&format=rss&setlang=ko-kr&cc=KR", 6000);
-        bst = r2.status;
-        if (r2.ok) items = parseItemsFull(await r2.text());
-      } catch (e) { bst = -1; }
-    }
+      const r = await fetchT(u, 6000);
+      st.push(r.status);
+      if (!r.ok) continue;
+      parseItemsFull(await r.text()).forEach(function(it) { const t = String(it.t || ""); if (t && !(it.d && it.d < cut)) out.push(t.slice(0, 90)); });
+    } catch (e) { st.push(-1); }
+  }
+  try { await env.DB.prepare("INSERT OR REPLACE INTO friend_cache (k, at, v) VALUES ('linepool', ?1, ?2)").bind(Date.now(), JSON.stringify(out)).run(); } catch (e) {}
+  await bwDiag(env, "linepool", { st: st.join(","), n: out.length });
+  return out;
+}
+__name(linePool, "linePool");
+async function lineNews(env, room) {
+  try {
+    const pool = await linePool(env);
     const keys = [room.name].concat(room.stns.map(function(x) { return x + "\uc5ed"; }));
-    const cut = Date.now() - 26 * 3600e3;
     const seen = {};
-    const out = items.filter(function(it) {
-      const t = String(it.t || it.title || "");
-      if (!t || (it.d && it.d < cut)) return false;
+    return pool.filter(function(t) {
       if (!keys.some(function(k) { return t.indexOf(k) >= 0; })) return false;
-      if (/\ubd84\uc591|\uccad\uc57d|\uc5ed\uc138\uad8c|\uc624\ud53c\uc2a4\ud154|\uc544\ud30c\ud2b8|\ub9e4\ub9e4|\uc804\uc138|\uc6d4\uc138|\ubaa8\ub378\ud558\uc6b0\uc2a4|\ubd80\ub3d9\uc0b0|\uc9d1\uac12|\uc785\uc8fc/.test(t)) return false;
+      if (/\ubd84\uc591|\uccad\uc57d|\uc5ed\uc138\uad8c|\uc624\ud53c\uc2a4\ud154|\uc544\ud30c\ud2b8|\ub9e4\ub9e4|\uc804\uc138|\uc6d4\uc138|\ubaa8\ub378\ud558\uc6b0\uc2a4|\ubd80\ub3d9\uc0b0|\uc9d1\uac12|\uc785\uc8fc|\uc6a9\uc801\ub960|\uc7ac\uac1c\ubc1c|\uc7ac\uac74\ucd95/.test(t)) return false;
       const k = t.replace(/\s+/g, "").slice(0, 18);
       if (seen[k]) return false; seen[k] = 1;
       return true;
-    }).slice(0, 3).map(function(it) { return String(it.t || it.title).slice(0, 90); });
-    await env.DB.prepare("INSERT OR REPLACE INTO line_news (line, at, js) VALUES (?1, ?2, ?3)").bind(room.name, Date.now(), JSON.stringify(out)).run();
-    await bwDiag(env, "linenews", { line: room.name, g: gst, b: bst, n: items.length, kept: out.length });
-    return out;
+    }).slice(0, 3);
   } catch (e) { return []; }
 }
 __name(lineNews, "lineNews");
@@ -1883,7 +1883,6 @@ __name(lineReports, "lineReports");
 async function generateLineTalks(env) {
   const kst = kstNow();
   const total = lineTalkPerHour(kst);
-  _lnFetchLeft = 4;
   if (total === 0) return { made: 0, reason: "dawn-quiet" };
   await ensureLineRoom(env);
   const w = await getWeather();
@@ -1929,7 +1928,7 @@ async function generateLineTalks(env) {
         recent = (rs.results || []).reverse();
       } catch (e) {}
       let script = [];
-      const facts = (await lineReports(env, p.room.name)).concat(await lineNews(env, p.room, p.k >= 3));
+      const facts = (await lineReports(env, p.room.name)).concat(await lineNews(env, p.room));
       if (p.k >= 3) {
         const g = await geminiTalks(env, Math.min(p.k, 60), recent, kst, w, wcat, p.room, talkOrder, facts);
         if (g && g.length) { script = g; usedAi++; }
