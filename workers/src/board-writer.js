@@ -2191,11 +2191,28 @@ var POLLS_REST = [
   { q: "쉬는 날 알람, 맞춰 둬요?", o: ["맞춰요", "끄고 자요", "자연 기상"] },
   { q: "오늘 저녁 뭐 먹어요?", o: ["치킨", "한식", "아직 고민 중"] }
 ];
+// s559 (YJ 2026-12-23 "투표는 하루2번 아침 6시-9시, 결과는 12시 알림으로 · 그다음은 오후 5시-8시, 결과는 오후 10시"):
+//   투표 칸 하나 = 날짜 + 아침(am)/저녁(pm). 투표는 그 시간에만 받고, 지난 뒤에는 결과만(open:false). poll_votes.day 에 "날짜:am|pm" 을 넣는다(예전 하루 하나 표와 섞이지 않는다).
+//   아침 질문은 퇴근 · 저녁 얘기를, 저녁 질문은 출근 · 아침 얘기를 빼고 고른다.
+var POLL_SLOTS = { am: { open: 6, close: 9, result: 12 }, pm: { open: 17, close: 20, result: 22 } };
+function pollSlotAt(kst) {
+  const h = kst.getUTCHours();
+  let d = kst, slot = "pm";
+  if (h < 6) d = new Date(kst.getTime() - 864e5);
+  else if (h < 17) slot = "am";
+  const S = POLL_SLOTS[slot];
+  const base = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - 9 * 3600e3;          // 그날 한국 0시(UTC ms)
+  return { date: ymdOf(d), dd: d, slot: slot, open: h >= S.open && h < S.close && d === kst, openAt: base + S.open * 3600e3, closeAt: base + S.close * 3600e3, resultAt: base + S.result * 3600e3 };
+}
 function pollToday() {
-  const kst = kstNow(), day = ymdOf(kst), rest = isRestDay(kst);
-  const dn = Math.floor(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) / 864e5);
-  const pool = rest ? POLLS_REST : POLLS_WORK, p = pool[((dn % pool.length) + pool.length) % pool.length];
-  return { day: day, host: NICKS[((dn % NICKS.length) + NICKS.length) % NICKS.length], q: p.q, opts: p.o.slice() };
+  const kst = kstNow(), z = pollSlotAt(kst), rest = isRestDay(z.dd);
+  const dn = Math.floor(Date.UTC(z.dd.getUTCFullYear(), z.dd.getUTCMonth(), z.dd.getUTCDate()) / 864e5);
+  let pool = rest ? POLLS_REST : POLLS_WORK;
+  const avoid = z.slot === "am" ? /퇴근|저녁|막차|오늘 하루|남은 기운|버티는/ : /출근길|출근 몇|출근 복장|아침|커피 몇|점심 메뉴/;
+  const fl = pool.filter(function(x) { return !avoid.test(x.q); });
+  if (fl.length >= 4) pool = fl;
+  const k = dn * 2 + (z.slot === "pm" ? 1 : 0), p = pool[((k % pool.length) + pool.length) % pool.length];
+  return { day: z.date + ":" + z.slot, date: z.date, slot: z.slot, open: z.open, closeAt: z.closeAt, resultAt: z.resultAt, host: NICKS[((k % NICKS.length) + NICKS.length) % NICKS.length], q: p.q, opts: p.o.slice() };
 }
 var _pollReady = false;
 async function ensurePoll(env) {
@@ -2209,8 +2226,51 @@ async function pollState(env, p, dk) {
   (rs.results || []).forEach(function (r) { const k = Number(r.i); if (k >= 0 && k < n.length) n[k] = Number(r.n) || 0; });
   let mine = -1;
   if (dk) { const m = await env.DB.prepare("SELECT i FROM poll_votes WHERE day = ?1 AND dk = ?2").bind(p.day, dk).first(); if (m && Number(m.i) >= 0 && Number(m.i) < n.length) mine = Number(m.i); }
-  return { ok: true, day: p.day, host: p.host, q: p.q, opts: p.opts, n: n, total: n.reduce(function (a, b) { return a + b; }, 0), mine: mine };
+  const total = n.reduce(function (a, b) { return a + b; }, 0);
+  return { ok: true, day: p.day, slot: p.slot, open: p.open !== false, closeAt: p.closeAt || 0, resultAt: p.resultAt || 0, host: p.host, q: p.q, opts: p.opts, n: n, total: total, pct: n.map(function(v) { return total > 0 ? Math.round(v * 100 / total) : 0; }), showN: total >= POLL_SHOW_N, mine: mine };
 }
+// s559: 결과 알림용 — GET /poll/result?id=YYYY-MM-DD:am|pm → { ok, id, host, title, brief, card }. 결과 시각(12시 · 22시) 전에는 { ok:false, wait }.
+//   참여 인원은 실제 표 수만 쓴다(지어내지 않는다). 30명이 안 되면 인원은 감추고 비율만 보인다(POLL_SHOW_N).
+//   브리핑 글은 진행 친구가 성격대로 한 번만 만들고(friend_cache 'pollbrief:<id>') 모두 같이 쓴다.
+var POLL_SHOW_N = 30;
+async function pollResult(req, env, url, cors) {
+  const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
+  try {
+    await ensurePoll(env); await ensureFriend(env);
+    const id = String(url.searchParams.get("id") || "");
+    const m = id.match(/^(\d{4})-(\d{2})-(\d{2}):(am|pm)$/);
+    if (!m) return J({ ok: false, error: "id" }, 400);
+    const dd = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    const S = POLL_SLOTS[m[4]], base = dd.getTime() - 9 * 3600e3;
+    const resultAt = base + S.result * 3600e3;
+    if (Date.now() < resultAt - 60e3) return J({ ok: false, wait: resultAt });
+    const dn = Math.floor(dd.getTime() / 864e5), rest = isRestDay(dd);
+    let pool = rest ? POLLS_REST : POLLS_WORK;
+    const avoid = m[4] === "am" ? /퇴근|저녁|막차|오늘 하루|남은 기운|버티는/ : /출근길|출근 몇|출근 복장|아침|커피 몇|점심 메뉴/;
+    const fl = pool.filter(function(x) { return !avoid.test(x.q); });
+    if (fl.length >= 4) pool = fl;
+    const k = dn * 2 + (m[4] === "pm" ? 1 : 0), qq = pool[((k % pool.length) + pool.length) % pool.length];
+    const p = { day: id, slot: m[4], open: false, resultAt: resultAt, host: NICKS[((k % NICKS.length) + NICKS.length) % NICKS.length], q: qq.q, opts: qq.o.slice() };
+    const st = await pollState(env, p, "");
+    let top = 0; st.n.forEach(function(v, i) { if (v > st.n[top]) top = i; });
+    const title = (m[4] === "am" ? "아침" : "저녁") + " 투표 결과 · " + p.host;
+    const rows = st.opts.map(function(o, i) { return { s: o, p: st.pct[i], on: false }; });          // on(내 선택)은 앱이 자기 표로 채운다
+    const card = { t: title, q: st.q, rows: rows, foot: (st.showN ? "참여 " + st.total + "명 · " : "") + "길동무 커뮤니티 투표" };
+    let brief = "";
+    try { const row = await env.DB.prepare("SELECT v FROM friend_cache WHERE k=?1").bind("pollbrief:" + id).first(); if (row && row.v) brief = row.v; } catch (e) {}
+    if (!brief) {
+      const facts = st.total > 0 ? st.opts.map(function(o, i) { return o + " " + st.pct[i] + "%"; }).join(", ") + (st.showN ? " (참여 " + st.total + "명)" : " (참여 인원은 말하지 마라)") : "아직 표가 없다";
+      const next = m[4] === "am" ? "오늘 오후 5시" : "내일 아침 6시";
+      brief = await frGen(env, "너는 '" + p.host + "'(" + FRIEND_PERSONA[p.host] + ")이다. 길동무 앱 '" + title + "'를 이용자들에게 알림으로 브리핑한다.\n질문: " + st.q + "\n결과(사실 — 숫자를 바꾸거나 지어내지 마라): " + facts + FR_RULES + "\n\n결과를 네 성격대로 재미있게 2문장, 90자 안쪽으로 전하고, 마지막에 다음 투표는 " + next + "에 열린다고 짧게 덧붙여라. 말만 출력한다.");
+      if (!brief) brief = st.total > 0 ? "'" + st.opts[top] + "'이 " + st.pct[top] + "%로 1등이에요! 다음 투표는 " + next + "에 열려요." : "이번 투표는 조용히 지나갔어요. 다음 투표는 " + next + "에 열려요.";
+      else { try { await env.DB.prepare("INSERT OR REPLACE INTO friend_cache (k, at, v) VALUES (?1, ?2, ?3)").bind("pollbrief:" + id, Date.now(), brief).run(); } catch (e) {} }
+    }
+    return J({ ok: true, id: id, host: p.host, title: title, q: st.q, pct: st.pct, total: st.showN ? st.total : 0, brief: brief, card: card });
+  } catch (e) {
+    return J({ ok: false, error: bwErr(e) }, 500);
+  }
+}
+__name(pollResult, "pollResult");
 async function pollHandle(req, env, url, cors) {
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
   try {
@@ -2223,6 +2283,7 @@ async function pollHandle(req, env, url, cors) {
     if (req.method === "POST") {
       if (!dk) return J({ ok: false, error: "dev" }, 400);
       if (!(pick >= 0 && pick < p.opts.length)) return J({ ok: false, error: "i" }, 400);
+      if (p.open === false) return J(Object.assign(await pollState(env, p, dk), { ok: false, error: "closed" }), 409);          // s559: 투표 시간이 아니면 받지 않는다
       const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
       if (!(await bumpLimit(env, "poll:" + ip, Math.floor(Date.now() / 864e5), 20))) return J({ ok: false, error: "rate limited" }, 429);
       await env.DB.prepare("INSERT OR IGNORE INTO poll_votes (day, dk, i, ts) VALUES (?1, ?2, ?3, ?4)").bind(p.day, dk, pick, Date.now()).run();
@@ -2962,6 +3023,7 @@ var worker_default = {
         return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
+    if (url.pathname === "/poll/result") return pollResult(req, env, url, cors);   // s559: 투표 결과 알림(브리핑 · 그래프 재료)
     if (url.pathname === "/poll") return pollHandle(req, env, url, cors);   // s553: 오늘의 투표
     if (url.pathname === "/friend/hello") return friendHello(req, env, url, cors);   // s555: 길동무 친구가 먼저 거는 말
     if (url.pathname === "/friend/chat" && req.method === "POST") return friendChat(req, env, cors);   // s555: 길동무 친구와 1:1 대화
