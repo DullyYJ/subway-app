@@ -13,7 +13,7 @@ let sc = chat.chatScreen({ cap: 9, now }, { sel: 'all' }, { g: [['히푸', '오�
 const msgs = sc.body.filter((x) => x.t === 'msg');
 ok(msgs[0].nick === '히푸' && msgs[0].badge === '길동무 친구' && msgs[0].bc === '#0090D2', '캐릭터 글은 이름 + 길동무 친구 표시');
 ok(!msgs[2].badge && msgs[2].nick === '졸린펭귄27' && msgs[2].go === '신고', '이용자 글은 표시 없이 · 신고 단추 그대로');
-ok(msgs[1].nick !== '회식거절마스터' && !msgs[1].badge, '옛 AI 이름은 예전처럼 호선별 아이디로(기존 동작 유지)');
+ok(msgs[1].nick !== '회식거절마스터' && msgs[1].badge === 'AI', '옛 AI 이름은 예전처럼 호선별 아이디로(기존 동작 유지) · s555 부터 AI 표시');
 let sr = chat.chatScreen({ cap: 9, now }, { sel: '2호선' }, { r: [['5', now, '챙', '안녕', '']] });
 ok(sr.body.some((x) => x.t === 'msg' && x.nick === '챙' && x.badge === '길동무 친구'), '노선 방에서도 캐릭터 표시');
 // 투표 카드
@@ -50,20 +50,15 @@ ok(/if \(!brdFriend\(p\.nick\)\) parts\.push\('👁 ' \+ p\.views\);/.test(bsrc)
 const w = R('workers', 'src', 'board-writer.js');
 const grab = (name) => { const i = w.indexOf('function ' + name + '('); const j = w.indexOf('\n}\n', i); return w.slice(i, j + 2); };
 const ctx = {};
-new Function('ctx', w.match(/var NICKS = \[[^\]]+\];/)[0] + 'function rnd(a){return a[0];}' + grab('friendNick') + grab('reservedNick') + 'ctx.f = friendNick; ctx.r = reservedNick; ctx.N = NICKS;')(ctx);
+new Function('ctx', w.match(/var NICKS = \[[^\]]+\];/)[0] + w.match(/var LEGACY_AI_NICKS = \[[^\]]+\];/)[0] + 'var TALK_NICKS = LEGACY_AI_NICKS;' + 'function rnd(a){return a[0];}' + grab('friendNick') + grab('reservedNick') + 'ctx.f = friendNick; ctx.r = reservedNick; ctx.N = NICKS;')(ctx);
 ok(JSON.stringify(ctx.N) === JSON.stringify(FR), '서버 AI 이름 = 캐릭터 8명');
 ok(ctx.f('챙') === '챙' && ctx.f('회식거절마스터') === '히푸', 'AI 가 다른 이름을 내면 캐릭터로 바꾼다');
-ok(ctx.r('히푸') && ctx.r(' 챙 ') && ctx.r('운영자김') && ctx.r('관리자') && !ctx.r('길동무_7') && !ctx.r('졸린펭귄27') && !ctx.r(''), '예약 이름(캐릭터 · 운영자 · 관리자)');
+ok(ctx.r('히푸') && ctx.r(' 챙 ') && ctx.r('운영자김') && ctx.r('관리자') && !ctx.r('길동무_7') && !ctx.r('졸린펭귄27') && !ctx.r('') && ctx.r('칼퇴요정'), '예약 이름(캐릭터 · 운영자 · 관리자 · s555 실시간소통 AI 이름)');
 ok((w.match(/if \(reservedNick\(nick\)\)/g) || []).length === 4, '/post · /comment · /lroom · /react 모두 예약 이름을 막는다');
-ok(/DAY_RULES \+ FRIEND_RULE;/.test(w) && /실제 사람인 척하지 마라/.test(w), '모든 AI 글 규칙에 캐릭터 규칙');
-ok(/var PERSONA_ROLES = \["길동무 친구"\];/.test(w), '사람 역할(직장인 · 대학생…) 없음');
-// YJ 2026-12-23 "실시간소통은 지금 유지해줘 · 라인별로도 나눠놔야해": 실시간소통의 양 · 호선별 방 · 반응 수는 예전 그대로(이름만 캐릭터)
-const old = (() => { try { return require('child_process').execSync('git show 354f0da:workers/src/board-writer.js', { cwd: path.join(__dirname, '..'), encoding: 'utf8', maxBuffer: 1 << 26 }); } catch (e) { return ''; } })();
-if (old) {
-  const g2 = (src, name) => { const i = src.indexOf('function ' + name + '('); const j = src.indexOf('\n}\n', i); return src.slice(i, j + 2); };
-  ok(g2(old, 'talkCount') === grab('talkCount') && g2(old, 'fallbackTalks') === grab('fallbackTalks'), '실시간소통 양 · 정해진 대사 그대로');
-}
-ok(/const floorPerHour = kst\.getUTCHours\(\) < 5 \? 2 : 6;/.test(w) && /const perHour = Math\.max\(floorPerHour, total \* 3 \* room\.w \/ wsum\);/.test(w) && /var LR_MAX_AI_ROOMS = 9;/.test(w), '호선별 방마다 최소 글 수 · 방 구성 그대로');
+ok(/DAY_RULES \+ \(noFriend \? "" : FRIEND_RULE\);/.test(w) && /실제 사람인 척하지 마라/.test(w), '게시판 AI 글 규칙에 캐릭터 규칙(s555: 실시간소통은 빼고)');
+// s555 (YJ 2026-12-23 "실시간 댓글은 이전 처럼 AI가 대화하되, 글 수량을 줄이는 거야"): 실시간소통은 예전 AI 이름 · 역할로 되돌리고 양을 줄였다 → test/s555_talk_friend.test.js
+ok(/var PERSONA_ROLES = \["직장인"/.test(w), '실시간소통 역할은 예전대로');
+ok(/var LR_MAX_AI_ROOMS = 9;/.test(w) && /const who = TALK_NICKS\.slice\(\)/.test(w), '호선별 방 구성 그대로 · 정해진 대사도 AI 이름으로');
 ok(!/replies\.slice\(0, 1\)/.test(w), '반응 수 그대로');
 ok(/var CMT_TARGET_MAX = 2;/.test(w) && /var CMT_PER_CYCLE = 3;/.test(w) && /var POST_AI_DAY = 3;/.test(w) && /IFNULL\(user, 0\) = 0 AND ts >= \?1/.test(w), '댓글 글당 2개 · 캐릭터 글 하루 3개');
 ok(/const views = 0;/.test(w) && /const likes = 0;/.test(w), '캐릭터 글에 지어낸 조회수 · 좋아요 없음');

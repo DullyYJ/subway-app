@@ -1,0 +1,69 @@
+// s555 (YJ 2026-12-23) — 실시간소통 양 줄이기 · AI 이름 + 'AI' 표시 · 노선 뉴스 반영 / 길동무 친구와 대화하기 · 먼저 말 걸기
+//   "실시간 댓글은 이전 처럼 AI가 대화하되, 글 수량을 줄이는 거야 · 커뮤니티 탭에 길동무 친구와 대화하기를 따로"
+//   "실시간 소통은 실제 해당 역의 사건이나 뉴스에 따라 대화가 바뀌어야해"
+//   "길동무 친구들 전용 대화탭은 사용자가 먼저 안들어 올때나 말을 거는 수준 · 출퇴근 시간 +30분 · 날씨나 당일 핫한 이슈 및 안부"
+const fs = require('fs'), path = require('path'), os = require('os'), { spawnSync } = require('child_process');
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  FAIL ' + m); } };
+const R = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+
+// ── 서버 ──
+const w = R('workers', 'src', 'board-writer.js');
+const grab = (name) => { const i = w.indexOf('function ' + name + '('); const j = w.indexOf('\n}\n', i); return w.slice(i, j + 2); };
+ok(/var TALK_NICKS = LEGACY_AI_NICKS;/.test(w) && /nick: talkNick\(x\.n\)/.test(w) && /const personas = TALK_NICKS\.slice\(\)/.test(w) && /nick: rnd\(TALK_NICKS\)/.test(w), '실시간소통 · 반응은 예전 AI 이름 30개');
+ok((w.match(/ctxBlock\(kst, (?:w, wcat|rw, weatherCat\(rw\)|w, weatherCat\(w\)), true\)/g) || []).length === 4, '실시간소통 · 친구 프롬프트에는 캐릭터 규칙(FRIEND_RULE)을 넣지 않는다');
+const pv = {}; new Function('ctx', 'function isRestDay(k){var d=k.getUTCDay();return d===0||d===6;}' + grab('lineTalkPerHour') + 'ctx.f = lineTalkPerHour;')(pv);
+const at = (d, h) => new Date(Date.UTC(2026, 11, d, h, 10));
+ok(pv.f(at(23, 8)) === 100 && pv.f(at(23, 18)) === 100 && pv.f(at(23, 12)) === 60 && pv.f(at(23, 3)) === 2 && pv.f(at(26, 8)) === 40, '시간당 합계: 출퇴근 100 · 낮 60 · 새벽 2 · 주말 아침 40');
+ok(/const perHour = Math\.max\(floorPerHour, total \* room\.w \/ wsum\);/.test(w) && /const floorPerHour = kst\.getUTCHours\(\) < 6 \? 0 : 1;/.test(w) && /const HORIZON_MIN = 180;/.test(w), '예전(×3 · 낮 하한 6줄 · 6시간치)보다 약 10분의 1');
+ok(/news\.google\.com\/rss\/search\?q=/.test(w) && /when:1d/.test(w) && /분양\|청약\|역세권/.test(w) && /line_news/.test(w) && /_lnFetchLeft = 4;/.test(w), '노선 · 역 오늘 뉴스(구글 뉴스 검색 · 광고성 제외 · 1시간 담아 둠 · 한 회차 4개)');
+ok(/kind IN \('delay','crowd'\) AND ipk<>'ai'/.test(w), '실제 이용자 지연 · 혼잡 제보만 사실로');
+ok(/geminiTalks\(env, Math\.min\(p\.k, 60\), recent, kst, w, wcat, p\.room, talkOrder, facts\)/.test(w) && /위 목록에 적힌 내용만 사실로 다루고/.test(w) && /목록에 없는 지연·사고·고장·혼잡은 지어내지 마라/.test(w), '뉴스는 사실로 주되 목록 밖은 지어내지 않는다');
+ok(/title: "실시간소통에 답이 달렸어요"/.test(w) && !/\(길동무 친구\)님이 답했어요/.test(w), '실시간소통 답글 알림 제목');
+// 친구 대화
+ok(/if \(url\.pathname === "\/friend\/hello"\) return friendHello\(/.test(w) && /if \(url\.pathname === "\/friend\/chat" && req\.method === "POST"\) return friendChat\(/.test(w), '/friend/hello · /friend/chat 길');
+ok(/var FR_DAY_MAX = 40, FR_IP_MAX = 150;/.test(w) && /bumpLimit\(env, "fr:" \+ dk, day, FR_DAY_MAX\)/.test(w) && /ownerHash\("fr:" \+ dev\)/.test(w), '하루 40번 · 기기 키는 해시로만');
+ok(!/INSERT[^"]*friend_chat|INSERT INTO friend_msgs/.test(w) && !/friendChat[\s\S]{0,3000}INSERT INTO/.test(grab('friendChat')), '대화 내용은 서버에 남기지 않는다');
+const per = w.match(/var FRIEND_PERSONA = \{[\s\S]*?\n\};/)[0];
+['히푸', '챙', '둘숑', '두덩', '죽순', '러블', '뽀푸', '독슐'].forEach((n) => ok(per.indexOf('"' + n + '":') >= 0, '성격: ' + n));
+ok(/실제 사람인 척하지 마라/.test(w) && /자살예방상담전화 109/.test(w) && /이모지 · 이모티콘 기호는 쓰지 않는다/.test(w), '친구 규칙: 사람 행세 금지 · 위기 때 109 · 이모지 없음');
+ok(/rest = isRestDay\(kst\) \? 1 : 0/.test(w) && /"hello:" \+ day \+ ":" \+ slot \+ ":" \+ f/.test(w), '인사: 쉬는 날 표시 · 날 · 칸 · 친구마다 한 번만 만든다');
+ok(/사망\|숨져/.test(w) && /대통령\|국회/.test(w), '오늘 이슈: 사건 · 사고 · 정치 머리기사는 뺀다');
+
+// ── 엔진 ──
+const chat = require('../engine/chat.js');
+const now = Date.UTC(2026, 11, 23, 12, 0);
+const sc = chat.chatScreen({ cap: 9, now }, { sel: 'all' }, { g: [['칼퇴요정', 'AI 말', now - 900, 0, '2호선', 'L1'], ['칼퇴요정', 'AI 말2', now - 800, 0, '9호선', 'L2'], ['졸린펭귄27', '사람 말', now - 700, 0, '', '9']] });
+const ms = sc.body.filter((x) => x.t === 'msg');
+ok(ms[0].badge === 'AI' && ms[1].badge === 'AI' && ms[0].nick !== ms[1].nick && ms[0].nick !== '칼퇴요정', 'AI 말: 노선마다 다른 아이디 + AI 표시');
+ok(!ms[2].badge && ms[2].nick === '졸린펭귄27', '사람 말은 표시 없음');
+const cc = require('../engine/cchips.js');
+const ch1 = cc.cchipsScreen({ cap: 9 }, { mode: 'board', fr: 1 }).head[0].items, ch0 = cc.cchipsScreen({ cap: 9 }, { mode: 'board' }).head[0].items;
+ok(ch1.length === 5 && ch1[1].label === '길동무 친구' && ch1[1].act.v === 'cc.friend' && !ch1[1].on && ch0.length === 4, '칩: 새 앱(fr)만 [길동무 친구] · 옛 앱은 그대로');
+
+// ── 앱 ──
+const N = (f) => path.join(__dirname, '..', 'native', 'shell', f);
+const sh = R('native', 'shell', 'ShellCore.java'), act = R('native', 'shell', 'ShellActivity.java'), fa = R('native', 'shell', 'FriendActivity.java'), fn = R('native', 'shell', 'FriendNudge.java'), fc = R('native', 'shell', 'FriendCore.java');
+const man = R('shell-android', 'app', 'src', 'main', 'AndroidManifest.xml');
+ok(/if \("call"\.equals\(a\) && "cc\.friend"\.equals\(v\)\) return new Effect\(E_FRIEND, ""\);/.test(sh) && /,\\"fr\\":1\}\}/.test(sh), '칩 누름 → 친구 화면(커뮤니티 칸은 그대로) · 칩 줄 요청에 fr');
+ok(/case ShellCore\.E_FRIEND: FriendActivity\.open\(this, null\); break;/.test(act) && /FriendNudge\.schedule\(this\);/.test(act), '앱: 화면 열기 · 앱을 열 때 먼저 말 걸기 다시 걸기');
+ok(/android:name="\.FriendActivity"[\s\S]{0,200}android:exported="false"/.test(man) && /android:name="\.FriendNudge"[\s\S]{0,300}com\.dullyyj\.subway\.FRIEND_NUDGE/.test(man), '매니페스트: 화면 · 알람 수신');
+ok(/K_HIST \+ FriendCore\.IDS\[i\]/.test(fa) && /\/friend\/chat/.test(fa) && !/BOARD_BASE \+ "\/friend\/log/.test(fa), '대화는 폰 저장소에만 · 답만 서버에서');
+ok(/FriendCore\.quiet\(open, now\)/.test(fn) && /optInt\("rest", 0\) == 1\) return;/.test(fn) && /CmCore\.morn\(st\), CmCore\.eve\(st\), CmCore\.days\(st\)/.test(fn) && /setAndAllowWhileIdle/.test(fn), '먼저 말 걸기: 3시간 안 열었으면 · 쉬는 날 · 출퇴근 시각 + 30분');
+ok(/FriendNudge\.schedule\(c\);/.test(R('native', 'shell', 'CommuteAlarm.java')), '출퇴근 시각을 바꾸면 따라간다');
+ok(!/import\s+android\.|HttpURLConnection|System\.currentTimeMillis|SystemClock|Random|java\.io\.File/.test(fc), 'FriendCore 는 순수 계산');
+ok(!/[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]/.test(fa + fn + fc), '앱 글자에 그림말 없음');
+// FriendCore JVM 점검
+const sn = R('test', 'shell_native.test.js');
+const line = sn.split('\n').find((l) => /spawnSync\('javac', \['-encoding', 'UTF-8', '-d', core,/.test(l));
+const files = (line.match(/N\('([A-Za-z0-9_]+\.java)'\)/g) || []).map((x) => x.slice(3, -2)).filter((f) => f !== 'ShellJvmTest.java');
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'fr-'));
+const jv = [...new Set(files.concat(['FriendCore.java']))].map(N).filter((f) => fs.existsSync(f));
+let r = spawnSync('javac', ['-encoding', 'UTF-8', '-d', out].concat(jv, [path.join(__dirname, 'java', 'FriendJvmTest.java')]), { encoding: 'utf8' });
+ok(r.status === 0, 'FriendCore 컴파일 ' + (r.stderr || '').slice(0, 600));
+if (r.status === 0) {
+  r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', out, 'com.dullyyj.subway.FriendJvmTest'], { encoding: 'utf8' });
+  ok(r.status === 0 && /ALL OK/.test(r.stdout), 'FriendJvmTest ' + (r.stdout || '').split('\n').filter((l) => /^FAIL/.test(l)).join(' / ') + (r.stderr || '').slice(0, 300));
+}
+console.log(pass + ' 통과 / ' + fail + ' 실패');
+if (fail) process.exit(1);
