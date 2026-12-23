@@ -82,7 +82,6 @@ public final class ShellCore {
         b.append(",\"cmm\":1");                                                                          // s491: 장소 칸을 누르면 지도 팝업(cpk) — 옛 엔진은 모르는 칸이라 그대로 입력칸
         b.append(",\"errn\":").append(ErrCore.count(st));
         b.append(",\"gd\":1");                                                                          // s548: 화면 설명을 그린다 — 설정에 [사용 설명 다시 보기]
-        b.append(",\"yt\":1");                                                                          // s556: 설정 줄의 https 주소를 연다 — [길동무 친구들 이야기]
         b.append(",\"wlc\":1,\"wleft\":").append(GwCore.left(st)).append(",\"wl\":").append(WlCore.itemsJson(st));                 // s486: 남은 시간 알림 카드(스위치 · 내 알림 목록)
         b.append(",\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\",\"wl\"]");                           // 이 앱이 열 수 있는 하위 화면(나머지 줄은 엔진이 감춘다)
         b.append(",\"rl\":").append("1".equals(st.get(K_RIDELOG_OFF, "0")) ? 0 : 1);
@@ -301,7 +300,7 @@ public final class ShellCore {
     }
 
     // ═════════════ 눌림 → 효과 ═════════════
-    public static final int E_NONE = 0, E_TAB = 1, E_REFRESH = 2, E_TOAST = 3, E_LINK = 4, E_NEWS = 5, E_PAGE = 6;
+    public static final int E_NONE = 0, E_TAB = 1, E_REFRESH = 2, E_TOAST = 3, E_LINK = 4, E_NEWS = 5, E_PAGE = 6, E_FRIEND = 7;   // s555 E_FRIEND: 길동무 친구와 대화하기 화면을 연다
     /** 눌림 결과: 껍데기가 할 일 하나. arg 는 탭 이름 · 알림 글 · 주소. 저장값은 route 가 이미 바꿔 놓았다. */
     public static final class Effect {
         public final int kind; public final String arg;
@@ -356,8 +355,9 @@ public final class ShellCore {
 
     /** 화면 칸(screen)별 눌림. 새로 받아야 하면 REFRESH(본문) · 탭 전체를 다시 그려야 하면 E_TAB. */
     public static Effect route(String screen, Store st, String a, String v, String key, boolean on, String url, Map<String, String> fields) {
-        if (S_SETTINGS.equals(screen)) return "open".equals(a) ? linkEffect(url) : routeSettings(st, a, v, key, on, fields);          // s556: 설정 [길동무 친구들 이야기] 줄 — 엔진이 준 https 주소만 연다
+        if (S_SETTINGS.equals(screen)) return routeSettings(st, a, v, key, on, fields);
         if (S_CCHIPS.equals(screen)) {
+            if ("call".equals(a) && "cc.friend".equals(v)) return new Effect(E_FRIEND, "");          // s555: 커뮤니티 칸은 그대로 두고 친구 대화 화면만 연다
             if ("call".equals(a) && v != null && v.startsWith("cc.") && (isMode(v.substring(3)) || (famOn && "fam".equals(v.substring(3))))) {
                 st.put(K_MODE, v.substring(3));
                 return new Effect(E_TAB, currentTab(st));
@@ -395,7 +395,7 @@ public final class ShellCore {
     public static final String[] MODES = { "chat", "board", "news", "set" };
     public static boolean isMode(String m) { for (String x : MODES) if (x.equals(m)) return true; return false; }
     /** 커뮤니티 머리(칩 줄)를 방식 m 으로 그려 달라는 본문과 그 캐시 열쇠(다른 방식을 눌러도 바로 뜨게 미리 받는 데 쓴다). */
-    public static String cchipsBody(String m) { return "{\"cap\":" + CAP + ",\"f\":{\"mode\":" + q("fam".equals(m) ? "chat" : isMode(m) ? m : MODE_DEFAULT) + "}}"; }
+    public static String cchipsBody(String m) { return "{\"cap\":" + CAP + ",\"f\":{\"mode\":" + q("fam".equals(m) ? "chat" : isMode(m) ? m : MODE_DEFAULT) + ",\"fr\":1}}"; }          // s555 fr: 이 앱은 '길동무 친구' 칩을 연다
     public static String cchipsKey(String m) { return S_CCHIPS + "|" + ("fam".equals(m) ? "fam" : isMode(m) ? m : MODE_DEFAULT); }
     /** 길동무 패밀리와 연결돼 있으면 참 — 커뮤니티 맨 앞에 '가족대화'가 붙는다(연결 상태는 가족 엔진이 알려 준 것). */
     public static volatile boolean famOn = false;

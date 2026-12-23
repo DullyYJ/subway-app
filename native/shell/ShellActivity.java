@@ -322,6 +322,7 @@ public class ShellActivity extends Activity {
         kids.tabsChanged = new Runnable() { @Override public void run() { kidsTabsRedraw(); } };
         kidsDeepLink(getIntent());
         bwLaunch(getIntent());
+        FriendNudge.schedule(this);                                                     // s555: 길동무 친구가 출퇴근 30분 뒤 먼저 말 걸기(꺼 두었으면 지운다)
         final boolean kidsStart = kids.mode() || (b == null && (kids.wantStart() || kidsPushLaunch(getIntent())));
         if (kidsStart) main.post(new Runnable() { @Override public void run() { if (kids != null) { kids.open(false); kidsTabsEnsure(); } } });          // 설정에서 '가족 화면으로 시작'을 켠 부모는 앱을 열자마자 가족 화면
         loadHdr();
@@ -2049,6 +2050,7 @@ public class ShellActivity extends Activity {
             case ShellCore.E_TOAST: toast(e.arg); loadSlot(slots.length - 1, true); break;
             case ShellCore.E_LINK: openLink(e.arg); break;
             case ShellCore.E_NEWS: openNews(e.arg); break;
+            case ShellCore.E_FRIEND: FriendActivity.open(this, null); break;          // s555 길동무 친구와 대화하기
             case ShellCore.E_PAGE: if (ShellCore.isMenuPage(e.arg) || "ovl".equals(e.arg) || "sam".equals(e.arg) || "arr".equals(e.arg) || "cm".equals(e.arg) || "gw".equals(e.arg) || "dev".equals(e.arg) || ShellCore.isPolPage(e.arg) || "locd".equals(e.arg)) openSetPage(e.arg); else toast("아직 옮기는 중이에요"); break;
             default: break;
         }

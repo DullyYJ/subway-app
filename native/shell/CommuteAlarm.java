@@ -64,6 +64,7 @@ final class CommuteAlarm {
     /** 설정에 맞게 알람을 다시 건다. 네트워크를 쓰므로 메인 스레드에서 부르지 않는다. */
     static void reschedule(Context c) {
         try {
+            FriendNudge.schedule(c);                                                   // s555: 출퇴근 시각이 바뀌면 친구 먼저 말 걸기도 따라간다
             ShellCore.Store st = store(c);
             AlarmManager am = (AlarmManager) c.getSystemService(Context.ALARM_SERVICE);
             if (am == null) return;
