@@ -1822,14 +1822,18 @@ __name(lineTalkPerHour, "lineTalkPerHour");
 // \u2605 s555/s557: \ub178\uc120 \u00b7 \uc5ed\uc758 \uc624\ub298 \uc2e4\uc81c \uc18c\uc2dd \u2014 \uba38\ub9ac\uae30\uc0ac \ubb36\uc74c(linePool)\uc5d0\uc11c \ub178\uc120 \u00b7 \uc5ed \uc774\ub984\uc774 \ub4e0 \uac83\ub9cc. \ubd84\uc591 \u00b7 \ubd80\ub3d9\uc0b0 \uad11\uace0\uc131 \uae30\uc0ac\ub294 \ube80\ub2e4.
 // s557: \uc6cc\ucee4\uc5d0\uc11c \uad6c\uae00 \ub274\uc2a4 '\uac80\uc0c9' RSS \ub294 \uc2e4\ud328(-1)\ud558\uace0 Bing \uc740 0\uac74\uc774\ub77c, \uc6cc\ucee4\uac00 \uc2e4\uc81c\ub85c \ubc1b\uc544\uc9c0\ub294 \uba38\ub9ac\uae30\uc0ac \ubb36\uc74c(\uad6c\uae00 \ub274\uc2a4 \uc804\uad6d \u00b7 \uc11c\uc6b8 \u00b7 \uc778\ucc9c \u00b7 \uacbd\uae30 \uba38\ub9ac\uae30\uc0ac + \uc5f0\ud569\ub274\uc2a4 \uc0ac\ud68c)\uc744
 //   30\ubd84\ub9c8\ub2e4 \ud55c \ubc88 \ubc1b\uc544 \ub450\uace0(friend_cache 'linepool'), \ub178\uc120 \u00b7 \uc5ed \uc774\ub984\uc774 \uc81c\ubaa9\uc5d0 \ub4e0 \uae30\uc0ac\ub9cc \uace8\ub77c \uc4f4\ub2e4 \u2014 \ud070 \uc0ac\uac74 \u00b7 \uc0ac\uace0 \u00b7 \uc6b4\ud589 \ucc28\uc9c8\uc740 \uba38\ub9ac\uae30\uc0ac\uc5d0 \uc624\ub978\ub2e4.
-var LINE_POOL_SRC = [
-  "https://news.google.com/rss/headlines/section/topic/NATION?hl=ko&gl=KR&ceid=KR:ko",
-  "https://news.google.com/rss/headlines/section/geo/%EC%84%9C%EC%9A%B8?hl=ko&gl=KR&ceid=KR:ko",
-  "https://news.google.com/rss/headlines/section/geo/%EC%9D%B8%EC%B2%9C?hl=ko&gl=KR&ceid=KR:ko",
-  "https://news.google.com/rss/headlines/section/geo/%EA%B2%BD%EA%B8%B0?hl=ko&gl=KR&ceid=KR:ko",
+var LINE_POOL_SRC = [          // s557: \uc6cc\ucee4\uc5d0\uc11c \uad6c\uae00 \ub274\uc2a4\ub294 429 \u00b7 503 \uc774 \uc7a6\ub2e4(\uc2e4\uce21) \u2014 \uc5f0\ud569\ub274\uc2a4 \ucd5c\uc2e0 \u00b7 \uc0ac\ud68c\ub9cc \uc4f4\ub2e4
+  "https://www.yna.co.kr/rss/news.xml",
   "https://www.yna.co.kr/rss/society.xml"
 ];
+var _lpMemo = null;            // \uac19\uc740 \ud68c\ucc28\uc5d0 \uc5ec\ub7ec \ubc29\uc774 \ub3d9\uc2dc\uc5d0 \ubd80\ub974\uba74 \ud55c \ubc88\ub9cc \ubc1b\ub294\ub2e4
 async function linePool(env) {
+  if (_lpMemo && Date.now() - _lpMemo.at < 60e3) return _lpMemo.p;
+  _lpMemo = { at: Date.now(), p: linePoolLoad(env) };
+  return _lpMemo.p;
+}
+__name(linePool, "linePool");
+async function linePoolLoad(env) {
   await ensureFriend(env);
   try {
     const row = await env.DB.prepare("SELECT at, v FROM friend_cache WHERE k='linepool'").first();
@@ -1848,7 +1852,7 @@ async function linePool(env) {
   await bwDiag(env, "linepool", { st: st.join(","), n: out.length });
   return out;
 }
-__name(linePool, "linePool");
+__name(linePoolLoad, "linePoolLoad");
 async function lineNews(env, room) {
   try {
     const pool = await linePool(env);
@@ -2271,7 +2275,7 @@ async function friendHot(env) {
     const row = await env.DB.prepare("SELECT at, v FROM friend_cache WHERE k='hot'").first();
     if (row && Date.now() - row.at < 2 * 3600e3) return JSON.parse(row.v || "[]");
   } catch (e) {}
-  const srcs = ["ENTERTAINMENT", "SPORTS", "TECHNOLOGY", "NATION"].map(function(s) { return "https://news.google.com/rss/headlines/section/topic/" + s + "?hl=ko&gl=KR&ceid=KR:ko"; });
+  const srcs = ["entertainment", "sports", "society", "economy"].map(function(s) { return "https://www.yna.co.kr/rss/" + s + ".xml"; });          // s557: \uc6cc\ucee4\uc5d0\uc11c \uad6c\uae00 \ub274\uc2a4\ub294 429 \u00b7 503 \uc774 \uc7a6\uc544 \uc5f0\ud569\ub274\uc2a4\ub85c
   const out = [];
   for (const u of srcs) {
     try {
