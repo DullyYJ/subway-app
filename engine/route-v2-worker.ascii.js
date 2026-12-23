@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-23s553";
+var ENGINE_VERSION = "route-v2-2026-12-23s554";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -17940,8 +17940,10 @@ function chtPoll(p) {
     return { label: o + ' ' + pc + '%', on: on, fill: on ? 'gold' : 'card2', line: on ? 'gold' : 'border2', tc: on ? '#121214' : 'sub', act: { a: 'call', v: on ? 'pl.share' : 'pl.v.' + k } };
   });
   out.push({ t: 'btnrow', pad: [12, 6, 12, 0], gap: 6, h: 32, eq: true, bsize: 12.5, r: 9, items: items });
-  out.share = '';
+  out.share = ''; out.card = null;
   if (mine >= 0) out.share = '[\uae38\ub3d9\ubb34 \uc624\ub298\uc758 \ud22c\ud45c] ' + q + '\n' + opts.map(function (o, k) { return o + ' ' + (tot > 0 ? Math.round(ns[k] * 100 / tot) : 0) + '%'; }).join(' \u00b7 ') + ' (\ucc38\uc5ec ' + tot + '\uba85)\n\ub0b4 \uc120\ud0dd: ' + opts[mine] + '\n\n\ucd9c\ud1f4\uadfc\uae38 \uce5c\uad6c \uae38\ub3d9\ubb34\uc5d0\uc11c \uac19\uc774 \ud22c\ud45c\ud574\uc694\n' + CHT_STORE_URL;
+  // s554: \uacf5\uc720 \uadf8\ub9bc \uce74\ub4dc \uc7ac\ub8cc(\uc571 PollArt \uac00 \uadf8\ub9ac\uae30\ub9cc \ud55c\ub2e4) \u2014 \uc81c\ubaa9 \u00b7 \uc9c8\ubb38 \u00b7 \ubcf4\uae30\ub9c8\ub2e4 \ube44\uc728 \ub9c9\ub300 \u00b7 \ub0b4 \uc120\ud0dd \u00b7 \ucc38\uc5ec \uc218
+  if (mine >= 0) out.card = { t: title, q: q, rows: opts.map(function (o, k) { return { s: o, p: tot > 0 ? Math.round(ns[k] * 100 / tot) : 0, on: k === mine }; }), foot: '\ucc38\uc5ec ' + tot + '\uba85 \u00b7 \uae38\ub3d9\ubb34 \ucee4\ubba4\ub2c8\ud2f0 \uc624\ub298\uc758 \ud22c\ud45c' };
   if (mine >= 0) out.push({ t: 'btnrow', pad: [12, 6, 12, 2], gap: 6, h: 28, bsize: 12, r: 8, items: [
     { label: '\ucc38\uc5ec ' + tot + '\uba85', fill: 'card', line: 'card', tc: 'sub', act: { a: 'call', v: 'pl.none' } },
     { label: '\uacb0\uacfc \uacf5\uc720\ud558\uae30', right: true, fill: 'card2', line: 'border2', tc: 'text', act: { a: 'call', v: 'pl.share' } }
@@ -17964,7 +17966,7 @@ function chatScreen(inp, factsIn, dataIn) {
   if (!f.mine.length) head.push({ t: 'text', s: '\ud83d\udccd \ub0b4\uac00 \ud0c4 \ub178\uc120\uc740 \uc55e\uc5d0 \ud45c\uc2dc\ub3fc\uc694', size: 11, color: 'sub', lh: 1.4, pad: [16, 3, 16, 2] });
   var poll = f.sel === 'all' ? chtPoll(d.poll) : null;
   if (poll) poll.forEach(function (x) { head.push(x); });
-  var pshare = poll && poll.share ? poll.share : '';
+  var pshare = poll && poll.share ? poll.share : '', pcard = poll && poll.card ? poll.card : null;
   head.push({ t: 'divider', pad: [0, f.mine.length ? 6 : 4, 0, 0], c: 'border' });                    // \uc6f9 .comm-fixed-top \uc544\ub798 1px \uc904 (\uba38\ub9ac 103)
   var body = [], n = 0;
   if (f.sel === 'all') {
@@ -17992,7 +17994,7 @@ function chatScreen(inp, factsIn, dataIn) {
   }
   var foot = [{ t: 'inbar', pad: [12, 10, 12, 10], key: f.sel === 'all' ? 'chat.all' : 'chat.room', hint: f.sel === 'all' ? '\uba54\uc2dc\uc9c0\ub97c \uc785\ub825\ud558\uc138\uc694...' : '\uc774 \ub178\uc120 \uc774\uc6a9\uc790\uc5d0\uac8c \ud55c\ub9c8\ub514\u2026', btn: '\uc804\uc1a1', h: 38, inh: 37, bh: 38, bicon: 'M5 3L21 12L5 21L8.5 12Z', ckf: '#121214', r: 18.5, maxlen: f.sel === 'all' ? 200 : 120, fill: 'card', line: 'border2', act: { a: 'call', v: 'ch.send' } }];       // \uc6f9 .chat-inputbar: \uc785\ub825 37 + \ud30c\ub780 \ub3d9\uadf8\ub77c\ubbf8 \u27a4 38 \u00b7 \uc704 1px \uc904 + \uc704\uc544\ub798 10
   foot.unshift({ t: 'divider', pad: [0, 0, 0, 0], c: 'border' });
-  var out = { ok: true, v: 1, screen: 'chat', cover: 'tab', anchor: 'bottom', head: head, body: body, foot: foot, info: { sel: f.sel, n: n, pshare: pshare, pl: chtMyOrder(f.my)[0] || '', echo: { t: 'msg', pad: [12, 0, 12, 10], s: '', time: CHT_PEND_TIME, mine: true } } };
+  var out = { ok: true, v: 1, screen: 'chat', cover: 'tab', anchor: 'bottom', head: head, body: body, foot: foot, info: { sel: f.sel, n: n, pshare: pshare, pcard: pcard, pl: chtMyOrder(f.my)[0] || '', echo: { t: 'msg', pad: [12, 0, 12, 10], s: '', time: CHT_PEND_TIME, mine: true } } };
   var ci = -1; chips.forEach(function (c, k) { if (c.on) ci = k; });
   if (chips.length > 1 && ci >= 0) {                                       // t = \uce78\ub9c8\ub2e4\uc758 \ub2e4\uc74c\u00b7\uc774\uc804(\ub2e4\uc74c \ud654\uba74\uc774 \uc624\uae30 \uc804\uc5d0\ub3c4 \uc774\uc5b4 \ub118\uae34\ub2e4) \u00b7 k = \uc774 \ud654\uba74\uc758 \uce78
     var cn = chips.length, ct = {};
