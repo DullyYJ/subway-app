@@ -6921,7 +6921,7 @@ public class ShellActivity extends Activity {
     }
     /** s549 (1071 점검): 알림을 쓰는 기능을 켰는데 알림 권한이 없으면(안드로이드 13+) 한 번 묻는다 — 첫 [경로 확정] 전에도. */
     private boolean notifWanted() {
-        try { return CmCore.on(store) || !WlCore.items(store).isEmpty() || (kids != null && kids.linked()) || "1".equals(store.get(KidsPush.K_BWREG, "")); } catch (Throwable t) { return false; }
+        try { if ("1".equals(store.get(KidsPush.K_BWREG, ""))) return true; return CmCore.on(store) || !WlCore.items(store).isEmpty() || (kids != null && kids.linked()); } catch (Throwable t) { return false; }      // s554: 커뮤니티 답글 알림을 켠 기기도
     }
     private void notifAskIfWanted() {
         if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED || "1".equals(store.get(ShellCore.K_NOTIFASK, "0")) || !notifWanted()) return;
