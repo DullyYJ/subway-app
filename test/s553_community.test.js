@@ -13,7 +13,7 @@ let sc = chat.chatScreen({ cap: 9, now }, { sel: 'all' }, { g: [['히푸', '오�
 const msgs = sc.body.filter((x) => x.t === 'msg');
 ok(msgs[0].nick === '히푸' && msgs[0].badge === '길동무 친구' && msgs[0].bc === '#0090D2', '캐릭터 글은 이름 + 길동무 친구 표시');
 ok(!msgs[2].badge && msgs[2].nick === '졸린펭귄27' && msgs[2].go === '신고', '이용자 글은 표시 없이 · 신고 단추 그대로');
-ok(msgs[1].nick !== '회식거절마스터' && msgs[1].badge === 'AI', '옛 AI 이름은 예전처럼 호선별 아이디로(기존 동작 유지) · s555 부터 AI 표시');
+ok(msgs[1].nick !== '회식거절마스터' && !msgs[1].badge, '옛 AI 이름은 예전처럼 호선별 아이디로(기존 동작 유지) · s560 표시 끔');
 let sr = chat.chatScreen({ cap: 9, now }, { sel: '2호선' }, { r: [['5', now, '챙', '안녕', '']] });
 ok(sr.body.some((x) => x.t === 'msg' && x.nick === '챙' && x.badge === '길동무 친구'), '노선 방에서도 캐릭터 표시');
 // 투표 카드
