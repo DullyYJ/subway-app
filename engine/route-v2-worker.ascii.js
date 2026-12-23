@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-23s552";
+var ENGINE_VERSION = "route-v2-2026-12-23s553";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -17615,12 +17615,17 @@ function brdPid(p, used) {
   used[id] = 1;
   return id;
 }
+// s553 (\ucee4\ubba4\ub2c8\ud2f0 \ud65c\uc131\ud654 1\ub2e8\uacc4): \uc11c\ubc84 AI \uae00\u00b7\ub313\uae00\uc740 '\uae38\ub3d9\ubb34 \uce5c\uad6c\ub4e4' \uce90\ub9ad\ud130 \uc774\ub984\uc73c\ub85c\ub9cc \ub098\uc628\ub2e4 \u2014 \uc774\ub984 \ub4a4\uc5d0 '\uae38\ub3d9\ubb34 \uce5c\uad6c'\ub97c \ubd99\uc5ec \uc774\uc6a9\uc790 \uae00\uacfc \uad6c\ubcc4\ud558\uace0,
+//   \uce90\ub9ad\ud130 \uae00\uc5d0\ub294 \uc9c0\uc5b4\ub0b8 \uc870\ud68c\uc218\ub97c \ubcf4\uc774\uc9c0 \uc54a\ub294\ub2e4.
+var BRD_FRIENDS = ['\ud788\ud478', '\ucc59', '\ub458\uc211', '\ub450\ub369', '\uc8fd\uc21c', '\ub7ec\ube14', '\ubf40\ud478', '\ub3c5\uc290'];
+function brdFriend(nick) { return BRD_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
+function brdNick(nick) { return brdFriend(nick) ? String(nick).trim() + ' \u00b7 \uae38\ub3d9\ubb34 \uce5c\uad6c' : nick; }
 function brdPostNode(p, pid, f, now) {
   var hide = (!p.cat || p.cat === '\uc7a1\ub2f4' || p.cat === '\uc77c\uc0c1');      // \uc7a1\ub2f4\u00b7\ube48 \ubd84\ub958\ub294 \ub531\uc9c0 \uc228\uae40(\uac8c\uc2dc\ud310\uc740 \ub531\uc9c0 \uc5c6\uc774 \uc81c\ubaa9\ub9cc)
   var cnt = Math.max(p.srv, p.cmts.length);
   var parts = [];                                                 // \uc6f9 .dc-post-meta: \ub2c9\ub124\uc784 \u00b7 (\u23f3 \uc804\uc1a1 \ub300\uae30) \u00b7 \uc2dc\uac04 \u00b7 \ud83d\udc41 \uc870\ud68c \u00b7 \ud83d\udcac \ub313\uae00 \u2014 \uc810(\u00b7)\uc740 \uc571\uc774 border2 \uc0c9\uc73c\ub85c \uadf8\ub9b0\ub2e4
   if (p.pending) parts.push('\u23f3 \uc804\uc1a1 \ub300\uae30');
-  parts.push(brdAgo(p.time, now)); parts.push('\ud83d\udc41 ' + p.views);
+  parts.push(brdAgo(p.time, now)); if (!brdFriend(p.nick)) parts.push('\ud83d\udc41 ' + p.views);
   var kids = [];
   var body = String(p.body || '').replace(/\n{2,}/g, '\n').trim();
   if (body) kids.push({ t: 'text', s: body, size: 13, lh: 1.8, pad: [0, 0, 0, 12] });
@@ -17645,12 +17650,12 @@ function brdPostNode(p, pid, f, now) {
   if (p.cmts.length) {
     kids.push({ t: 'divider', pad: [0, 0, 0, 10] });
     p.cmts.forEach(function (c) {
-      kids.push({ t: 'cmt', pad: [0, 0, 0, 7], nick: c.nick, s: c.text, time: c.time ? brdAgo(c.time, now) : '' });
-      c.replies.forEach(function (r) { kids.push({ t: 'cmt', pad: [0, 0, 0, 7], nick: r.nick, s: r.text, time: r.time ? brdAgo(r.time, now) : '', ind: true }); });
+      kids.push({ t: 'cmt', pad: [0, 0, 0, 7], nick: brdNick(c.nick), s: c.text, time: c.time ? brdAgo(c.time, now) : '' });
+      c.replies.forEach(function (r) { kids.push({ t: 'cmt', pad: [0, 0, 0, 7], nick: brdNick(r.nick), s: r.text, time: r.time ? brdAgo(r.time, now) : '', ind: true }); });
     });
   }
   kids.push({ t: 'inbar', pad: [0, p.cmts.length ? 6 : 0, 0, 0], key: 'c.' + pid.slice(1), hint: '\ub313\uae00 \ub0a8\uae30\uae30', btn: '\ub4f1\ub85d', h: 36, r: 8, maxlen: 200, fill: 'card', line: 'border2', onc: BRD_BLUE, ckf: '#ffffff', act: { a: 'call', v: 'bd.cm.' + p.i, id: p.id, key: 'c.' + pid.slice(1) } });
-  var n = { t: 'post', pad: [14, 0, 14, 8], id: pid, title: p.title, nick: p.nick, mp: parts, cm: cnt > 0 ? cnt : 0, meta: parts.join(' \u00b7 '), kids: kids };
+  var n = { t: 'post', pad: [14, 0, 14, 8], id: pid, title: p.title, nick: brdNick(p.nick), mp: parts, cm: cnt > 0 ? cnt : 0, meta: parts.join(' \u00b7 '), kids: kids };
   if (!hide) { n.cat = p.cat; n.catc = BRD_CAT_COLOR[p.cat] || BRD_OTHER_COLOR; }
   return n;
 }
@@ -17748,6 +17753,12 @@ var CHT_ID_ADJ = ['\uc878\ub9b0', '\ubc30\uace0\ud508', '\uc9c0\uce5c', '\uc2e0\
   '\ucee4\ud53c\ub9c8\uc2e0', '\ub3c4\uc2dc\ub77d\uc2fc', '\uc6b0\uc0b0\ub4e0', '\ud328\ub529\uc785\uc740', '\uc774\uc5b4\ud3f0\ub080', '\ucc45\uc77d\ub294', '\uac8c\uc784\ud558\ub294', '\uc74c\uc545\ub4e3\ub294', '\ucc3d\ubc16\ubcf4\ub294', '\uc190\uc7a1\uc774\uc7a1\uc740', '\uac00\ubc29\uba58', '\ub9c8\uc2a4\ud06c\uc4f4', '\ubaa8\uc790\uc4f4', '\uc548\uacbd\uc4f4', '\uc6b4\ub3d9\ud558\ub294', '\uc0b0\ucc45\ud558\ub294', '\uc6c3\ub294', '\ud22c\ub35c\ub300\ub294', '\uafc8\uafb8\ub294', '\uae30\ub2e4\ub9ac\ub294'];
 var CHT_ID_NOUN = ['\uc9c1\uc7a5\uc778', '\ub300\ud559\uc0dd', '\uc2b9\uac1d', '\uacf0\ub3cc\uc774', '\uc5ec\uc6b0', '\uace0\uc591\uc774', '\ub2e4\ub78c\uc950', '\ud3ad\uadc4', '\ub108\uad6c\ub9ac', '\ud584\uc2a4\ud130', '\ud1a0\ub07c', '\uac70\ubd81\uc774', '\uace0\ub798', '\ubd80\uc5c9\uc774', '\ub450\ub354\uc9c0', '\ucf54\uc54c\ub77c', '\ud310\ub2e4', '\uc218\ub2ec', '\uc624\ub9ac', '\ucc38\uc0c8',
   '\uac15\uc544\uc9c0', '\uc0ac\uc2b4', '\ub77c\ucfe4', '\ud558\ub9c8', '\uae30\ub9b0', '\uc54c\ud30c\uce74', '\ucffc\uce74', '\ub3cc\uace0\ub798', '\ubcd1\uc544\ub9ac', '\uace0\uc2b4\ub3c4\uce58', '\ubbf8\uc5b4\ucea3', '\uce58\ud0c0', '\uc624\uc18c\ub9ac', '\uccad\uc124\ubaa8', '\ubb3c\uac1c', '\ube44\ubc84', '\uc591', '\uc5fc\uc18c', '\ub2f9\ub098\uadc0', '\uc8fc\ubbfc'];
+// s553 (YJ 2026-12-23 "1,2,3 \ub2e4 \ud55c\ubc88\uc5d0" \u2014 \ucee4\ubba4\ub2c8\ud2f0 \ud65c\uc131\ud654 1\ub2e8\uacc4): \uc11c\ubc84\uac00 \ucc44\uc6b0\ub358 AI \uae00\uc740 \uc774\uc81c '\uae38\ub3d9\ubb34 \uce5c\uad6c\ub4e4' \uce90\ub9ad\ud130 8\uba85\uc758 \uc774\ub984\uc73c\ub85c\ub9cc \ub098\uc628\ub2e4.
+//   \uc0ac\ub78c\uc778 \ucc99\ud558\ub294 \uc774\ub984 \ub300\uc2e0 \uce90\ub9ad\ud130 \uc774\ub984 + '\uae38\ub3d9\ubb34 \uce5c\uad6c' \ud45c\uc2dc\ub97c \ubd99\uc5ec \uc2e4\uc81c \uc774\uc6a9\uc790 \uae00\uacfc \uad6c\ubcc4\ub418\uac8c \uadf8\ub9b0\ub2e4(\uc11c\ubc84\ub294 \uc774 \uc774\ub984\uc744 \uc774\uc6a9\uc790 \uc544\uc774\ub514\ub85c \ubabb \uc4f0\uac8c \ub9c9\ub294\ub2e4).
+var CHT_FRIENDS = ['\ud788\ud478', '\ucc59', '\ub458\uc211', '\ub450\ub369', '\uc8fd\uc21c', '\ub7ec\ube14', '\ubf40\ud478', '\ub3c5\uc290'];
+var CHT_FRIEND_BADGE = '\uae38\ub3d9\ubb34 \uce5c\uad6c', CHT_FRIEND_COLOR = '#0090D2';
+function chtFriend(nick) { return CHT_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
+function chtFriendMark(n, nick) { n.nick = String(nick).trim(); n.badge = CHT_FRIEND_BADGE; n.bc = CHT_FRIEND_COLOR; return n; }
 function chtLineNick(line, nick) {
   var pi = CHT_PERSONAS.indexOf(nick), li = CHT_KNOWN.indexOf(line);
   if (pi < 0 || li < 0) return nick;
@@ -17893,7 +17904,7 @@ function chtMsgG(a, f) {
   if (!text || (gid && f.hid[gid])) return null;
   var line = chtStr(a[4], 20), ts = Number(a[2]) || 0, mine = a[3] === 1 || a[3] === true;
   var n = { t: 'msg', pad: [12, 0, 12, 10], s: text, time: chtTime(ts, f.tzo) };
-  if (mine) n.mine = true; else { n.nick = chtLineNick(line, chtStr(a[0], 40) || '\uc775\uba85'); if (gid) { n.go = '\uc2e0\uace0'; n.act = { a: 'call', v: 'ch.x.g', id: gid }; } }           // \uc804\uccb4 \ubc29: \uc544\uc774\ub514 \uc55e\uc758 (\ud638\uc120) \ud45c\uae30\ub294 \uc5c6\uc574\ub2e4(YJ 10-29) \u2014 \uc544\uc774\ub514\uac00 \ud638\uc120\ub9c8\ub2e4 \ub2ec\ub77c \uad6c\ubd84\ub41c\ub2e4
+  if (mine) n.mine = true; else { var gn = chtStr(a[0], 40); if (chtFriend(gn)) chtFriendMark(n, gn); else n.nick = chtLineNick(line, gn || '\uc775\uba85'); if (gid) { n.go = '\uc2e0\uace0'; n.act = { a: 'call', v: 'ch.x.g', id: gid }; } }           // \uc804\uccb4 \ubc29: \uc544\uc774\ub514 \uc55e\uc758 (\ud638\uc120) \ud45c\uae30\ub294 \uc5c6\uc574\ub2e4(YJ 10-29) \u2014 \uc544\uc774\ub514\uac00 \ud638\uc120\ub9c8\ub2e4 \ub2ec\ub77c \uad6c\ubd84\ub41c\ub2e4
   return { ts: ts, node: n };
 }
 function chtMsgR(a, i, f) {
@@ -17902,11 +17913,41 @@ function chtMsgR(a, i, f) {
   if (!text || f.hid[id]) return null;
   var ts = Number(a[1]) || 0, nick = chtStr(a[2], 40) || '\uc775\uba85', mine = !!(f.me && nick === f.me), kind = chtStr(a[4], 10);
   var n = { t: 'msg', pad: [12, 0, 12, 10], s: text, time: chtTime(ts, f.tzo) };
-  if (mine) n.mine = true; else { n.nick = chtLineNick(f.sel, nick); n.go = '\uc2e0\uace0'; n.act = { a: 'call', v: 'ch.x.' + i, id: id }; }
+  if (mine) n.mine = true; else { if (chtFriend(nick)) chtFriendMark(n, nick); else n.nick = chtLineNick(f.sel, nick); n.go = '\uc2e0\uace0'; n.act = { a: 'call', v: 'ch.x.' + i, id: id }; }
   if (kind === 'delay') { n.badge = '\uc9c0\uc5f0'; n.bc = '#ff453a'; } else if (kind === 'crowd') { n.badge = '\ud63c\uc7a1'; n.bc = '#ff9f0a'; }
   return { ts: ts, i: i, node: n };
 }
 
+// s553 (\ucee4\ubba4\ub2c8\ud2f0 \ud65c\uc131\ud654 2\u00b73\ub2e8\uacc4): '\uc804\uccb4' \ubc29 \uc704\uc5d0 \uc624\ub298\uc758 \ud22c\ud45c \uce74\ub4dc. \uc9c8\ubb38\uc740 \uc11c\ubc84(board-writer /poll)\uac00 \ub0a0\ub9c8\ub2e4 \uc815\ud558\uace0 \uce90\ub9ad\ud130 \ud55c \uba85\uc774 \uc9c4\ud589\ud55c\ub2e4.
+//   d.poll = { day, host, q, opts:[2~4], n:[\ud45c \uc218\u2026], mine(\ub0b4\uac00 \uace0\ub978 \ubc88\ud638, \uc548 \uace8\ub790\uc73c\uba74 -1) } \u2014 \uc571\uc774 \ubc1b\uc544 \uadf8\ub300\ub85c \uc2e4\uc5b4 \uc900\ub2e4(\uc0c8 \uc571\ub9cc \uc2e3\ub294\ub2e4).
+//   \uace0\ub974\uae30 \uc804: \ubcf4\uae30 \ub2e8\ucd94(pl.v.N) \u00b7 \uace0\ub978 \ub4a4: \ubcf4\uae30\ub9c8\ub2e4 \ube44\uc728, \ub0b4\uac00 \uace0\ub978 \uce78 \uac15\uc870 + [\uacb0\uacfc \uacf5\uc720\ud558\uae30](pl.share). \uacc4\uc0b0(\ube44\uc728)\uc740 \uc5d4\uc9c4\uc774 \ud55c\ub2e4.
+var CHT_STORE_URL = 'https://play.google.com/store/apps/details?id=com.dullyyj.subway';
+var CHT_POLL_COLOR = { fill: 'rgba(0,144,210,.10)', line: 'rgba(0,144,210,.35)' };
+function chtPoll(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  var q = chtStr(p.q, 80).trim(), host = chtStr(p.host, 10).trim(), opts = [];
+  if (!q || !Array.isArray(p.opts)) return null;
+  p.opts.slice(0, 4).forEach(function (o) { var t = chtStr(o, 14).trim(); if (t) opts.push(t); });
+  if (opts.length < 2) return null;
+  var ns = opts.map(function (o, k) { var v = Math.floor(Number(Array.isArray(p.n) ? p.n[k] : 0)); return v > 0 ? v : 0; });
+  var tot = ns.reduce(function (a, b) { return a + b; }, 0), mine = Math.floor(Number(p.mine));
+  if (!(mine >= 0 && mine < opts.length)) mine = -1;
+  var title = '\uc624\ub298\uc758 \ud22c\ud45c' + (chtFriend(host) ? ' \u00b7 ' + host : '');
+  var out = [{ t: 'box', pad: [12, 6, 12, 0], ip: [11, 8, 11, 8], s: title + '\n' + q, hl: [[0, title.length]], size: 12.5, lh: 1.5, color: 'text', fill: CHT_POLL_COLOR.fill, line: CHT_POLL_COLOR.line, r: 10 }];
+  var items = opts.map(function (o, k) {
+    if (mine < 0) return { label: o, fill: 'card2', line: 'border2', tc: 'text', act: { a: 'call', v: 'pl.v.' + k } };
+    var pc = tot > 0 ? Math.round(ns[k] * 100 / tot) : 0, on = k === mine;
+    return { label: o + ' ' + pc + '%', on: on, fill: on ? 'gold' : 'card2', line: on ? 'gold' : 'border2', tc: on ? '#121214' : 'sub', act: { a: 'call', v: on ? 'pl.share' : 'pl.v.' + k } };
+  });
+  out.push({ t: 'btnrow', pad: [12, 6, 12, 0], gap: 6, h: 32, eq: true, bsize: 12.5, r: 9, items: items });
+  out.share = '';
+  if (mine >= 0) out.share = '[\uae38\ub3d9\ubb34 \uc624\ub298\uc758 \ud22c\ud45c] ' + q + '\n' + opts.map(function (o, k) { return o + ' ' + (tot > 0 ? Math.round(ns[k] * 100 / tot) : 0) + '%'; }).join(' \u00b7 ') + ' (\ucc38\uc5ec ' + tot + '\uba85)\n\ub0b4 \uc120\ud0dd: ' + opts[mine] + '\n\n\ucd9c\ud1f4\uadfc\uae38 \uce5c\uad6c \uae38\ub3d9\ubb34\uc5d0\uc11c \uac19\uc774 \ud22c\ud45c\ud574\uc694\n' + CHT_STORE_URL;
+  if (mine >= 0) out.push({ t: 'btnrow', pad: [12, 6, 12, 2], gap: 6, h: 28, bsize: 12, r: 8, items: [
+    { label: '\ucc38\uc5ec ' + tot + '\uba85', fill: 'card', line: 'card', tc: 'sub', act: { a: 'call', v: 'pl.none' } },
+    { label: '\uacb0\uacfc \uacf5\uc720\ud558\uae30', right: true, fill: 'card2', line: 'border2', tc: 'text', act: { a: 'call', v: 'pl.share' } }
+  ] });
+  return out;
+}
 function chatScreen(inp, factsIn, dataIn) {
   inp = inp || {};
   if (!(Number(inp.cap) >= 6)) return { ok: false, error: 'cap' };
@@ -17921,6 +17962,9 @@ function chatScreen(inp, factsIn, dataIn) {
   });
   var head = [{ t: 'chips', pad: [14, 0, 14, 2], gap: 6, h: 31, fs: 12.5, px: 15, onc: 'gold', onfg: '#ffffff', offb: 'border2', offt: 'text', items: chips }];       // \uc6f9 .chat-line-chip: 12.5px \u00b7 \ub192\uc774 31 \u00b7 \uc544\ub798 2
   if (!f.mine.length) head.push({ t: 'text', s: '\ud83d\udccd \ub0b4\uac00 \ud0c4 \ub178\uc120\uc740 \uc55e\uc5d0 \ud45c\uc2dc\ub3fc\uc694', size: 11, color: 'sub', lh: 1.4, pad: [16, 3, 16, 2] });
+  var poll = f.sel === 'all' ? chtPoll(d.poll) : null;
+  if (poll) poll.forEach(function (x) { head.push(x); });
+  var pshare = poll && poll.share ? poll.share : '';
   head.push({ t: 'divider', pad: [0, f.mine.length ? 6 : 4, 0, 0], c: 'border' });                    // \uc6f9 .comm-fixed-top \uc544\ub798 1px \uc904 (\uba38\ub9ac 103)
   var body = [], n = 0;
   if (f.sel === 'all') {
@@ -17948,7 +17992,7 @@ function chatScreen(inp, factsIn, dataIn) {
   }
   var foot = [{ t: 'inbar', pad: [12, 10, 12, 10], key: f.sel === 'all' ? 'chat.all' : 'chat.room', hint: f.sel === 'all' ? '\uba54\uc2dc\uc9c0\ub97c \uc785\ub825\ud558\uc138\uc694...' : '\uc774 \ub178\uc120 \uc774\uc6a9\uc790\uc5d0\uac8c \ud55c\ub9c8\ub514\u2026', btn: '\uc804\uc1a1', h: 38, inh: 37, bh: 38, bicon: 'M5 3L21 12L5 21L8.5 12Z', ckf: '#121214', r: 18.5, maxlen: f.sel === 'all' ? 200 : 120, fill: 'card', line: 'border2', act: { a: 'call', v: 'ch.send' } }];       // \uc6f9 .chat-inputbar: \uc785\ub825 37 + \ud30c\ub780 \ub3d9\uadf8\ub77c\ubbf8 \u27a4 38 \u00b7 \uc704 1px \uc904 + \uc704\uc544\ub798 10
   foot.unshift({ t: 'divider', pad: [0, 0, 0, 0], c: 'border' });
-  var out = { ok: true, v: 1, screen: 'chat', cover: 'tab', anchor: 'bottom', head: head, body: body, foot: foot, info: { sel: f.sel, n: n, pl: chtMyOrder(f.my)[0] || '', echo: { t: 'msg', pad: [12, 0, 12, 10], s: '', time: CHT_PEND_TIME, mine: true } } };
+  var out = { ok: true, v: 1, screen: 'chat', cover: 'tab', anchor: 'bottom', head: head, body: body, foot: foot, info: { sel: f.sel, n: n, pshare: pshare, pl: chtMyOrder(f.my)[0] || '', echo: { t: 'msg', pad: [12, 0, 12, 10], s: '', time: CHT_PEND_TIME, mine: true } } };
   var ci = -1; chips.forEach(function (c, k) { if (c.on) ci = k; });
   if (chips.length > 1 && ci >= 0) {                                       // t = \uce78\ub9c8\ub2e4\uc758 \ub2e4\uc74c\u00b7\uc774\uc804(\ub2e4\uc74c \ud654\uba74\uc774 \uc624\uae30 \uc804\uc5d0\ub3c4 \uc774\uc5b4 \ub118\uae34\ub2e4) \u00b7 k = \uc774 \ud654\uba74\uc758 \uce78
     var cn = chips.length, ct = {};
@@ -23042,7 +23086,7 @@ async function handleScreenTalk(request) {
 //        \ud589\ub3d9 \uc774\ub984: dl.ok \u00b7 dl.no(perm \u00b7 exit \u00b7 report) \u00b7 dl.copy \u00b7 dl.clear \u00b7 dl.close(diag). \ud750\ub9b0 \uacf3\uc744 \ub204\ub974\uba74 dlg.tap(perm \ub9cc dl.no).
 var DLG_CAP = 16;
 var RLOAD_CAP = 19;           // rload(\uacbd\ub85c \ud0d0\uc0c9 \ub85c\ub529)\ub294 runner \ub178\ub4dc\ub97c \uc544\ub294 \uc571(CAP 19)\ubd80\ud130 \u2014 \uc61b \uc571\uc740 kind \ub97c \ubab0\ub77c \uadf8\ub0e5 \uc4f0\uc9c0 \uc54a\ub294\ub2e4
-var DLG_KINDS = { perm: 1, diag: 1, pop: 1, exit: 1, report: 1, walk: 1, rload: 1, bpick: 1, reco: 1, offroute: 1, shopgo: 1, wpick: 1 };
+var DLG_KINDS = { perm: 1, diag: 1, pop: 1, exit: 1, report: 1, walk: 1, rload: 1, bpick: 1, reco: 1, offroute: 1, shopgo: 1, wpick: 1, mood: 1 };
 var DLG_MAXLINES = 600, DLG_CHUNK = 1700;
 var DLG_EMOJI = /[\u2600-\u27bf\u2b00-\u2bff\ufe0f\u200d]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g;
 
@@ -23361,6 +23405,39 @@ function dlgShopgo(f) {
   };
 }
 
+// s553 (YJ 2026-12-23 \ucee4\ubba4\ub2c8\ud2f0 \ud65c\uc131\ud654 2\ub2e8\uacc4 \u2014 '\ucd9c\ud1f4\uadfc\uae38 \ud55c \uc904'): \uc548\ub0b4\uac00 \ub3c4\ucc29\uc73c\ub85c \ub05d\ub09c \ub4a4 \ud55c \ubc88 \ubb3b\ub294 \uce74\ub4dc. \ud558\ub098\ub97c \ub204\ub974\uba74 \uadf8 \ud55c \uc904\uc774 \ucee4\ubba4\ub2c8\ud2f0 '\uc804\uccb4' \ubc29\uc5d0
+//   \ub0b4 \uc544\uc774\ub514\ub85c \uc62c\ub77c\uac04\ub2e4(\uc571\uc774 info.items[N] \uae00\uc744 \ubcf4\ub0b8\ub2e4). \ucd9c\uadfc \u00b7 \ud1f4\uadfc \u00b7 \uadf8 \ubc16\uc758 \uc2dc\uac04\ub300\uc640 \uc26c\ub294 \ub0a0\uc740 \uc5d4\uc9c4\uc774 \uc815\ud55c\ub2e4(f.at = \ub3c4\ucc29 \uc2dc\uac01 ms, f.rest = \uc26c\ub294 \ub0a0\uc774\uba74 1).
+//   \ub2e8\ucd94: dl.bp.N(N \ubc88\uc9f8 \ud55c \uc904) \u00b7 dl.no(\uac74\ub108\ub6f0\uae30). \uadf8\ub9bc\ub9d0\uc740 \uc4f0\uc9c0 \uc54a\ub294\ub2e4.
+var MOOD_SETS = {
+  am: { q: '\uc624\ub298 \ucd9c\uadfc\uae38 \uc5b4\ub560\uc5b4\uc694?', o: ['\uad1c\ucc2e\uc558\uc5b4\uc694', '\uc9c0\uc625\ucca0\uc774\uc5c8\uc5b4\uc694', '\uc9c0\uac01\ud560 \ubed4\ud588\uc5b4\uc694'], p: '\ucd9c\uadfc\uae38 ' },
+  pm: { q: '\uc624\ub298 \ud1f4\uadfc\uae38 \uc5b4\ub560\uc5b4\uc694?', o: ['\ubb34\ub09c\ud588\uc5b4\uc694', '\uc9c0\uc625\ucca0\uc774\uc5c8\uc5b4\uc694', '\uc774\uc81c \uc26c\ub7ec \uac00\uc694'], p: '\ud1f4\uadfc\uae38 ' },
+  etc: { q: '\uc624\ub298 \uc774\ub3d9\uc740 \uc5b4\ub560\uc5b4\uc694?', o: ['\ud3b8\ud588\uc5b4\uc694', '\ubd90\ubcd0\uc5b4\uc694', '\uc624\ub798 \uac78\ub838\uc5b4\uc694'], p: '\uc624\ub298 \uc774\ub3d9 ' }
+};
+function moodSlot(at, rest) {
+  var m = Math.floor(Number(at) / 60000) + 540; m = ((m % 1440) + 1440) % 1440;
+  var dow = new Date(Number(at) + 9 * 3600000).getUTCDay();
+  if (rest || dow === 0 || dow === 6) return 'etc';
+  if (m >= 5 * 60 && m < 11 * 60) return 'am';
+  if (m >= 16 * 60 && m < 22 * 60) return 'pm';
+  return 'etc';
+}
+function dlgMood(f) {
+  var at = Number(f.at) > 0 ? Number(f.at) : Date.now(), slot = moodSlot(at, !!Number(f.rest)), set = MOOD_SETS[slot];
+  var no = { a: 'call', v: 'dl.no' };
+  var head = [
+    { t: 'text', pad: [22, 24, 22, 6], s: set.q, size: 17, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, 16], s: "\ud558\ub098\ub97c \ub204\ub974\uba74 \ucee4\ubba4\ub2c8\ud2f0 '\uc804\uccb4' \ubc29\uc5d0 \ub0b4 \uc544\uc774\ub514\ub85c \ud55c \uc904\uc774 \uc62c\ub77c\uac00\uc694. \uae38\ub3d9\ubb34 \uce5c\uad6c\uac00 \ub2f5\ud574 \uc904 \uac70\uc608\uc694.", size: 13, lh: 1.6, color: 'sub' }
+  ];
+  set.o.forEach(function (o, k) {
+    head.push({ t: 'btnrow', pad: [22, 0, 22, 8], gap: 0, h: 44, eq: true, bsize: 15, r: 11, items: [{ label: o, fill: 'card2', line: 'border', tc: 'text', act: { a: 'call', v: 'dl.bp.' + k } }] });
+  });
+  head.push({ t: 'btnrow', pad: [22, 4, 22, 20], gap: 0, h: 40, eq: true, bsize: 14, r: 11, items: [{ label: '\uac74\ub108\ub6f0\uae30', fill: 'card', line: 'card', tc: 'sub', act: no }] });
+  return {
+    dlg: { w: 320, maxh: 0.9, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: no }, bg: 'card',
+    head: head, body: [{ t: 'spacer', h: 0 }], foot: null,
+    info: { slot: slot, items: set.o.map(function (o) { return { s: set.p + o }; }) }
+  };
+}
 function dialogScreen(inp, f) {
   inp = inp || {};
   if (!(Number(inp.cap) >= DLG_CAP)) return { ok: false, error: 'cap' };
@@ -23368,7 +23445,7 @@ function dialogScreen(inp, f) {
   var kind = dlgStr(f.kind, 10);
   if (!DLG_KINDS[kind]) return { ok: false, error: 'kind' };
   if (kind === 'rload' && !(Number(inp.cap) >= RLOAD_CAP)) return { ok: false, error: 'cap' };
-  var d = kind === 'perm' ? dlgPerm() : (kind === 'report' ? dlgReport() : kind === 'exit' ? dlgExit() : (kind === 'diag' ? dlgDiag(f) : (kind === 'walk' ? dlgWalk(f) : (kind === 'rload' ? dlgRload() : (kind === 'bpick' ? dlgBpick(f) : kind === 'wpick' ? dlgWpick(f) : (kind === 'reco' ? dlgReco(f) : (kind === 'shopgo' ? dlgShopgo(f) : kind === 'offroute' ? dlgOff(f) : dlgPop(f))))))));
+  var d = kind === 'perm' ? dlgPerm() : (kind === 'report' ? dlgReport() : kind === 'exit' ? dlgExit() : (kind === 'diag' ? dlgDiag(f) : (kind === 'walk' ? dlgWalk(f) : (kind === 'rload' ? dlgRload() : (kind === 'bpick' ? dlgBpick(f) : kind === 'wpick' ? dlgWpick(f) : (kind === 'reco' ? dlgReco(f) : (kind === 'shopgo' ? dlgShopgo(f) : kind === 'mood' ? dlgMood(f) : kind === 'offroute' ? dlgOff(f) : dlgPop(f))))))));
   var out = { ok: true, v: 1, screen: kind === 'walk' ? 'walk' : 'dlg', bg: d.bg, head: d.head, body: d.body, info: d.info };
   if (d.dlg) out.dlg = d.dlg;
   if (d.foot) out.foot = d.foot;
