@@ -52,7 +52,55 @@ public final class KidsPush extends FirebaseMessagingService {
             st.put(K_FT, tk == null ? "" : tk);
             st.put(K_FTSENT, "");
             if (st.get("kid.id", "").length() > 0) upload(st);
+            st.put(K_BWSENT, "");
+            if ("1".equals(st.get(K_BWREG, ""))) bwUpload(st);                       // s554: 커뮤니티 답글 알림을 켜 둔 기기면 새 토큰을 다시 맡긴다
         } catch (Throwable ignored) { }
+    }
+
+    // ── s554 (YJ "빠진것도 해줘"): 커뮤니티 답글 알림 — 내 게시글에 댓글이 달리거나, 내가 보낸 한마디에 길동무 친구가 답하면 알림 ──
+    //   글 · 댓글 · 대화를 처음 남길 때 이 기기의 알림 토큰을 게시판 서버(board-writer /push/reg)에 '글 주인 키'와 함께 맡긴다(서버는 키의 해시만 둔다).
+    //   무엇을 알릴지(제목 · 글)는 서버가 정해 데이터 메시지(k = bw 게시판 댓글 · bwc 대화 답)로 보낸다. 커뮤니티 화면을 보고 있으면 알림은 생략.
+    static final String K_BWREG = "bw.push", K_BWSENT = "bw.ftsent", CH_BW = "bw_reply";
+    static void bwStart(final Context c, final ShellCore.Store st, final String ownerKey) {
+        if (ownerKey == null || ownerKey.length() < 16) return;
+        st.put(K_BWREG, "1");
+        try {
+            FirebaseMessaging.getInstance().getToken().addOnSuccessListener(new com.google.android.gms.tasks.OnSuccessListener<String>() {
+                @Override public void onSuccess(String tk) { if (tk != null && tk.length() > 20) { st.put(K_FT, tk); bwUpload(st); } }
+            });
+        } catch (Throwable ignored) { /* Firebase 설정이 없으면 알림만 건너뛴다 */ }
+    }
+    static void bwUpload(final ShellCore.Store st) {
+        final String tk = st.get(K_FT, ""), ok = st.get(BoardCore.K_OWNER, "");
+        if (tk.length() == 0 || ok.length() < 16 || tk.equals(st.get(K_BWSENT, ""))) return;
+        new Thread(new Runnable() {
+            @Override public void run() {
+                NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/push/reg", "{\"owner_key\":" + ShellCore.q(ok) + ",\"ft\":" + ShellCore.q(tk) + "}", 8000);
+                if (r.status == 200 && r.body != null && r.body.contains("\"ok\":true")) st.put(K_BWSENT, tk);
+            }
+        }, "bw-ft").start();
+    }
+    static void bwShow(Context c, Map<String, String> d) {
+        String k = d.get("k"), body = d.get("body");
+        if (body == null || body.length() == 0) return;
+        String front = ShellActivity.frontScreen;
+        if ("bw".equals(k) && ShellCore.S_BOARD.equals(front)) return;                 // 게시판을 보고 있으면 이미 보인다
+        if ("bwc".equals(k) && ShellCore.S_CHAT.equals(front)) return;                 // 대화방을 보고 있으면 이미 보인다
+        NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (nm == null) return;
+        if (Build.VERSION.SDK_INT >= 26) {
+            NotificationChannel ch = new NotificationChannel(CH_BW, "커뮤니티 답글", NotificationManager.IMPORTANCE_DEFAULT);
+            ch.setDescription("내 글에 댓글이 달리거나 길동무 친구가 답하면 알려요");
+            nm.createNotificationChannel(ch);
+        }
+        Intent it = LaunchKey.tag(c, new Intent(c, ShellActivity.class)).setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_CLEAR_TOP).putExtra("bw_open", "bwc".equals(k) ? "chat" : "board");
+        String tag = d.get("tag") == null ? "bw" : d.get("tag");
+        PendingIntent pi = PendingIntent.getActivity(c, 7801 + (tag.hashCode() & 0xffff), it, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH_BW) : new Notification.Builder(c);
+        b.setCategory(Notification.CATEGORY_SOCIAL).setSmallIcon(android.R.drawable.ic_dialog_email)
+                .setContentTitle(d.get("title") == null || d.get("title").length() == 0 ? "길동무 커뮤니티" : d.get("title")).setContentText(body)
+                .setStyle(new Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(pi).setWhen(System.currentTimeMillis());
+        try { nm.notify(tag, 7801, b.build()); } catch (Throwable ignored) { }
     }
 
     @Override public void onMessageReceived(RemoteMessage m) {
@@ -61,6 +109,7 @@ public final class KidsPush extends FirebaseMessagingService {
             if (d == null || d.isEmpty()) return;
             KidsHub h = hub;
             String k = d.get("k");
+            if ("bw".equals(k) || "bwc".equals(k)) { bwShow(getApplicationContext(), d); return; }      // s554: 커뮤니티 답글(가족 알림과 따로)
             if ("wear".equals(k)) {                                            // s412: 가족구성원이 꾸민 모습 — 알림 없이 조용히. 앱이 떠 있으면 장면에 바로, 아니면 폰에 남겨 다음에 켤 때 바로 보이게
                 String ww = d.get("w"), wc = d.get("cid");
                 if (h != null) h.onWearPush(wc, ww);

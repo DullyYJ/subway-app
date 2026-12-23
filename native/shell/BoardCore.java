@@ -306,6 +306,8 @@ public final class BoardCore {
     // ── 서버 본문 ──
     public static String reportBody(String id) { return "{\"post_id\":" + ShellCore.q(id) + "}"; }
     public static String deleteBody(String id, String owner) { return "{\"post_id\":" + ShellCore.q(id) + ",\"owner_key\":" + ShellCore.q(owner) + "}"; }
+    /** s554: 댓글 쓴 기기의 글 주인 키 — 내 글에 내가 단 댓글은 알림을 보내지 않게(서버는 해시만 비교한다). */
+    public static String commentBody(String id, String nick, String text, String ownerKey) { String b = commentBody(id, nick, text); return ownerKey == null || ownerKey.length() < 16 ? b : b.substring(0, b.length() - 1) + ",\"owner_key\":" + ShellCore.q(ownerKey) + "}"; }
     public static String commentBody(String id, String nick, String text) { return "{\"post_id\":" + ShellCore.q(id) + ",\"nick\":" + ShellCore.q(nick) + ",\"body\":" + ShellCore.q(text) + "}"; }
     public static String postBody(String nick, String title, String body, String cat, String owner) {
         return "{\"nick\":" + ShellCore.q(nick) + ",\"title\":" + ShellCore.q(title) + ",\"body\":" + ShellCore.q(body) + ",\"cat\":" + ShellCore.q(cat) + ",\"owner_key\":" + ShellCore.q(owner) + "}";

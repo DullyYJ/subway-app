@@ -301,6 +301,8 @@ public final class ChatCore {
     public String roomUrl(String line) { return ShellCore.BOARD_BASE + "/lroom?line=" + ShellCore.enc(line) + "&since=" + (sinceR.containsKey(line) ? sinceR.get(line) : 0); }
     public static String noticesUrl() { return ShellCore.BASE + "/line-notices"; }
     public static String sendBody(String nick, String text, String line) { return "{\"nick\":" + ShellCore.q(nick) + ",\"text\":" + ShellCore.q(text) + ",\"line\":" + ShellCore.q(line) + "}"; }
+    /** s554: 글 주인 키를 함께 — 길동무 친구가 답하면 이 기기로 답글 알림을 보낼 수 있게(서버는 키의 해시만 쓴다). */
+    public static String sendBody(String nick, String text, String line, String ownerKey) { String b = sendBody(nick, text, line); return ownerKey == null || ownerKey.length() < 16 ? b : b.substring(0, b.length() - 1) + ",\"owner_key\":" + ShellCore.q(ownerKey) + "}"; }
     /** 전체 방 글 id 는 노선 방 글이면 'L123' — 서버(/lreport)는 숫자만 받는다. 숫자가 아닌 옛 글은 서버에 올리지 않는다(이 기기에서 숨김·차단만). */
     public static String reportBody(String id) { String n = id != null && id.startsWith("L") ? id.substring(1) : id; return "{\"id\":" + ShellCore.q(n) + "}"; }
     public static boolean reportable(String id) { String n = id != null && id.startsWith("L") ? id.substring(1) : id; return n != null && n.length() > 0 && n.matches("[0-9]{1,18}"); }

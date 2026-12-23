@@ -47,6 +47,8 @@ public class ShellActivity extends Activity {
     private KidsHub kids;                                  // 길동무 패밀리 연동(부모 쪽): 연결된 부모에게만 켜진다 — 연결 전에는 아무것도 하지 않는다
     private float dpr = 1f;
     private String[] slots = new String[0];            // 지금 탭의 화면 칸들(위 → 아래)
+    /** s554: 지금 앞에 보이는 본문 화면(게시판 · 대화 …) — 답글 알림(KidsPush.bwShow)이 보고 있는 화면이면 알림을 생략한다. 앱이 뒤로 가면 빈 글. */
+    static volatile String frontScreen = "";
     private final int[] seq = new int[2];              // 칸마다 가장 새 요청 번호(늦게 온 옛 답은 버린다)
     private int seqTabs = 0, seqHdr = 0;
     // ── 디바운스 · 연타 막기 · SWR 보관함(s132) — 입력이 멈춘 뒤 한 번만 통신하고, 같은 요청은 지난 결과를 먼저 보인다 ──
@@ -315,9 +317,11 @@ public class ShellActivity extends Activity {
         applyTheme();
         restoreRideCard();
         showTab(ShellCore.currentTab(store));
-        KidsPush.start(this, store);                                  // 연결을 시도한 적 있는 기기만: 푸시 토큰을 가족 엔진에 맡긴다(없으면 아무 일도 안 한다)
+        KidsPush.start(this, store);
+        if ("1".equals(store.get(KidsPush.K_BWREG, ""))) KidsPush.bwUpload(store);        // s554: 답글 알림을 켠 기기 — 토큰이 바뀌었으면 다시 맡긴다(같으면 아무 일도 안 한다)                                  // 연결을 시도한 적 있는 기기만: 푸시 토큰을 가족 엔진에 맡긴다(없으면 아무 일도 안 한다)
         kids.tabsChanged = new Runnable() { @Override public void run() { kidsTabsRedraw(); } };
         kidsDeepLink(getIntent());
+        bwLaunch(getIntent());
         final boolean kidsStart = kids.mode() || (b == null && (kids.wantStart() || kidsPushLaunch(getIntent())));
         if (kidsStart) main.post(new Runnable() { @Override public void run() { if (kids != null) { kids.open(false); kidsTabsEnsure(); } } });          // 설정에서 '가족 화면으로 시작'을 켠 부모는 앱을 열자마자 가족 화면
         loadHdr();
@@ -373,6 +377,7 @@ public class ShellActivity extends Activity {
         widgetLaunch(); briefLaunch(); prepLaunch(it);
         if (kidsPushLaunch(it) && kids != null && !kids.isOpen()) kids.open(true);        // 가족 알림을 눌러 들어왔다 — 가족 화면으로
         kidsDeepLink(it);
+        bwLaunch(it);
     }
     /** 가족구성원 폰 QR 을 카메라로 찍어 열린 링크(gildongmu-kids://pair?k=…)면 곧바로 연결한다. */
     private void kidsDeepLink(Intent it) {
@@ -529,8 +534,8 @@ public class ShellActivity extends Activity {
         } catch (Throwable t) { /* 못 읽으면 이전 값 */ }
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
-    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
-    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); super.onPause(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); frontScreen = slots.length > 0 ? slots[slots.length - 1] : ""; RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
+    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); frontScreen = ""; super.onPause(); }
 
     private View sbStripV;
     private Object backCb;
@@ -671,6 +676,7 @@ public class ShellActivity extends Activity {
         ScreenCore.famChip = 0;                                                         // 커뮤니티의 '가족대화' 칩은 없앴다
         shownJson.remove(head); shownKey.remove(head);
         slots = ShellCore.slotsOf(store, tab);
+        frontScreen = resumed && slots.length > 0 ? slots[slots.length - 1] : "";
         head.setVisibility(slots.length > 1 ? View.VISIBLE : View.GONE);
         loadTabs(tab);
         if ("map".equals(tab)) seedMapLoc();
@@ -2364,7 +2370,7 @@ public class ShellActivity extends Activity {
             case ChatCore.R_SEND: {
                 if (!ugcOk()) { ugcAsk(null); break; }
                 final String line = "all".equals(chat.pendingLine) ? chat.postLine : chat.pendingLine, text = chat.pendingText;
-                final String json = ChatCore.sendBody(me, text, line);
+                final String json = ChatCore.sendBody(me, text, line, owner());
                 final String fk = "all".equals(chat.pendingLine) ? "chat.all" : "chat.room";
                 final String vsel = chat.sel();
                 chat.addPend(vsel, text, System.currentTimeMillis());                          // s330: 보낸 즉시 내 말풍선(전송 중)을 그린다 — 서버 · 검사 답을 기다리지 않는다(0.1초)
@@ -2381,7 +2387,7 @@ public class ShellActivity extends Activity {
                         NetPost.Res rr = NetPost.post(ShellCore.BOARD_BASE + "/react", json, 9000);
                         final String why = rr.status == 200 && rr.body != null && rr.body.contains("\"stored\"") ? "" : (rr.status == 0 ? "네트워크가 불안정해요" : rr.body != null && rr.body.contains("filtered") ? "부적절한 표현이 있어 올리지 못했어요" : rr.body != null && rr.body.contains("reserved") ? "길동무 친구들 이름이 든 아이디는 쓸 수 없어요. 설정에서 바꿔 주세요" : "잠시 후 다시 시도해 주세요");
                         main.post(new Runnable() { @Override public void run() {
-                            if (why.length() > 0) { chat.dropPend(text); src.setField(fk, text); toast(why); }
+                            if (why.length() > 0) { chat.dropPend(text); src.setField(fk, text); toast(why); } else bwPushOn();
                             loadChat(body, true, true);
                             main.postDelayed(new Runnable() { @Override public void run() { loadChat(body, true, true); } }, 1500);
                         } });
@@ -2515,7 +2521,7 @@ public class ShellActivity extends Activity {
                         main.post(new Runnable() { @Override public void run() {
                             if (bad.length() > 0) { toast(bad); return; }
                             board.addLocalComment(id, fnick, text, now);
-                            postBg(BoardCore.commentBody(id, fnick, text), "/comment");
+                            postBg(BoardCore.commentBody(id, fnick, text, owner()), "/comment"); bwPushOn();
                             csrc.setField(ckey, "");
                             reloadBoard();
                         } });
@@ -2538,6 +2544,23 @@ public class ShellActivity extends Activity {
         store.put(ShellCore.K_ID, me);
         toast("커뮤니티 아이디를 '" + me + "'(으)로 만들었어요. 설정에서 바꿀 수 있어요");
         return me;
+    }
+    /** s554: 커뮤니티에 처음 글 · 댓글 · 대화를 남기면 답글 알림을 켠다 — 알림 토큰을 게시판 서버에 맡기고(KidsPush.bwStart), 알림 권한이 없으면 한 번 묻는다. */
+    private void bwPushOn() {
+        try { KidsPush.bwStart(this, store, owner()); } catch (Throwable ignored) { }
+        notifAskIfWanted();
+    }
+    /** 답글 알림을 눌러 들어왔다 — 커뮤니티의 게시판(댓글) · 실시간소통(길동무 친구 답)으로. 한 번 쓰면 지운다. */
+    private void bwLaunch(Intent it) {
+        try {
+            if (it == null || !it.hasExtra("bw_open")) return;
+            String m = "chat".equals(it.getStringExtra("bw_open")) ? "chat" : "board";
+            it.removeExtra("bw_open");
+            if ("chat".equals(m)) chat.select("all");
+            store.put(ShellCore.K_MODE, m);
+            store.put(ShellCore.K_TAB, "community");
+            showTab("community");
+        } catch (Throwable ignored) { }
     }
     /** 오늘의 투표용 기기 키(게시판 글 주인 키와 따로) — 서버는 해시만 남겨 한 기기 하루 한 표를 센다. */
     private static final String K_POLLDEV = "poll_dev";
@@ -2573,19 +2596,44 @@ public class ShellActivity extends Activity {
             return;
         }
         if ("pl.share".equals(v)) {
-            String text = "";
+            String text = ""; Map<String, Object> card = null;
             try {
                 Object o = ScreenCore.parse(shownJson.get(body));
                 Object inf = o instanceof Map ? ((Map<String, Object>) o).get("info") : null;
                 Object ps = inf instanceof Map ? ((Map<String, Object>) inf).get("pshare") : null;
+                Object pc = inf instanceof Map ? ((Map<String, Object>) inf).get("pcard") : null;
                 if (ps instanceof String) text = (String) ps;
+                if (pc instanceof Map) card = (Map<String, Object>) pc;
             } catch (Throwable ignored) { }
             if (text.length() == 0) { toast("먼저 투표해 주세요"); return; }
-            try {
-                Intent send = new Intent(Intent.ACTION_SEND);
-                send.setType("text/plain"); send.putExtra(Intent.EXTRA_TEXT, text);
-                startActivity(Intent.createChooser(send, "투표 결과 공유"));
-            } catch (Throwable t) { toast("공유할 앱을 찾지 못했어요"); }
+            final String ftext = text; final Map<String, Object> fcard = card;
+            final int[] pal = ShellCore.palette(ShellCore.theme(store));
+            new Thread(new Runnable() { @Override public void run() {            // s554: 결과 그림 카드(엔진 재료 → ShareArt.poll) + 글
+                Uri uri = null;
+                if (fcard != null) {
+                    try {
+                        File dir = new File(getCacheDir(), ShareProvider.DIR);
+                        if (!dir.isDirectory()) dir.mkdirs();
+                        File[] old = dir.listFiles();
+                        if (old != null) for (File f0 : old) f0.delete();
+                        File f = new File(dir, "gildongmu_poll_" + System.currentTimeMillis() + ".png");
+                        android.graphics.Bitmap bmp = ShareArt.poll(fcard, pal);
+                        FileOutputStream os = new FileOutputStream(f);
+                        try { bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, os); } finally { os.close(); }
+                        uri = ShareProvider.uriFor(ShellActivity.this, f);
+                    } catch (Throwable t) { ErrLog.record(ShellActivity.this, t, false); uri = null; }
+                }
+                final Uri fu = uri;
+                main.post(new Runnable() { @Override public void run() {
+                    try {
+                        Intent send = new Intent(Intent.ACTION_SEND);
+                        send.putExtra(Intent.EXTRA_TEXT, ftext);
+                        if (fu != null) { send.setType("image/png"); send.putExtra(Intent.EXTRA_STREAM, fu); send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); }
+                        else send.setType("text/plain");
+                        startActivity(Intent.createChooser(send, "투표 결과 공유"));
+                    } catch (Throwable t) { toast("공유할 앱을 찾지 못했어요"); }
+                } });
+            } }, "shell-poll-share").start();
         }
     }
     /** 출퇴근길 한 줄: 안내가 도착으로 끝나면(서비스 · [도착] 단추) 표시해 두고, 앱 화면이 앞에 있을 때 엔진 카드(/screen/dlg kind:mood)로 한 번 묻는다. */
@@ -2634,12 +2682,12 @@ public class ShellActivity extends Activity {
     private void moodPost(final String text) {
         final String me = ensureCommId();
         if (!ugcOk()) { ugcAsk(new Runnable() { @Override public void run() { moodPost(text); } }); return; }
-        final String json = ChatCore.sendBody(me, text, chat.postLine == null ? "" : chat.postLine);
+        final String json = ChatCore.sendBody(me, text, chat.postLine == null ? "" : chat.postLine, owner());
         new Thread(new Runnable() { @Override public void run() {
             final NetPost.Res rr = NetPost.post(ShellCore.BOARD_BASE + "/react", json, 9000);
             main.post(new Runnable() { @Override public void run() {
                 boolean ok = rr.status == 200 && rr.body != null && rr.body.contains("\"stored\":true");
-                if (ok) { toast("커뮤니티에 올렸어요. 길동무 친구가 답해 줄 거예요"); reloadChat(); }
+                if (ok) { toast("커뮤니티에 올렸어요. 길동무 친구가 답해 줄 거예요"); reloadChat(); bwPushOn(); }
                 else toast(rr.status == 0 ? "네트워크가 불안정해 올리지 못했어요" : rr.body != null && rr.body.contains("reserved") ? "길동무 친구들 이름이 든 아이디는 쓸 수 없어요. 설정에서 바꿔 주세요" : "올리지 못했어요. 잠시 뒤 커뮤니티에서 직접 남겨 주세요");
             } });
         } }, "shell-mood-post").start();
@@ -4483,6 +4531,7 @@ public class ShellActivity extends Activity {
                     boolean ok = id.length() > 0;
                     board.addMine(ok ? id : "L" + now, "잡담", t, b, nick, now, !ok);
                     toast(ok ? "글이 등록되었어요" : "글을 저장했어요. 연결되면 모두에게 보여요");
+                    if (ok) bwPushOn();
                     closeSheet();
                     reloadBoard();
                 } });
@@ -6872,7 +6921,7 @@ public class ShellActivity extends Activity {
     }
     /** s549 (1071 점검): 알림을 쓰는 기능을 켰는데 알림 권한이 없으면(안드로이드 13+) 한 번 묻는다 — 첫 [경로 확정] 전에도. */
     private boolean notifWanted() {
-        try { return CmCore.on(store) || !WlCore.items(store).isEmpty() || (kids != null && kids.linked()); } catch (Throwable t) { return false; }
+        try { return CmCore.on(store) || !WlCore.items(store).isEmpty() || (kids != null && kids.linked()) || "1".equals(store.get(KidsPush.K_BWREG, "")); } catch (Throwable t) { return false; }
     }
     private void notifAskIfWanted() {
         if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED || "1".equals(store.get(ShellCore.K_NOTIFASK, "0")) || !notifWanted()) return;

@@ -114,4 +114,48 @@ final class ShareArt {
         g.drawText(t, x, y, p);
         p.setAlpha(255);
     }
+
+    /** s554 (YJ "빠진것도 해줘" — 투표 결과 그림 카드): 엔진이 정한 재료(chat info.pcard: t 제목 · q 질문 · rows[{s 보기, p 비율, on 내 선택}] · foot)를 그리기만 한다. */
+    @SuppressWarnings("unchecked")
+    static Bitmap poll(java.util.Map<String, Object> c, int[] pal) {
+        final int card = pal[1], border = pal[2], text = pal[3], sub = pal[4], acc = 0xFF0090D2, gold = 0xFFF5B400;
+        java.util.List<Object> rows = c.get("rows") instanceof java.util.List ? (java.util.List<Object>) c.get("rows") : new java.util.ArrayList<Object>();
+        int n = Math.min(4, rows.size());
+        final int h = 112 + n * 34 + 30;
+        Bitmap bmp = Bitmap.createBitmap((int) (W * S), (int) (h * S), Bitmap.Config.ARGB_8888);
+        Canvas g = new Canvas(bmp); g.scale(S, S);
+        Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
+        p.setStyle(Paint.Style.FILL); p.setColor(card);
+        g.drawRoundRect(new RectF(0, 0, W, h), 18, 18, p);
+        p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(1f); p.setColor(border);
+        g.drawRoundRect(new RectF(0.5f, 0.5f, W - 0.5f, h - 0.5f), 18, 18, p);
+        text(g, p, str(c.get("t")), 18, 28, 12, true, acc, Paint.Align.LEFT, W - 36);
+        String q = str(c.get("q"));
+        String q1 = q, q2 = "";
+        p.setTextSize(17); p.setTypeface(Typeface.create(Typeface.DEFAULT, Typeface.BOLD));
+        if (p.measureText(q) > W - 36) {                                   // 두 줄까지
+            int cut = q.length();
+            while (cut > 1 && p.measureText(q.substring(0, cut)) > W - 36) cut--;
+            int sp = q.lastIndexOf(' ', cut); if (sp > cut / 2) cut = sp;
+            q1 = q.substring(0, cut).trim(); q2 = q.substring(cut).trim();
+        }
+        text(g, p, q1, 18, 56, 17, true, text, Paint.Align.LEFT, W - 36);
+        if (q2.length() > 0) text(g, p, q2, 18, 78, 17, true, text, Paint.Align.LEFT, W - 36);
+        float y = 98;
+        for (int k = 0; k < n; k++) {
+            if (!(rows.get(k) instanceof java.util.Map)) continue;
+            java.util.Map<String, Object> r = (java.util.Map<String, Object>) rows.get(k);
+            boolean on = Boolean.TRUE.equals(r.get("on"));
+            float pc = r.get("p") instanceof Number ? Math.max(0f, Math.min(100f, ((Number) r.get("p")).floatValue())) : 0f;
+            RectF bar = new RectF(18, y, W - 18, y + 26);
+            p.setStyle(Paint.Style.FILL); p.setColor(border); p.setAlpha(90); g.drawRoundRect(bar, 9, 9, p); p.setAlpha(255);
+            if (pc > 0f) { p.setColor(on ? gold : acc); p.setAlpha(on ? 170 : 110); g.drawRoundRect(new RectF(18, y, 18 + (W - 36) * pc / 100f, y + 26), 9, 9, p); p.setAlpha(255); }
+            text(g, p, str(r.get("s")) + (on ? "  (내 선택)" : ""), 28, y + 18, 13, on, text, Paint.Align.LEFT, W - 110);
+            text(g, p, Math.round(pc) + "%", W - 28, y + 18, 13, true, text, Paint.Align.RIGHT, 60);
+            y += 34;
+        }
+        text(g, p, str(c.get("foot")), 18, h - 14, 11, false, sub, Paint.Align.LEFT, W - 36);
+        return bmp;
+    }
+    private static String str(Object o) { return o instanceof String ? (String) o : ""; }
 }
