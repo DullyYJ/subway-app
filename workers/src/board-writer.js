@@ -1831,11 +1831,21 @@ async function lineNews(env, room, allowFetch) {
     const stns = room.stns.slice(0, 3);
     const lineQ = /^\d호선$/.test(room.name) ? "\"지하철 " + room.name + "\"" : "\"" + room.name + "\"";
     const q = "(" + [lineQ].concat(stns.map(function(x) { return "\"" + x + "역\""; })).join(" OR ") + ") when:1d";
-    let items = [];
+    let items = [], gst = 0, bst = 0;
     try {
       const r = await fetchT("https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=ko&gl=KR&ceid=KR:ko", 6000);
+      gst = r.status;
       if (r.ok) items = parseItemsFull(await r.text());
-    } catch (e) {}
+    } catch (e) { gst = -1; }
+    // s557: 워커에서 구글 뉴스 검색이 비면(막힘 · 0건) Bing 뉴스 RSS 로 한 번 더(같은 검색어, 날짜는 아래에서 26시간으로 거른다)
+    if (!items.length) {
+      try {
+        const bq = [lineQ].concat(stns.map(function(x) { return "\"" + x + "역\""; })).join(" OR ");
+        const r2 = await fetchT("https://www.bing.com/news/search?q=" + encodeURIComponent(bq) + "&format=rss&setlang=ko-kr&cc=KR", 6000);
+        bst = r2.status;
+        if (r2.ok) items = parseItemsFull(await r2.text());
+      } catch (e) { bst = -1; }
+    }
     const keys = [room.name].concat(room.stns.map(function(x) { return x + "역"; }));
     const cut = Date.now() - 26 * 3600e3;
     const seen = {};
@@ -1849,6 +1859,7 @@ async function lineNews(env, room, allowFetch) {
       return true;
     }).slice(0, 3).map(function(it) { return String(it.t || it.title).slice(0, 90); });
     await env.DB.prepare("INSERT OR REPLACE INTO line_news (line, at, js) VALUES (?1, ?2, ?3)").bind(room.name, Date.now(), JSON.stringify(out)).run();
+    await bwDiag(env, "linenews", { line: room.name, g: gst, b: bst, n: items.length, kept: out.length });
     return out;
   } catch (e) { return []; }
 }
