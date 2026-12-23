@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-23s556";
+var ENGINE_VERSION = "route-v2-2026-12-23s557";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -17763,6 +17763,9 @@ var CHT_ID_NOUN = ['\uc9c1\uc7a5\uc778', '\ub300\ud559\uc0dd', '\uc2b9\uac1d', '
 var CHT_FRIENDS = ['\ud788\ud478', '\ucc59', '\ub458\uc211', '\ub450\ub369', '\uc8fd\uc21c', '\ub7ec\ube14', '\ubf40\ud478', '\ub3c5\uc290'];
 var CHT_FRIEND_BADGE = '\uae38\ub3d9\ubb34 \uce5c\uad6c', CHT_FRIEND_COLOR = '#0090D2';
 function chtFriend(nick) { return CHT_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
+// s555 (YJ 2026-12-23): \uc2e4\uc2dc\uac04\uc18c\ud1b5\uc758 AI \ub300\ud654(\uc608\uc804 AI \uc774\ub984 30\uac1c \u2192 \ub178\uc120\ub9c8\ub2e4 \ub2e4\ub978 \uc544\uc774\ub514)\uc5d0\ub294 \uc791\uc740 'AI' \ud45c\uc2dc\ub97c \ubd99\uc778\ub2e4 \u2014 \uc2e4\uc81c \uc0ac\ub78c\uc73c\ub85c \uc624\ud574\ud558\uc9c0 \uc54a\uac8c.
+var CHT_AI_BADGE = 'AI', CHT_AI_COLOR = '#8E8E93';
+function chtAiMark(n, nick) { if (CHT_PERSONAS.indexOf(String(nick).trim()) >= 0) { n.badge = CHT_AI_BADGE; n.bc = CHT_AI_COLOR; } return n; }
 function chtFriendMark(n, nick) { n.nick = String(nick).trim(); n.badge = CHT_FRIEND_BADGE; n.bc = CHT_FRIEND_COLOR; return n; }
 function chtLineNick(line, nick) {
   var pi = CHT_PERSONAS.indexOf(nick), li = CHT_KNOWN.indexOf(line);
@@ -17909,7 +17912,7 @@ function chtMsgG(a, f) {
   if (!text || (gid && f.hid[gid])) return null;
   var line = chtStr(a[4], 20), ts = Number(a[2]) || 0, mine = a[3] === 1 || a[3] === true;
   var n = { t: 'msg', pad: [12, 0, 12, 10], s: text, time: chtTime(ts, f.tzo) };
-  if (mine) n.mine = true; else { var gn = chtStr(a[0], 40); if (chtFriend(gn)) chtFriendMark(n, gn); else n.nick = chtLineNick(line, gn || '\uc775\uba85'); if (gid) { n.go = '\uc2e0\uace0'; n.act = { a: 'call', v: 'ch.x.g', id: gid }; } }           // \uc804\uccb4 \ubc29: \uc544\uc774\ub514 \uc55e\uc758 (\ud638\uc120) \ud45c\uae30\ub294 \uc5c6\uc574\ub2e4(YJ 10-29) \u2014 \uc544\uc774\ub514\uac00 \ud638\uc120\ub9c8\ub2e4 \ub2ec\ub77c \uad6c\ubd84\ub41c\ub2e4
+  if (mine) n.mine = true; else { var gn = chtStr(a[0], 40); if (chtFriend(gn)) chtFriendMark(n, gn); else { n.nick = chtLineNick(line, gn || '\uc775\uba85'); chtAiMark(n, gn); } if (gid) { n.go = '\uc2e0\uace0'; n.act = { a: 'call', v: 'ch.x.g', id: gid }; } }           // \uc804\uccb4 \ubc29: \uc544\uc774\ub514 \uc55e\uc758 (\ud638\uc120) \ud45c\uae30\ub294 \uc5c6\uc574\ub2e4(YJ 10-29) \u2014 \uc544\uc774\ub514\uac00 \ud638\uc120\ub9c8\ub2e4 \ub2ec\ub77c \uad6c\ubd84\ub41c\ub2e4
   return { ts: ts, node: n };
 }
 function chtMsgR(a, i, f) {
@@ -17918,7 +17921,7 @@ function chtMsgR(a, i, f) {
   if (!text || f.hid[id]) return null;
   var ts = Number(a[1]) || 0, nick = chtStr(a[2], 40) || '\uc775\uba85', mine = !!(f.me && nick === f.me), kind = chtStr(a[4], 10);
   var n = { t: 'msg', pad: [12, 0, 12, 10], s: text, time: chtTime(ts, f.tzo) };
-  if (mine) n.mine = true; else { if (chtFriend(nick)) chtFriendMark(n, nick); else n.nick = chtLineNick(f.sel, nick); n.go = '\uc2e0\uace0'; n.act = { a: 'call', v: 'ch.x.' + i, id: id }; }
+  if (mine) n.mine = true; else { if (chtFriend(nick)) chtFriendMark(n, nick); else { n.nick = chtLineNick(f.sel, nick); chtAiMark(n, nick); } n.go = '\uc2e0\uace0'; n.act = { a: 'call', v: 'ch.x.' + i, id: id }; }
   if (kind === 'delay') { n.badge = '\uc9c0\uc5f0'; n.bc = '#ff453a'; } else if (kind === 'crowd') { n.badge = '\ud63c\uc7a1'; n.bc = '#ff9f0a'; }
   return { ts: ts, i: i, node: n };
 }
@@ -21619,7 +21622,7 @@ function cchipsFacts(f) {
   f = (f && typeof f === 'object') ? f : {};
   var mode = 'board';
   for (var i = 0; i < CCHIPS_LIST.length; i++) if (CCHIPS_LIST[i].id === f.mode) mode = f.mode;
-  return { mode: mode };
+  return { mode: mode, fr: f.fr === 1 || f.fr === true };
 }
 function cchipsScreen(inp, factsIn) {
   inp = inp || {};
@@ -21630,6 +21633,9 @@ function cchipsScreen(inp, factsIn) {
     if (c.c) it.c = c.c;
     return it;
   });
+  // s555 (YJ 2026-12-23 "\ucee4\ubba4\ub2c8\ud2f0 \ud0ed\uc5d0 \uae38\ub3d9\ubb34 \uce5c\uad6c\uc640 \ub300\ud654\ud558\uae30\ub97c \ub530\ub85c"): \uc571\uc774 \uce5c\uad6c \ub300\ud654 \ud654\uba74\uc744 \uac00\uc84c\ub2e4\uace0 \uc54c\ub9ac\uba74(f.fr) \uc2e4\uc2dc\uac04\uc18c\ud1b5 \ubc14\ub85c \ub4a4\uc5d0 \uce69\uc744 \ub123\ub294\ub2e4.
+  //   \ub204\ub974\uba74 \uc571\uc774 \ub530\ub85c \ub300\ud654 \ud654\uba74\uc744 \uc5f0\ub2e4(\ucee4\ubba4\ub2c8\ud2f0 \uce78\uc740 \ubc14\ub00c\uc9c0 \uc54a\ub294\ub2e4 \u2192 on \uc5c6\uc74c). \uc61b \uc571\uc740 f.fr \uc744 \ubcf4\ub0b4\uc9c0 \uc54a\uc544 \uce69\uc774 \uc548 \ubcf4\uc778\ub2e4.
+  if (f.fr) items.splice(1, 0, { label: '\uae38\ub3d9\ubb34 \uce5c\uad6c', on: false, act: { a: 'call', v: 'cc.friend' } });
   var head = [{ t: 'chips', pad: [14, 12, 14, 6], gap: 6, h: 27, fs: 11, px: 13, onc: 'gold', onfg: '#ffffff', offf: 'card2', offb: 'border', offt: 'sub', items: items }];       // \uc6f9 .chip: 27px \u00b7 11px \uad75\uac8c \u00b7 \ubc14\ud0d5 card2 \u00b7 \ud14c\ub450\ub9ac border \u00b7 \uae00\uc790 sub
   var out = { ok: true, v: 1, screen: 'cchips', cover: 'tab', head: head, body: [], info: { mode: f.mode } };
   out.rev = 'q' + CCHIPS_SCREEN_V + ':' + cchipsHash(JSON.stringify(head));
