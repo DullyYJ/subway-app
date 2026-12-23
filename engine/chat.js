@@ -221,8 +221,10 @@ function chtPoll(p) {
     return { label: o + ' ' + pc + '%', on: on, fill: on ? 'gold' : 'card2', line: on ? 'gold' : 'border2', tc: on ? '#121214' : 'sub', act: { a: 'call', v: on ? 'pl.share' : 'pl.v.' + k } };
   });
   out.push({ t: 'btnrow', pad: [12, 6, 12, 0], gap: 6, h: 32, eq: true, bsize: 12.5, r: 9, items: items });
-  out.share = '';
+  out.share = ''; out.card = null;
   if (mine >= 0) out.share = '[길동무 오늘의 투표] ' + q + '\n' + opts.map(function (o, k) { return o + ' ' + (tot > 0 ? Math.round(ns[k] * 100 / tot) : 0) + '%'; }).join(' · ') + ' (참여 ' + tot + '명)\n내 선택: ' + opts[mine] + '\n\n출퇴근길 친구 길동무에서 같이 투표해요\n' + CHT_STORE_URL;
+  // s554: 공유 그림 카드 재료(앱 PollArt 가 그리기만 한다) — 제목 · 질문 · 보기마다 비율 막대 · 내 선택 · 참여 수
+  if (mine >= 0) out.card = { t: title, q: q, rows: opts.map(function (o, k) { return { s: o, p: tot > 0 ? Math.round(ns[k] * 100 / tot) : 0, on: k === mine }; }), foot: '참여 ' + tot + '명 · 길동무 커뮤니티 오늘의 투표' };
   if (mine >= 0) out.push({ t: 'btnrow', pad: [12, 6, 12, 2], gap: 6, h: 28, bsize: 12, r: 8, items: [
     { label: '참여 ' + tot + '명', fill: 'card', line: 'card', tc: 'sub', act: { a: 'call', v: 'pl.none' } },
     { label: '결과 공유하기', right: true, fill: 'card2', line: 'border2', tc: 'text', act: { a: 'call', v: 'pl.share' } }
@@ -245,7 +247,7 @@ function chatScreen(inp, factsIn, dataIn) {
   if (!f.mine.length) head.push({ t: 'text', s: '📍 내가 탄 노선은 앞에 표시돼요', size: 11, color: 'sub', lh: 1.4, pad: [16, 3, 16, 2] });
   var poll = f.sel === 'all' ? chtPoll(d.poll) : null;
   if (poll) poll.forEach(function (x) { head.push(x); });
-  var pshare = poll && poll.share ? poll.share : '';
+  var pshare = poll && poll.share ? poll.share : '', pcard = poll && poll.card ? poll.card : null;
   head.push({ t: 'divider', pad: [0, f.mine.length ? 6 : 4, 0, 0], c: 'border' });                    // 웹 .comm-fixed-top 아래 1px 줄 (머리 103)
   var body = [], n = 0;
   if (f.sel === 'all') {
@@ -273,7 +275,7 @@ function chatScreen(inp, factsIn, dataIn) {
   }
   var foot = [{ t: 'inbar', pad: [12, 10, 12, 10], key: f.sel === 'all' ? 'chat.all' : 'chat.room', hint: f.sel === 'all' ? '메시지를 입력하세요...' : '이 노선 이용자에게 한마디…', btn: '전송', h: 38, inh: 37, bh: 38, bicon: 'M5 3L21 12L5 21L8.5 12Z', ckf: '#121214', r: 18.5, maxlen: f.sel === 'all' ? 200 : 120, fill: 'card', line: 'border2', act: { a: 'call', v: 'ch.send' } }];       // 웹 .chat-inputbar: 입력 37 + 파란 동그라미 ➤ 38 · 위 1px 줄 + 위아래 10
   foot.unshift({ t: 'divider', pad: [0, 0, 0, 0], c: 'border' });
-  var out = { ok: true, v: 1, screen: 'chat', cover: 'tab', anchor: 'bottom', head: head, body: body, foot: foot, info: { sel: f.sel, n: n, pshare: pshare, pl: chtMyOrder(f.my)[0] || '', echo: { t: 'msg', pad: [12, 0, 12, 10], s: '', time: CHT_PEND_TIME, mine: true } } };
+  var out = { ok: true, v: 1, screen: 'chat', cover: 'tab', anchor: 'bottom', head: head, body: body, foot: foot, info: { sel: f.sel, n: n, pshare: pshare, pcard: pcard, pl: chtMyOrder(f.my)[0] || '', echo: { t: 'msg', pad: [12, 0, 12, 10], s: '', time: CHT_PEND_TIME, mine: true } } };
   var ci = -1; chips.forEach(function (c, k) { if (c.on) ci = k; });
   if (chips.length > 1 && ci >= 0) {                                       // t = 칸마다의 다음·이전(다음 화면이 오기 전에도 이어 넘긴다) · k = 이 화면의 칸
     var cn = chips.length, ct = {};
