@@ -1831,11 +1831,21 @@ async function lineNews(env, room, allowFetch) {
     const stns = room.stns.slice(0, 3);
     const lineQ = /^\d\ud638\uc120$/.test(room.name) ? "\"\uc9c0\ud558\ucca0 " + room.name + "\"" : "\"" + room.name + "\"";
     const q = "(" + [lineQ].concat(stns.map(function(x) { return "\"" + x + "\uc5ed\""; })).join(" OR ") + ") when:1d";
-    let items = [];
+    let items = [], gst = 0, bst = 0;
     try {
       const r = await fetchT("https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=ko&gl=KR&ceid=KR:ko", 6000);
+      gst = r.status;
       if (r.ok) items = parseItemsFull(await r.text());
-    } catch (e) {}
+    } catch (e) { gst = -1; }
+    // s557: \uc6cc\ucee4\uc5d0\uc11c \uad6c\uae00 \ub274\uc2a4 \uac80\uc0c9\uc774 \ube44\uba74(\ub9c9\ud798 \u00b7 0\uac74) Bing \ub274\uc2a4 RSS \ub85c \ud55c \ubc88 \ub354(\uac19\uc740 \uac80\uc0c9\uc5b4, \ub0a0\uc9dc\ub294 \uc544\ub798\uc5d0\uc11c 26\uc2dc\uac04\uc73c\ub85c \uac70\ub978\ub2e4)
+    if (!items.length) {
+      try {
+        const bq = [lineQ].concat(stns.map(function(x) { return "\"" + x + "\uc5ed\""; })).join(" OR ");
+        const r2 = await fetchT("https://www.bing.com/news/search?q=" + encodeURIComponent(bq) + "&format=rss&setlang=ko-kr&cc=KR", 6000);
+        bst = r2.status;
+        if (r2.ok) items = parseItemsFull(await r2.text());
+      } catch (e) { bst = -1; }
+    }
     const keys = [room.name].concat(room.stns.map(function(x) { return x + "\uc5ed"; }));
     const cut = Date.now() - 26 * 3600e3;
     const seen = {};
@@ -1849,6 +1859,7 @@ async function lineNews(env, room, allowFetch) {
       return true;
     }).slice(0, 3).map(function(it) { return String(it.t || it.title).slice(0, 90); });
     await env.DB.prepare("INSERT OR REPLACE INTO line_news (line, at, js) VALUES (?1, ?2, ?3)").bind(room.name, Date.now(), JSON.stringify(out)).run();
+    await bwDiag(env, "linenews", { line: room.name, g: gst, b: bst, n: items.length, kept: out.length });
     return out;
   } catch (e) { return []; }
 }
