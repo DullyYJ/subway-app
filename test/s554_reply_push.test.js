@@ -46,7 +46,7 @@ const grab = (name) => { const i = w.indexOf('function ' + name + '('); const j 
   ok(/if \("bw"\.equals\(k\) \|\| "bwc"\.equals\(k\)\) \{ bwShow\(getApplicationContext\(\), d\); return; \}/.test(kp) && /ShellCore\.S_BOARD\.equals\(front\)\) return;/.test(kp) && /ShellCore\.S_CHAT\.equals\(front\)\) return;/.test(kp), '알림: 가족 알림과 따로 · 보고 있는 화면이면 생략');
   ok(/"\/push\/reg"/.test(kp) && /st\.get\(BoardCore\.K_OWNER, ""\)/.test(kp) && /if \("1"\.equals\(st\.get\(K_BWREG, ""\)\)\) bwUpload\(st\);/.test(kp), '토큰 맡기기 · 새 토큰이면 다시');
   ok(/postBg\(BoardCore\.commentBody\(id, fnick, text, owner\(\)\), "\/comment"\); bwPushOn\(\);/.test(a) && /if \(ok\) bwPushOn\(\);/.test(a) && /else bwPushOn\(\);/.test(a) && /reloadChat\(\); bwPushOn\(\); \}/.test(a), '글 · 댓글 · 대화 · 한 줄을 남기면 알림을 켠다');
-  ok(/\|\| "1"\.equals\(store\.get\(KidsPush\.K_BWREG, ""\)\)/.test(a), '알림 권한은 그때 묻는다(notifWanted)');
+  ok(/if \("1"\.equals\(store\.get\(KidsPush\.K_BWREG, ""\)\)\) return true;/.test(a), '알림 권한은 그때 묻는다(notifWanted)');
   ok(/private void bwLaunch\(Intent it\)/.test(a) && (a.match(/bwLaunch\((it|getIntent\(\))\);/g) || []).length === 2, '알림을 누르면 게시판 · 대화로');
   ok(/frontScreen = resumed && slots\.length > 0/.test(a) && /onPause\(\) \{ resumed = false;[^\n]*frontScreen = ""; super\.onPause\(\); \}/.test(a), '앞 화면 표시');
   ok(/ChatCore\.sendBody\(me, text, line, owner\(\)\)/.test(a) && /public static String sendBody\(String nick, String text, String line, String ownerKey\)/.test(cc) && /public static String commentBody\(String id, String nick, String text, String ownerKey\)/.test(bc), '본문에 글 주인 키(예전 본문 만들기는 그대로)');
