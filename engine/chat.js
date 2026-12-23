@@ -40,8 +40,9 @@ var CHT_FRIENDS = ['히푸', '챙', '둘숑', '두덩', '죽순', '러블', '뽀
 var CHT_FRIEND_BADGE = '길동무 친구', CHT_FRIEND_COLOR = '#0090D2';
 function chtFriend(nick) { return CHT_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
 // s555 (YJ 2026-12-23): 실시간소통의 AI 대화(예전 AI 이름 30개 → 노선마다 다른 아이디)에는 작은 'AI' 표시를 붙인다 — 실제 사람으로 오해하지 않게.
-var CHT_AI_BADGE = 'AI', CHT_AI_COLOR = '#8E8E93';
-function chtAiMark(n, nick) { if (CHT_PERSONAS.indexOf(String(nick).trim()) >= 0) { n.badge = CHT_AI_BADGE; n.bc = CHT_AI_COLOR; } return n; }
+// s560 (YJ 2026-12-24 "ai는 빼줘. 너무 이질적이야 · 일단 다 빼줘봐. 그리고 결정할게"): 표시를 끈다(CHT_AI_SHOW). 다시 켜려면 true.
+var CHT_AI_BADGE = 'AI', CHT_AI_COLOR = '#8E8E93', CHT_AI_SHOW = false;
+function chtAiMark(n, nick) { if (CHT_AI_SHOW && CHT_PERSONAS.indexOf(String(nick).trim()) >= 0) { n.badge = CHT_AI_BADGE; n.bc = CHT_AI_COLOR; } return n; }
 function chtFriendMark(n, nick) { n.nick = String(nick).trim(); n.badge = CHT_FRIEND_BADGE; n.bc = CHT_FRIEND_COLOR; return n; }
 function chtLineNick(line, nick) {
   var pi = CHT_PERSONAS.indexOf(nick), li = CHT_KNOWN.indexOf(line);
