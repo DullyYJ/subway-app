@@ -63,6 +63,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- s559 투표 결과 알림(12시 · 22시, 투표한 칸만) -->
+        <receiver
+            android:name=".PollNotify"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="com.dullyyj.subway.POLL_RESULT" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".CommuteReceiver"
             android:exported="false">
