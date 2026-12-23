@@ -1,6 +1,6 @@
 # 엔진 손질(손으로 실행) — 러너에서 고치고 시험한 뒤 커밋한다. 배포는 'Deploy route-v2 (engine)' 을 따로 실행.
-# 이번: s551 (YJ 2026-12-23 "그렇게 진행해줘") — 공공데이터포털 522 차단기(test/s551_patch.py) · 버전 s551
-#   HANDOFF-s551.md 를 HANDOFF.md 끝에 붙이고 지운다
+# 이번: s552 (YJ 2026-12-23 "테스트 시간을 바꾸자") — 노선쌍 채우기를 낮 13~15시 전용 크론으로(test/s552_patch.py) · 버전 s552
+#   HANDOFF-s552.md 를 HANDOFF.md 끝에 붙이고 지운다
 name: Engine patch (manual)
 on:
   workflow_dispatch:
@@ -23,23 +23,23 @@ jobs:
       - name: 고치기
         run: |
           set -e
-          python3 test/s551_patch.py engine/route-v2-worker.ascii.js
+          python3 test/s552_patch.py engine/route-v2-worker.ascii.js
           python3 - <<'PY'
-          h = open('HANDOFF.md', encoding='utf-8').read().rstrip('\n') + '\n\n' + open('HANDOFF-s551.md', encoding='utf-8').read()
+          h = open('HANDOFF.md', encoding='utf-8').read().rstrip('\n') + '\n\n' + open('HANDOFF-s552.md', encoding='utf-8').read()
           open('HANDOFF.md', 'w', encoding='utf-8').write(h)
           PY
-          git rm -q --ignore-unmatch HANDOFF-s551.md
+          git rm -q --ignore-unmatch HANDOFF-s552.md
       - name: 확인(문법 · /health 버전 · 시험)
         run: |
           set -e
           cp engine/route-v2-worker.ascii.js /tmp/w.mjs
           node --check /tmp/w.mjs
-          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-23s551')process.exit(2)})"
-          for t in s551_tago_down s550_guide_step s549_tago_quota s549_fix s548_guide s548_car_riding tabs_engine settings_engine shell_native prep_native home_engine s545_commute_mem ride_local; do node test/$t.test.js > /tmp/t.log 2>&1 || { tail -n 40 /tmp/t.log; echo "::error::$t 실패"; exit 1; }; echo "$t: $(tail -n 1 /tmp/t.log)"; done
+          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-23s552')process.exit(2)})"
+          for t in s552_ld_cron_day s551_tago_down s550_guide_step s549_tago_quota s549_fix s548_guide s548_car_riding tabs_engine settings_engine shell_native prep_native home_engine s545_commute_mem ride_local; do node test/$t.test.js > /tmp/t.log 2>&1 || { tail -n 40 /tmp/t.log; echo "::error::$t 실패"; exit 1; }; echo "$t: $(tail -n 1 /tmp/t.log)"; done
       - name: 커밋
         run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
           git add engine/route-v2-worker.ascii.js HANDOFF.md
-          git commit -m "engine s551: 공공데이터포털 522 차단기 — 2분 쉬고 캐시로 (route-v2-2026-12-23s551) [skip ci]"
+          git commit -m "engine s552: 노선쌍 채우기 낮 13~15시 전용 크론 (route-v2-2026-12-23s552) [skip ci]"
           for i in 1 2 3; do git pull -q --rebase origin native-shell && git push -q origin HEAD:native-shell && break || sleep 5; done
