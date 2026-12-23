@@ -536,7 +536,7 @@ public class ShellActivity extends Activity {
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
     @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); frontScreen = slots.length > 0 ? slots[slots.length - 1] : ""; RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
-    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); frontScreen = ""; super.onPause(); }
+    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); frontScreen = ""; super.onPause(); }
 
     private View sbStripV;
     private Object backCb;
@@ -668,7 +668,8 @@ public class ShellActivity extends Activity {
     }
     private void showTab(String tab) {
         if (guideOn != null) guideOn.close();                                        // s549: 화면 설명이 떠 있는데 다른 탭으로(위젯 · 알림) — 설명은 닫는다
-        if (foodPin != null && !"food".equals(tab)) { foodPin = null; food.refresh(); }          // s532: 맛집 탭을 떠나면 다시 도착지 기준
+        if (foodPin != null && !"food".equals(tab)) { foodPin = null; food.refresh(); }
+        pollSeenCommit();                                                               // s559: 커뮤니티를 떠나면 이번 투표 카드는 '봤음'          // s532: 맛집 탭을 떠나면 다시 도착지 기준
         if (kbEdit) { main.removeCallbacks(kbRestoreRun); kbRestoreRun.run(); }
         applyIme();
         hideMapView();
@@ -2580,7 +2581,31 @@ public class ShellActivity extends Activity {
         long n = System.currentTimeMillis();
         if (!force && n - ChatCore.pollAt < 30000L) return;
         NetPost.Res r = NetPost.get(ShellCore.BOARD_BASE + "/poll?dev=" + pollDev(), 6000);
-        if (r.status == 200 && r.body != null && r.body.contains("\"ok\":true")) { ChatCore.pollJson = r.body; ChatCore.pollAt = n; }
+        if (r.status == 200 && r.body != null && r.body.contains("\"ok\":true")) {
+            // s559 (YJ "오늘의 투표가 화면을 가려 · 처음 커뮤를 열때만 보여줘"): 칸(아침 · 저녁)마다 커뮤니티를 처음 열었을 때만 싣는다.
+            //   본 칸은 커뮤니티를 떠날 때(다른 탭 · 앱 나감) '봤음'으로 적고, 그 뒤로는 싣지 않는다. 고르면 엔진이 카드를 뺀다.
+            String id = pollId(r.body);
+            if (id.length() > 0 && id.equals(store.get(PollNotify.K_SEEN, ""))) ChatCore.pollJson = "";
+            else { ChatCore.pollJson = r.body; if (id.length() > 0 && chatVisible()) pollShownId = id; }
+            ChatCore.pollAt = n;
+        }
+    }
+    private volatile String pollShownId = null;
+    private static String pollId(String json) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"day\":\"(\\d{4}-\\d{2}-\\d{2}:(?:am|pm))\"").matcher(json == null ? "" : json);
+        return m.find() ? m.group(1) : "";
+    }
+    private static long pollLong(String json, String key) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"" + key + "\":(\\d+)").matcher(json == null ? "" : json);
+        try { return m.find() ? Long.parseLong(m.group(1)) : 0L; } catch (NumberFormatException e) { return 0L; }
+    }
+    /** 커뮤니티를 떠날 때: 이번에 보여 준 투표 칸을 '봤음'으로 적는다(다음에 열 때는 카드 없이). */
+    private void pollSeenCommit() {
+        String id = pollShownId;
+        if (id == null) return;
+        pollShownId = null;
+        store.put(PollNotify.K_SEEN, id);
+        ChatCore.pollJson = "";
     }
     @SuppressWarnings("unchecked")
     private void pollAct(String v) {
@@ -2588,10 +2613,17 @@ public class ShellActivity extends Activity {
             int i;
             try { i = Integer.parseInt(v.substring(5)); } catch (NumberFormatException e) { return; }
             final String json = "{\"dev\":" + ShellCore.q(pollDev()) + ",\"i\":" + i + "}";
+            final int fi = i;
             new Thread(new Runnable() { @Override public void run() {
                 final NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/poll", json, 8000);
                 main.post(new Runnable() { @Override public void run() {
-                    if (r.status == 200 && r.body != null && r.body.contains("\"ok\":true")) { ChatCore.pollJson = r.body; ChatCore.pollAt = System.currentTimeMillis(); reloadChat(); }
+                    if (r.status == 200 && r.body != null && r.body.contains("\"ok\":true")) {
+                        ChatCore.pollJson = r.body; ChatCore.pollAt = System.currentTimeMillis();
+                        String pid = pollId(r.body);                                                                     // s559: 고른 칸의 결과 시각(12시 · 22시)에 친구 브리핑 알림
+                        if (pid.length() > 0) { store.put(PollNotify.K_MINE + pid, String.valueOf(fi)); store.put(PollNotify.K_ANY, "1"); PollNotify.schedule(ShellActivity.this, pid, pollLong(r.body, "resultAt")); notifAskIfWanted(); }
+                        reloadChat();
+                    }
+                    else if (r.status == 409) { ChatCore.pollJson = ""; reloadChat(); toast("투표 시간이 지났어요"); }
                     else toast(r.status == 0 ? "네트워크가 불안정해요" : "투표를 보내지 못했어요. 잠시 뒤 다시 눌러 주세요");
                 } });
             } }, "shell-poll").start();
@@ -6923,7 +6955,7 @@ public class ShellActivity extends Activity {
     }
     /** s549 (1071 점검): 알림을 쓰는 기능을 켰는데 알림 권한이 없으면(안드로이드 13+) 한 번 묻는다 — 첫 [경로 확정] 전에도. */
     private boolean notifWanted() {
-        try { if ("1".equals(store.get(KidsPush.K_BWREG, ""))) return true; return CmCore.on(store) || !WlCore.items(store).isEmpty() || (kids != null && kids.linked()); } catch (Throwable t) { return false; }      // s554: 커뮤니티 답글 알림을 켠 기기도
+        try { if ("1".equals(store.get(PollNotify.K_ANY, ""))) return true; if ("1".equals(store.get(KidsPush.K_BWREG, ""))) return true; return CmCore.on(store) || !WlCore.items(store).isEmpty() || (kids != null && kids.linked()); } catch (Throwable t) { return false; }      // s554: 커뮤니티 답글 알림을 켠 기기도
     }
     private void notifAskIfWanted() {
         if (Build.VERSION.SDK_INT < 33 || checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED || "1".equals(store.get(ShellCore.K_NOTIFASK, "0")) || !notifWanted()) return;
