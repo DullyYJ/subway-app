@@ -204,6 +204,7 @@ var MAX_POSTS = 500;
 //   '\uae38\ub3d9\ubb34 \uce5c\uad6c\ub4e4' \uce90\ub9ad\ud130 8\uba85\uc758 \uc774\ub984\uc73c\ub85c\ub9cc \uc4f4\ub2e4(\uc571 \uc5d4\uc9c4\uc774 \uc774\ub984 \ub4a4\uc5d0 '\uae38\ub3d9\ubb34 \uce5c\uad6c' \ud45c\uc2dc\ub97c \ubd99\uc5ec \uc774\uc6a9\uc790 \uae00\uacfc \uad6c\ubcc4\ud55c\ub2e4).
 //   \uc774\uc6a9\uc790\ub294 \uc774 \uc774\ub984\uacfc \uac19\uc740 \uc544\uc774\ub514, '\uc6b4\uc601\uc790' \u00b7 '\uad00\ub9ac\uc790' \u00b7 '\uc6b4\uc601\uc9c4'\uc774 \ub4e0 \uc544\uc774\ub514\ub97c \uc4f8 \uc218 \uc5c6\ub2e4 \u2014 reservedNick.
 //   \uc608\uc804 AI \uc774\ub984 30\uac1c(LEGACY_AI_NICKS)\ub294 \uc61b \uae00\uc744 \uce90\ub9ad\ud130 \uc774\ub984\uc73c\ub85c \ubc14\uafb8\ub294 \uc77c\uc5d0\ub9cc \uc4f4\ub2e4.
+//   YJ 2026-12-23 "\uc2e4\uc2dc\uac04\uc18c\ud1b5\uc740 \uc9c0\uae08 \uc720\uc9c0\ud574\uc918 \u00b7 \ub77c\uc778\ubcc4\ub85c\ub3c4 \ub098\ub220\ub194\uc57c\ud574": \uc2e4\uc2dc\uac04\uc18c\ud1b5(\uc804\uccb4 + \ud638\uc120\ubcc4 \ubc29)\uc758 \uc591 \u00b7 \ubc29 \uad6c\uc131 \u00b7 \ubc18\uc751\uc740 \uc608\uc804 \uadf8\ub300\ub85c \u2014 \uc774\ub984\ub9cc \uce90\ub9ad\ud130\ub85c.
 var NICKS = ["\ud788\ud478", "\ucc59", "\ub458\uc211", "\ub450\ub369", "\uc8fd\uc21c", "\ub7ec\ube14", "\ubf40\ud478", "\ub3c5\uc290"];
 var LEGACY_AI_NICKS = [
   "\ud68c\uc2dd\uac70\uc808\ub9c8\uc2a4\ud130",
@@ -1380,15 +1381,18 @@ async function generateComments(env) {
 __name(generateComments, "generateComments");
 var MAX_TALKS = 400;
 function talkCount(kst) {
-  // s553 (\ucee4\ubba4\ub2c8\ud2f0 \ud65c\uc131\ud654 1\ub2e8\uacc4): \uce90\ub9ad\ud130 \ub300\ud654\ub294 '\uc9c4\ud589'\ub9cc \ud55c\ub2e4 \u2014 \ubaa8\ub4e0 \ubc29\uc744 \ud569\uccd0 \ud55c \uc2dc\uac04\uc5d0 \uba87 \uc904. \ubc24(23~6\uc2dc)\uc740 \uc270\ub2e4.
-  //   \uc608\uc804: \uc2dc\uac04\ub2f9 100~200\uc904(+ \ubc29\ub9c8\ub2e4 \ucd5c\uc18c 6\uc904) \u2014 \uc9c4\uc9dc \uc774\uc6a9\uc790 \uae00\uc774 \ubb3b\ud614\ub2e4.
   const h = kst.getUTCHours();
   const weekend = isRestDay(kst);
-  if (h < 6 || h >= 23) return 0;
-  if (h < 9) return weekend ? 2 : 6;
-  if (h < 17) return 3;
-  if (h < 20) return weekend ? 3 : 6;
-  return 3;
+  let n;
+  if (h < 6) n = rndInt(8, 20);
+  else if (h < 9) n = weekend ? rndInt(40, 70) : rndInt(140, 200);
+  else if (h < 11) n = weekend ? rndInt(50, 80) : rndInt(80, 120);
+  else if (h < 14) n = weekend ? rndInt(70, 110) : rndInt(130, 190);
+  else if (h < 17) n = weekend ? rndInt(60, 100) : rndInt(80, 120);
+  else if (h < 20) n = weekend ? rndInt(70, 110) : rndInt(140, 200);
+  else if (h < 23) n = rndInt(70, 110);
+  else n = rndInt(20, 40);
+  return n;
 }
 __name(talkCount, "talkCount");
 function slotLabel(kst) {
@@ -1573,25 +1577,26 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order) {
   }
 }
 __name(geminiTalks, "geminiTalks");
-// s553: AI \uac00 \ubabb \uc4f8 \ub54c\uc758 \uc815\ud574\uc9c4 \ub300\uc0ac\ub3c4 \uce90\ub9ad\ud130(\uae38\ub3d9\ubb34 \uce5c\uad6c)\uc758 \uc9c4\ud589 \ub9d0\ud22c\ub85c\ub9cc \u2014 \uc0ac\ub78c\uc778 \ucc99\ud558\ub294 \uacbd\ud5d8\ub2f4 \ub300\uc0ac(TALK_DIALOGS)\ub294 \ub354 \uc4f0\uc9c0 \uc54a\ub294\ub2e4.
-//   6\uac1c\uc6d4 \uc911\ubcf5 \uc6d0\uc7a5\uc744 \uadf8\ub300\ub85c \uac70\uce58\ubbc0\ub85c \ud55c \ubc88 \uc4f4 \ub9d0\uc740 \ub2e4\uc2dc \ub098\uc624\uc9c0 \uc54a\ub294\ub2e4(\ub2e4 \uc4f0\uba74 \uadf8\ub9cc\ud07c \ub35c \ub9d0\ud55c\ub2e4 \u2014 \uc870\uc6a9\ud55c \ud3b8\uc774 \ub0ab\ub2e4).
-var HOST_LINES = {
-  am: ["\ub2e4\ub4e4 \ucd9c\uadfc\uae38 \uc798 \uac00\uace0 \uc788\uc5b4\uc694? \uc624\ub298 \uc9c0\ud558\ucca0 \uc5b4\ub560\ub294\uc9c0 \ud55c \uc904 \ub0a8\uaca8 \uc918\uc694", "\uc624\ub298 \uc544\uce68 \uc81c\uc77c \ubd90\ube48 \ub178\uc120 \uc5b4\ub514\uc600\uc5b4\uc694?", "\ucd9c\uadfc\uae38\uc5d0 \ub4e3\ub294 \ub178\ub798 \uc788\uc73c\uba74 \uc54c\ub824 \uc918\uc694", "\uc544\uce68 \uaf2d \ucc59\uaca8 \uba39\uace0 \ub098\uc654\uc5b4\uc694?", "\uc624\ub298 \ucd9c\uadfc\uae38 \uc810\uc218 \ub9e4\uae30\uba74 10\uc810 \ub9cc\uc810\uc5d0 \uba87 \uc810\uc774\uc5d0\uc694?", "\ud658\uc2b9\ud560 \ub54c \uafc0\ud301 \uc788\uc73c\uba74 \uac19\uc774 \ub098\ub220\uc694", "\uc624\ub298\ub3c4 \ubb34\uc0ac\ud788 \ub3c4\ucc29\ud558\uae38 \uc751\uc6d0\ud574\uc694", "\uc878\ub2e4\uac00 \ub0b4\ub9b4 \uc5ed \uc9c0\ub098\uce5c \uc801 \uc788\uc5b4\uc694? \ud558\ucc28 \uc54c\ub9bc \ucf1c \ub450\uba74 \uac71\uc815 \uc5c6\uc5b4\uc694"],
-  day: ["\uc810\uc2ec \uba54\ub274 \uc815\ud588\uc5b4\uc694? \ucd94\ucc9c \ubc1b\uc544\uc694", "\uc624\ud6c4\ub3c4 \ud798\ub0b4\uc694. \uc624\ub298 \ud558\ub8e8 \uc5b4\ub5a4\uc9c0 \ud55c\ub9c8\ub514 \ub0a8\uaca8 \uc918\uc694", "\ucee4\ud53c \ud55c \uc794 \ud588\uc5b4\uc694?", "\uc624\ub298 \ud1f4\uadfc\ud558\uba74 \ubb50 \ud560 \uac70\uc608\uc694?", "\uc694\uc998 \uc790\uc8fc \ud0c0\ub294 \ub178\uc120 \uc5b4\ub514\uc608\uc694?", "\uc8fc\ub9d0 \uacc4\ud68d \uc788\ub294 \uc0ac\ub78c?"],
-  pm: ["\ud1f4\uadfc\uae38 \ub2e4\ub4e4 \uace0\uc0dd \ub9ce\uc558\uc5b4\uc694. \uc624\ub298 \ud558\ub8e8 \ud55c \uc904\ub85c \ub0a8\uaca8 \uc918\uc694", "\uc624\ub298 \ud1f4\uadfc\uae38\uc740 \ubd90\ubcd0\uc5b4\uc694?", "\uc800\ub141 \ubb50 \uba39\uc744\uc9c0 \uc815\ud588\uc5b4\uc694?", "\uc9d1 \uac00\ub294 \uae38 \uc81c\uc77c \uc88b\uc544\ud558\ub294 \uad6c\uac04 \uc788\uc5b4\uc694?", "\uc624\ub298 \ud558\ub8e8 \uc218\uace0\ud588\uc5b4\uc694. \uc9d1 \uac00\uc11c \ud479 \uc26c\uc5b4\uc694", "\ub9c9\ucc28 \uc2dc\uac04 \ud5f7\uac08\ub9ac\uba74 \uae38\ub3d9\ubb34\uc5d0\uc11c \ud655\uc778\ud574 \ubd10\uc694"],
-  rest: ["\uc26c\ub294 \ub0a0 \uc798 \ubcf4\ub0b4\uace0 \uc788\uc5b4\uc694?", "\uc624\ub298\uc740 \uc5b4\ub514 \ub2e4\ub140\uc654\uc5b4\uc694?", "\uc26c\ub294 \ub0a0 \ucd94\ucc9c \ub098\ub4e4\uc774 \uc7a5\uc18c \uc788\uc73c\uba74 \uc54c\ub824 \uc918\uc694", "\uc624\ub298 \uac19\uc740 \ub0a0\uc5d4 \ubb50 \uba39\uc5b4\uc694?", "\ud479 \uc26c\uace0 \ub0b4\uc77c\ub3c4 \uac19\uc774 \ud798\ub0b4\uc694"]
-};
 function fallbackTalks(n, kst, w, wcat, room) {
-  const h = kst.getUTCHours(), rest = isRestDay(kst);
-  const key = rest ? "rest" : h < 11 ? "am" : h < 17 ? "day" : "pm";
-  const pool = HOST_LINES[key].slice().sort(() => Math.random() - 0.5);
   const out = [];
-  for (let i = 0; i < pool.length && out.length < n; i++) {
-    const text = holFix(pool[i], kst);
-    if (ctxReject(text, kst, w, dayCtx(kst))) continue;
-    out.push({ nick: rnd(NICKS), text: text, d: rndInt(6, 45) });
+  const L = room || rnd(LINES);
+  const ctx = { line: L.name, stn: rnd(L.stns), stn2: "", temp: w ? String(w.temp) : "30" };
+  const dc = dayCtx(kst);
+  let guard = 0;
+  // \u2605 2026-10-05: \uc815\ud574\uc9c4 \ub300\uc0ac\ub3c4 \uc624\ub298 \ub0a0\uc9dc\u00b7\uacc4\uc808\u00b7\ub0a0\uc528\uc640 \ub9de\ub294 \uac83\ub9cc \uc4f4\ub2e4(\uc77c\uc694\uc77c \ubc24 \ub300\uc0ac\uac00 \uc6d4\uc694\uc77c \ud734\uc77c\uc5d0 \ub098\uc624\ub294 \uc77c \ubc29\uc9c0). \ub9de\ub294 \uac8c \uc5c6\uc73c\uba74 \ub35c \ub9cc\ub4e0\ub2e4.
+  while (out.length < n && guard++ < 60) {
+    let key = pickDialogKey(kst, wcat) || slotDialogKey(kst);
+    const pool = TALK_DIALOGS[key] || TALK_DIALOGS.day;
+    const dlg = rnd(pool);
+    const lines = dlg.map((line) => holFix(fill(line, ctx), kst));
+    if (ctxReject(lines.join("\n"), kst, w, dc)) continue;
+    const who = NICKS.slice().sort(() => Math.random() - 0.5).slice(0, rndInt(3, 5));
+    lines.forEach((text, i) => {
+      if (out.length >= n) return;
+      out.push({ nick: who[i % who.length], text: text, d: rndInt(6, 45) });
+    });
   }
-  return out;
+  return out.slice(0, n);
 }
 __name(fallbackTalks, "fallbackTalks");
 
@@ -1799,7 +1804,7 @@ async function generateLineTalks(env) {
   //      \ubc29\ub9c8\ub2e4 "\uc544\uc9c1 \uc548 \ub098\uc628 \uae00"\uc774 \ubaa9\ud45c\uc758 35% \ubc11\uc73c\ub85c \uc904\uc5c8\uc744 \ub54c\ub9cc AI \ub97c \ubd80\ub978\ub2e4 \u2192 AI \ud638\ucd9c\uc774 \ud68c\ucc28\u00d7\ubc29 \uc218\uc5d0\uc11c \ubc29\ub2f9 1~2\uc2dc\uac04\uc5d0 \ud55c \ubc88\uc73c\ub85c \uc900\ub2e4
   //      (\uc804\uc5d0\ub294 \ub9e4 20\ubd84\ub9c8\ub2e4 \ubc29\ub9c8\ub2e4 \ubd88\ub7ec\uc11c \ud558\ub8e8 \ud55c\ub3c4\ub97c \uba87 \uc2dc\uac04 \ub9cc\uc5d0 \ub2e4 \uc4f0\uace0, \uadf8 \ub4a4\uc5d4 \uba87 \uac1c \uc548 \ub418\ub294 \uc815\ud615 \ubb38\uad6c\uac00 \uc911\ubcf5 \uac80\uc0ac\uc5d0 \uac78\ub824 \ubc29\uc774 \ube44\uc5c8\ub2e4).
   const nowMs = Date.now();
-  const floorPerHour = 0;   // s553: \ubc29\ub9c8\ub2e4 \ucd5c\uc18c \uae00 \uc218 \ubcf4\uc7a5\uc740 \uc5c6\uc574\ub2e4(\uc608\uc804 \ub0ae 6 \u00b7 \uc0c8\ubcbd 2)
+  const floorPerHour = kst.getUTCHours() < 5 ? 2 : 6;
   const HORIZON_MIN = 360;
   const haveMap = {};
   try {
@@ -1808,7 +1813,7 @@ async function generateLineTalks(env) {
   } catch (e) {}
   const plan = [];
   for (const room of LR_AI_ROOMS) {
-    const perHour = Math.max(floorPerHour, total * room.w / wsum);   // s553: \uc608\uc804 total * 3
+    const perHour = Math.max(floorPerHour, total * 3 * room.w / wsum);
     const target = Math.round(perHour * HORIZON_MIN / 60);
     const have = (haveMap[room.name] && haveMap[room.name].n) || 0;
     if (target < 1 || have >= target * 0.35) continue;
@@ -1954,7 +1959,6 @@ async function generateReaction(env, userNick, userText, line) {
   if (replies && replies.length) {
     try { replies = await talkLedgerFilter(env, replies); } catch (e) { replies = null; }
   }
-  if (replies && replies.length > 1) replies = replies.slice(0, 1);   // s553: \uc774\uc6a9\uc790 \ud55c\ub9c8\ub514\uc5d0 \uce90\ub9ad\ud130 \ud55c \uba85\ub9cc \ub2f5\ud55c\ub2e4(\uc5ec\ub7ec \uc0ac\ub78c\uc774 \ubab0\ub824 \ub2f5\ud558\ub294 \ucc99\ud558\uc9c0 \uc54a\ub294\ub2e4)
   const usedAi = !!(replies && replies.length);
   if (!usedAi) {
     const fb = REACT_FALLBACK.filter(function(t) { return talkKey(t).length < 3; });
