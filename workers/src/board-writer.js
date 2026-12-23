@@ -1330,7 +1330,7 @@ async function generateComments(env) {
   const cols = await getCols(env, "comments");
   if (!cols.length) return { made: 0, skipped: "no-comments-table" };
   const cut = Date.now() - 36 * 3600e3;
-  const ps = await env.DB.prepare("SELECT id, title, body FROM posts WHERE ts > ? ORDER BY id DESC LIMIT 14").bind(cut).all();
+  const ps = await env.DB.prepare("SELECT id, title, body, owner FROM posts WHERE ts > ? ORDER BY id DESC LIMIT 14").bind(cut).all();
   const posts = ps.results || [];
   if (!posts.length) return { made: 0, skipped: "no-recent-posts" };
   const cnt = {};
@@ -1363,13 +1363,16 @@ async function generateComments(env) {
   }).slice(0, CMT_PER_CYCLE);
   const SPAN = 19 * 60e3;
   let made = 0;
+  const ownerOf = {};
+  posts.forEach(function(p) { if (p.owner) ownerOf[p.id] = p.owner; });
   for (const g of kept) {
-    const ts = Date.now() + 20e3 + Math.floor(Math.random() * SPAN);
+    const ts = Date.now() + 20e3 + (ownerOf[g.post_id] ? 0 : Math.floor(Math.random() * SPAN));   // s554: 이용자 글에 다는 답은 바로(알림과 같은 때)
     try {
       const data = { post_id: g.post_id, nick: g.nick, body: g.text, ts };
       const use = Object.keys(data).filter((k) => cols.indexOf(k) >= 0);
       await env.DB.prepare("INSERT INTO comments (" + use.join(",") + ") VALUES (" + use.map(() => "?").join(",") + ")").bind(...use.map((k) => data[k])).run();
       made++;
+      if (ownerOf[g.post_id]) await pushOwner(env, ownerOf[g.post_id], { k: "bw", title: g.nick + "(길동무 친구)님이 내 글에 댓글을 남겼어요", body: g.text, tag: "bw" + g.post_id, pid: g.post_id });   // s554
     } catch (e) {
       console.log("[board-writer] 댓글 INSERT 실패:", e.message);
       break;
@@ -1992,7 +1995,7 @@ async function generateReaction(env, userNick, userText, line) {
       break;
     }
   }
-  return { made, ai: usedAi };
+  return { made, ai: usedAi, first: usedAi && replies && replies[0] ? { nick: replies[0].nick, text: replies[0].text } : null };   // s554: 답글 알림용
 }
 __name(generateReaction, "generateReaction");
 var BAD_WORDS = [
@@ -2137,6 +2140,85 @@ async function pollHandle(req, env, url, cors) {
     return J({ ok: false, error: bwErr(e) }, 500);
   }
 }
+// ══════════════════════════════════════════════════════════════════════
+// s554 (YJ 2026-12-23 "빠진것도 해줘"): 커뮤니티 답글 알림(FCM).
+//   · POST /push/reg { owner_key, ft, on? } → push_reg(oh = 글 주인 키의 해시, ft = 알림 토큰, ts). on:0 이면 지운다. 키 원문 · IP 는 남기지 않는다.
+//   · 보내는 때: ① 내 게시글(posts.owner)에 다른 사람 · 길동무 친구가 댓글을 달았을 때(k=bw) ② 내가 대화에 보낸 한마디에 길동무 친구가 답했을 때(k=bwc).
+//   · 한 기기 한 시간 최대 PUSH_PER_HR 번. 서비스 계정(JSON 통째)은 워커 비밀값 FCM_SA — 없으면 알림만 건너뛴다(나머지는 그대로).
+//   · 토큰이 죽었으면(UNREGISTERED 등) 그 줄을 지운다. 90일 넘게 다시 맡기지 않은 토큰은 크론이 지운다.
+var PUSH_PER_HR = 6;
+var _pushReady = false;
+async function ensurePush(env) {
+  if (_pushReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS push_reg (oh TEXT PRIMARY KEY, ft TEXT NOT NULL, ts INTEGER NOT NULL)").run();
+  _pushReady = true;
+}
+const pB64u = (buf) => { let r = ""; const a = new Uint8Array(buf); for (let i = 0; i < a.length; i++) r += String.fromCharCode(a[i]); return btoa(r).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, ""); };
+const pB64s = (x) => pB64u(new TextEncoder().encode(x));
+function pushSa(env) {
+  try { const j = JSON.parse(env.FCM_SA || ""); return j && j.client_email && j.private_key && j.project_id ? j : null; } catch (e) { return null; }
+}
+var _pushTok = null;
+async function pushAccess(sa) {
+  const now = Date.now();
+  if (_pushTok && _pushTok.exp > now + 60000) return _pushTok.t;
+  const h = pB64s(JSON.stringify({ alg: "RS256", typ: "JWT" })), iat = Math.floor(now / 1000);
+  const c = pB64s(JSON.stringify({ iss: sa.client_email, scope: "https://www.googleapis.com/auth/firebase.messaging", aud: "https://oauth2.googleapis.com/token", iat, exp: iat + 3600 }));
+  const pem = sa.private_key.replace(/-----[A-Z ]+-----/g, "").replace(/\s+/g, "");
+  const der = Uint8Array.from(atob(pem), (ch) => ch.charCodeAt(0));
+  const key = await crypto.subtle.importKey("pkcs8", der, { name: "RSASSA-PKCS1-v1_5", hash: "SHA-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign("RSASSA-PKCS1-v1_5", key, new TextEncoder().encode(h + "." + c));
+  const r = await fetch("https://oauth2.googleapis.com/token", { method: "POST", headers: { "content-type": "application/x-www-form-urlencoded" }, body: "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer&assertion=" + h + "." + c + "." + pB64u(sig) });
+  const j = await r.json().catch(() => ({}));
+  if (!j.access_token) throw new Error("google auth " + r.status);
+  _pushTok = { t: j.access_token, exp: now + (j.expires_in || 3000) * 1000 };
+  return _pushTok.t;
+}
+/** 글 주인(해시 oh)의 기기로 데이터 메시지 하나. 보냈으면 true. */
+async function pushOwner(env, oh, data) {
+  try {
+    if (!oh) return false;
+    const sa = pushSa(env);
+    if (!sa) return false;
+    await ensurePush(env);
+    const row = await env.DB.prepare("SELECT ft FROM push_reg WHERE oh = ?1").bind(oh).first();
+    if (!row || !row.ft) return false;
+    if (!(await bumpLimit(env, "push:" + oh.slice(0, 24), Math.floor(Date.now() / 36e5), PUSH_PER_HR))) return false;
+    const d = {};
+    for (const k of Object.keys(data)) d[k] = String(data[k]).slice(0, 300);
+    const at = await pushAccess(sa);
+    const res = await fetch("https://fcm.googleapis.com/v1/projects/" + sa.project_id + "/messages:send", {
+      method: "POST", headers: { authorization: "Bearer " + at, "content-type": "application/json" },
+      body: JSON.stringify({ message: { token: row.ft, data: d, android: { priority: "HIGH", ttl: "21600s" } } })
+    });
+    if (res.ok) { await usageAddBw(env, "push.ok"); return true; }
+    const t = await res.text().catch(() => "");
+    if ((res.status === 404 || res.status === 400) && /UNREGISTERED|INVALID_ARGUMENT|NOT_FOUND/.test(t)) await env.DB.prepare("DELETE FROM push_reg WHERE oh = ?1 AND ft = ?2").bind(oh, row.ft).run();
+    await usageAddBw(env, "push.err");
+    return false;
+  } catch (e) { return false; }
+}
+async function usageAddBw(env, k) { try { await bwDiag(env, "push", { k: k }); } catch (e) {} }
+function pushLater(env, p) { try { if (_CTX && _CTX.waitUntil) _CTX.waitUntil(p.catch(function () {})); else p.catch(function () {}); } catch (e) {} }
+async function pushRegHandle(req, env, cors) {
+  const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
+  try {
+    let b = {};
+    try { b = await req.json(); } catch (e) {}
+    const ok = String(b.owner_key || ""), ft = String(b.ft || "");
+    if (ok.length < 16 || ok.length > 64) return J({ ok: false, error: "owner" }, 400);
+    const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
+    if (!(await bumpLimit(env, "preg:" + ip, Math.floor(Date.now() / 864e5), 30))) return J({ ok: false, error: "rate limited" }, 429);
+    await ensurePush(env);
+    const oh = await ownerHash(ok);
+    if (b.on === 0 || b.on === false) { await env.DB.prepare("DELETE FROM push_reg WHERE oh = ?1").bind(oh).run(); return J({ ok: true, off: true }); }
+    if (ft.length < 20 || ft.length > 400 || !/^[A-Za-z0-9_:\-.]+$/.test(ft)) return J({ ok: false, error: "ft" }, 400);
+    await env.DB.prepare("INSERT INTO push_reg (oh, ft, ts) VALUES (?1, ?2, ?3) ON CONFLICT(oh) DO UPDATE SET ft = excluded.ft, ts = excluded.ts").bind(oh, ft, Date.now()).run();
+    return J({ ok: true });
+  } catch (e) {
+    return J({ ok: false, error: bwErr(e) }, 500);
+  }
+}
 async function bumpLimit(env, key, bucket, max) {
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS react_rl (k TEXT, hr INTEGER, n INTEGER, PRIMARY KEY (k, hr))").run();
@@ -2183,6 +2265,7 @@ var worker_default = {
       try { await flushGemUse(env); } catch (e) {}
       try { console.log("[board-writer][linetalks]", JSON.stringify(await generateLineTalks(env))); } catch (e) { console.log("[board-writer][linetalks] 실패:", e && e.message); }
       try { await ensurePoll(env); await env.DB.prepare("DELETE FROM poll_votes WHERE ts < ?1").bind(Date.now() - 30 * 864e5).run(); } catch (e) {}   // s553: 30일 지난 투표 기록
+      try { await ensurePush(env); await env.DB.prepare("DELETE FROM push_reg WHERE ts < ?1").bind(Date.now() - 90 * 864e5).run(); } catch (e) {}   // s554: 90일 넘게 다시 맡기지 않은 알림 토큰
     })());
   },
   // 수동 테스트/상태 확인
@@ -2432,6 +2515,12 @@ var worker_default = {
         const sql = "INSERT INTO comments (" + use.join(",") + ") VALUES (" + use.map(() => "?").join(",") + ")";
         const res = await env.DB.prepare(sql).bind(...use.map((k) => data[k])).run();
         const id = res && res.meta ? res.meta.last_row_id : null;
+        // s554: 글 주인에게 답글 알림(내 글에 내가 단 댓글은 빼고)
+        try {
+          const po = await env.DB.prepare("SELECT owner, title FROM posts WHERE id = ?1").bind(postId).first();
+          const mine = String(body.owner_key || "").length >= 16 ? await ownerHash(String(body.owner_key)) : "";
+          if (po && po.owner && po.owner !== mine) pushLater(env, pushOwner(env, po.owner, { k: "bw", title: "내 글에 댓글이 달렸어요", body: nick + ": " + text, tag: "bw" + postId, pid: postId }));
+        } catch (e) {}
         return new Response(JSON.stringify({ ok: true, id, ts }), { headers: cors });
       } catch (e) {
         return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
@@ -2631,6 +2720,7 @@ var worker_default = {
       }
     }
     if (url.pathname === "/poll") return pollHandle(req, env, url, cors);   // s553: 오늘의 투표
+    if (url.pathname === "/push/reg" && req.method === "POST") return pushRegHandle(req, env, cors);   // s554: 답글 알림 토큰
     if (url.pathname === "/react" && req.method === "POST") {
       let body = {};
       try {
@@ -2667,6 +2757,13 @@ var worker_default = {
       if (!await reactAllowed(req, env))
         return new Response(JSON.stringify({ ok: false, error: "rate limited", stored }), { status: 429, headers: cors });
       const r = await generateReaction(env, nick, text, rline || null);
+      // s554: 보낸 사람 기기로 길동무 친구의 답을 알린다(대화방을 보고 있으면 앱이 알림을 생략한다)
+      try {
+        if (r && r.first && String(body.owner_key || "").length >= 16) {
+          const oh = await ownerHash(String(body.owner_key));
+          pushLater(env, pushOwner(env, oh, { k: "bwc", title: r.first.nick + "(길동무 친구)님이 답했어요", body: r.first.text, tag: "bwc" }));
+        }
+      } catch (e) {}
       return new Response(JSON.stringify({ ok: true, stored, result: r }), { headers: cors });
     }
     if (url.pathname === "/gentalk") {
