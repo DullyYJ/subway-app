@@ -44,6 +44,25 @@
             </intent-filter>
         </activity>
 
+        <!-- s555 길동무 친구와 대화하기(커뮤니티 칩 · 먼저 말 걸기 알림에서 열린다) -->
+        <activity
+            android:name=".FriendActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:windowSoftInputMode="adjustResize"
+            android:configChanges="orientation|keyboardHidden|keyboard|screenSize|smallestScreenSize|screenLayout|uiMode" />
+
+        <!-- s555 길동무 친구가 출퇴근 30분 뒤 먼저 말 걸기(알람 · 재부팅 · 앱 업데이트 뒤 다시 걸기) -->
+        <receiver
+            android:name=".FriendNudge"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+                <action android:name="com.dullyyj.subway.FRIEND_NUDGE" />
+            </intent-filter>
+        </receiver>
+
         <receiver
             android:name=".CommuteReceiver"
             android:exported="false">
