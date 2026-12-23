@@ -69,6 +69,7 @@ final class ReviewAsk {
     static void maybeAsk(final Activity a) {
         try {
             if (busy || a == null || a.isFinishing()) return;
+            if (System.currentTimeMillis() - ShellActivity.moodShownAt < 120000L) return;          // s553: 방금 '출퇴근길 한 줄' 카드를 띄웠으면 이번엔 묻지 않는다(다음에 다시)
             final SharedPreferences p = a.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
             long now = System.currentTimeMillis();
             long pend = p.getLong("pend", 0L);

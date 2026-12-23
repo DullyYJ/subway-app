@@ -276,7 +276,27 @@ public final class ShellCore {
             boolean ok = (c >= '가' && c <= '힣') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_';
             if (!ok) return "한글·영문·숫자만 사용할 수 있어요";
         }
+        if (reservedId(v)) return "길동무 친구들 이름이나 운영자 · 관리자가 든 아이디는 쓸 수 없어요";
         return "";
+    }
+    /** s553: 길동무 친구들(캐릭터) 이름과 같거나 '운영자' · '관리자' · '운영진'이 든 아이디는 쓸 수 없다(서버 board-writer reservedNick 과 같은 규칙). */
+    public static final String[] FRIENDS = { "히푸", "챙", "둘숑", "두덩", "죽순", "러블", "뽀푸", "독슐" };
+    public static boolean reservedId(String v) {
+        if (v == null) return false;
+        String t = v.replaceAll("\\s+", "");
+        if (t.length() == 0) return false;
+        for (String f : FRIENDS) if (f.equals(t)) return true;
+        return t.contains("운영자") || t.contains("관리자") || t.contains("운영진");
+    }
+    private static final String[] AID_A = { "졸린", "바쁜", "느긋한", "신난", "출근하는", "퇴근하는", "환승하는", "급행탄", "막차탄", "첫차탄", "커피든", "우산든" };
+    private static final String[] AID_N = { "펭귄", "고양이", "여우", "토끼", "판다", "수달", "다람쥐", "코알라", "너구리", "부엉이", "햄스터", "고래" };
+    /** s553 (커뮤니티 활성화): 아이디 없이 처음 글을 쓸 때 대신 만들어 주는 아이디 — 형용사 + 동물 + 두 자리 숫자(12자 이하, idError 통과). 설정에서 언제든 바꾼다.
+     *  bits = 부르는 쪽이 준 무작위 값(코어는 시계 · 난수를 쓰지 않는다). */
+    public static String autoId(long bits) {
+        long b = bits & Long.MAX_VALUE;
+        String a = AID_A[(int) (b % AID_A.length)], n = AID_N[(int) ((b / 97L) % AID_N.length)];
+        String id = a + n + (10 + (int) ((b / 9973L) % 90L));
+        return idError(id).length() == 0 ? id : "길손" + (1000 + (int) ((b / 7L) % 9000L));
     }
 
     // ═════════════ 눌림 → 효과 ═════════════

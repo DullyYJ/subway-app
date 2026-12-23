@@ -529,7 +529,7 @@ public class ShellActivity extends Activity {
         } catch (Throwable t) { /* 못 읽으면 이전 값 */ }
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
-    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
     @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); super.onPause(); }
 
     private View sbStripV;
@@ -2181,6 +2181,7 @@ public class ShellActivity extends Activity {
                 nt.start();
             }
             if ("all".equals(sel)) {
+                pollFetch(false);                                                              // s553: 오늘의 투표(30초에 한 번)
                 NetPost.Res tr = NetPost.get(chat.talksUrlNow(), 7000);
                 synchronized (chat) { if (tr.status == 200) chat.addTalks(tr.body, me); else chat.failed = !chat.loaded; }
             } else {
@@ -2354,6 +2355,8 @@ public class ShellActivity extends Activity {
             return;
         }
         if (!"call".equals(a.a)) return;
+        if (a.v != null && a.v.startsWith("pl.")) { pollAct(a.v); return; }               // s553: 오늘의 투표(고르기 · 결과 공유)
+        if ("ch.send".equals(a.v) && ShellCore.commId(store).length() == 0) ensureCommId();  // s553: 아이디가 없으면 막지 않고 하나 만들어 준다(설정에서 바꿀 수 있다)
         final String me = ShellCore.commId(store);
         int r = chat.act(a.v, a.id, src.fields(), me);
         switch (r) {
@@ -2376,7 +2379,7 @@ public class ShellActivity extends Activity {
                             return;
                         }
                         NetPost.Res rr = NetPost.post(ShellCore.BOARD_BASE + "/react", json, 9000);
-                        final String why = rr.status == 200 && rr.body != null && rr.body.contains("\"stored\"") ? "" : (rr.status == 0 ? "네트워크가 불안정해요" : rr.body != null && rr.body.contains("filtered") ? "부적절한 표현이 있어 올리지 못했어요" : "잠시 후 다시 시도해 주세요");
+                        final String why = rr.status == 200 && rr.body != null && rr.body.contains("\"stored\"") ? "" : (rr.status == 0 ? "네트워크가 불안정해요" : rr.body != null && rr.body.contains("filtered") ? "부적절한 표현이 있어 올리지 못했어요" : rr.body != null && rr.body.contains("reserved") ? "길동무 친구들 이름이 든 아이디는 쓸 수 없어요. 설정에서 바꿔 주세요" : "잠시 후 다시 시도해 주세요");
                         main.post(new Runnable() { @Override public void run() {
                             if (why.length() > 0) { chat.dropPend(text); src.setField(fk, text); toast(why); }
                             loadChat(body, true, true);
@@ -2502,7 +2505,7 @@ public class ShellActivity extends Activity {
                 postBg(BoardCore.deleteBody(id, owner()), "/post/mine-delete"); toast("글을 삭제했어요"); reloadBoard(); break;
             case BoardCore.R_COMMENT: {
                 String nick = ShellCore.commId(store);
-                if (nick.length() == 0) { toast("설정에서 커뮤니티 아이디를 먼저 정해 주세요"); break; }
+                if (nick.length() == 0) nick = ensureCommId();                                  // s553
                 if (!ugcOk()) { ugcAsk(null); break; }
                 final String text = board.pendingText, fnick = nick, ckey = board.commentKey(id);
                 final ScreenView csrc = src;
@@ -2525,6 +2528,123 @@ public class ShellActivity extends Activity {
     }
     /** 커뮤니티 규칙 동의(Play 사용자 생성 콘텐츠 정책: 글을 올리기 전에 약관·규칙에 동의). 한 번 동의하면 기기에 기억한다. */
     private static final String K_UGC = "ugc_ok";
+
+    // ───────────── s553 커뮤니티 활성화(YJ 2026-12-23 "1,2,3 다 한번에") ─────────────
+    /** 커뮤니티 아이디가 없으면 하나 만들어 저장한다(설정에서 언제든 바꾼다) — 처음 글을 쓰려다 '설정에서 아이디 등록' 안내로 막히던 문턱을 없앤다. */
+    private String ensureCommId() {
+        String me = ShellCore.commId(store);
+        if (me.length() > 0) return me;
+        me = ShellCore.autoId(new java.security.SecureRandom().nextLong());
+        store.put(ShellCore.K_ID, me);
+        toast("커뮤니티 아이디를 '" + me + "'(으)로 만들었어요. 설정에서 바꿀 수 있어요");
+        return me;
+    }
+    /** 오늘의 투표용 기기 키(게시판 글 주인 키와 따로) — 서버는 해시만 남겨 한 기기 하루 한 표를 센다. */
+    private static final String K_POLLDEV = "poll_dev";
+    private String pollDev() {
+        String k = store.get(K_POLLDEV, "");
+        if (k.length() < 16) {
+            byte[] b = new byte[16]; new java.security.SecureRandom().nextBytes(b);
+            StringBuilder sb = new StringBuilder(); for (byte x : b) sb.append(String.format("%02x", x & 0xff));
+            k = sb.toString(); store.put(K_POLLDEV, k);
+        }
+        return k;
+    }
+    /** (뒤 스레드) 오늘의 투표를 받는다 — 30초 안에 받았으면 건너뛴다. 답 JSON 은 그대로 엔진에 싣는다(그림 · 비율은 엔진). */
+    private void pollFetch(boolean force) {
+        long n = System.currentTimeMillis();
+        if (!force && n - ChatCore.pollAt < 30000L) return;
+        NetPost.Res r = NetPost.get(ShellCore.BOARD_BASE + "/poll?dev=" + pollDev(), 6000);
+        if (r.status == 200 && r.body != null && r.body.contains("\"ok\":true")) { ChatCore.pollJson = r.body; ChatCore.pollAt = n; }
+    }
+    @SuppressWarnings("unchecked")
+    private void pollAct(String v) {
+        if (v.startsWith("pl.v.")) {
+            int i;
+            try { i = Integer.parseInt(v.substring(5)); } catch (NumberFormatException e) { return; }
+            final String json = "{\"dev\":" + ShellCore.q(pollDev()) + ",\"i\":" + i + "}";
+            new Thread(new Runnable() { @Override public void run() {
+                final NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/poll", json, 8000);
+                main.post(new Runnable() { @Override public void run() {
+                    if (r.status == 200 && r.body != null && r.body.contains("\"ok\":true")) { ChatCore.pollJson = r.body; ChatCore.pollAt = System.currentTimeMillis(); reloadChat(); }
+                    else toast(r.status == 0 ? "네트워크가 불안정해요" : "투표를 보내지 못했어요. 잠시 뒤 다시 눌러 주세요");
+                } });
+            } }, "shell-poll").start();
+            return;
+        }
+        if ("pl.share".equals(v)) {
+            String text = "";
+            try {
+                Object o = ScreenCore.parse(shownJson.get(body));
+                Object inf = o instanceof Map ? ((Map<String, Object>) o).get("info") : null;
+                Object ps = inf instanceof Map ? ((Map<String, Object>) inf).get("pshare") : null;
+                if (ps instanceof String) text = (String) ps;
+            } catch (Throwable ignored) { }
+            if (text.length() == 0) { toast("먼저 투표해 주세요"); return; }
+            try {
+                Intent send = new Intent(Intent.ACTION_SEND);
+                send.setType("text/plain"); send.putExtra(Intent.EXTRA_TEXT, text);
+                startActivity(Intent.createChooser(send, "투표 결과 공유"));
+            } catch (Throwable t) { toast("공유할 앱을 찾지 못했어요"); }
+        }
+    }
+    /** 출퇴근길 한 줄: 안내가 도착으로 끝나면(서비스 · [도착] 단추) 표시해 두고, 앱 화면이 앞에 있을 때 엔진 카드(/screen/dlg kind:mood)로 한 번 묻는다. */
+    static final String MOOD_PREFS = "gdm_mood";
+    static volatile boolean moodHint;
+    static volatile long moodShownAt = 0L;
+    static void moodMark(android.content.Context c) {
+        try { c.getSharedPreferences(MOOD_PREFS, android.content.Context.MODE_PRIVATE).edit().putLong("pend", System.currentTimeMillis()).apply(); moodHint = true; } catch (Throwable ignored) { }
+    }
+    private static final long MOOD_PEND_MS = 3L * 3600000L, MOOD_GAP_MS = 6L * 3600000L;
+    private long moodTryAt = 0L;
+    private final Runnable moodRun = new Runnable() { @Override public void run() { moodMaybe(); } };
+    @SuppressWarnings("unchecked")
+    private void moodMaybe() {
+        moodHint = false;
+        if (!resumed || isFinishing() || home.riding() || RideService.running || guideOn != null || (dlgD != null && dlgD.isShowing()) || (sheet != null && sheet.isShowing())) return;
+        final SharedPreferences p = getSharedPreferences(MOOD_PREFS, MODE_PRIVATE);
+        final long pend = p.getLong("pend", 0L), now = System.currentTimeMillis();
+        if (pend <= 0L) return;
+        if (now - pend > MOOD_PEND_MS || now - p.getLong("shownAt", 0L) < MOOD_GAP_MS) { p.edit().remove("pend").apply(); return; }
+        if (now - moodTryAt < 5000L) return;
+        moodTryAt = now;
+        new Thread(new Runnable() { @Override public void run() {
+            final String key = "mood|" + pend;
+            dlgFetchF(key, "{\"kind\":\"mood\",\"at\":" + pend + "}");
+            main.post(new Runnable() { @Override public void run() {
+                String js = dlgJson.remove(key);
+                if (js == null || !resumed || home.riding() || RideService.running) return;
+                final ArrayList<String> items = new ArrayList<String>();
+                try {
+                    Object o = ScreenCore.parse(js);
+                    Object inf = o instanceof Map ? ((Map<String, Object>) o).get("info") : null;
+                    Object it = inf instanceof Map ? ((Map<String, Object>) inf).get("items") : null;
+                    if (it instanceof List) for (Object x : (List<Object>) it) if (x instanceof Map && ((Map<String, Object>) x).get("s") instanceof String) items.add((String) ((Map<String, Object>) x).get("s"));
+                } catch (Throwable t) { return; }
+                if (items.isEmpty()) return;
+                dlgPick = -1;
+                boolean shown = dlgOpen(js, new Runnable() { @Override public void run() {
+                    int ix = dlgPick; dlgPick = -1;
+                    if (ix >= 0 && ix < items.size()) moodPost(items.get(ix));
+                } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
+                if (shown) { p.edit().remove("pend").putLong("shownAt", System.currentTimeMillis()).apply(); moodShownAt = System.currentTimeMillis(); }
+            } });
+        } }, "shell-mood").start();
+    }
+    private void moodPost(final String text) {
+        final String me = ensureCommId();
+        if (!ugcOk()) { ugcAsk(new Runnable() { @Override public void run() { moodPost(text); } }); return; }
+        final String json = ChatCore.sendBody(me, text, chat.postLine == null ? "" : chat.postLine);
+        new Thread(new Runnable() { @Override public void run() {
+            final NetPost.Res rr = NetPost.post(ShellCore.BOARD_BASE + "/react", json, 9000);
+            main.post(new Runnable() { @Override public void run() {
+                boolean ok = rr.status == 200 && rr.body != null && rr.body.contains("\"stored\":true");
+                if (ok) { toast("커뮤니티에 올렸어요. 길동무 친구가 답해 줄 거예요"); reloadChat(); }
+                else toast(rr.status == 0 ? "네트워크가 불안정해 올리지 못했어요" : rr.body != null && rr.body.contains("reserved") ? "길동무 친구들 이름이 든 아이디는 쓸 수 없어요. 설정에서 바꿔 주세요" : "올리지 못했어요. 잠시 뒤 커뮤니티에서 직접 남겨 주세요");
+            } });
+        } }, "shell-mood-post").start();
+    }
+
     private boolean ugcOk() { return "1".equals(store.get(K_UGC, "")); }
     private void ugcAsk(final Runnable then) {
         try {
@@ -2545,7 +2665,7 @@ public class ShellActivity extends Activity {
 
     // 글쓰기 시트(엔진 /screen/write 가 그린다)
     private void openWrite() {
-        if (ShellCore.commId(store).length() == 0) { toast("설정에서 커뮤니티 아이디를 먼저 정해 주세요"); return; }
+        if (ShellCore.commId(store).length() == 0) ensureCommId();                           // s553: 아이디가 없으면 하나 만들어 준다(예전: 설정에서 먼저 정해 주세요)
         writeErr = ""; writeT = ""; writeB = ""; writeBusy = false;
         sheetName = ShellCore.S_WRITE;
         sheetView = new ScreenView(this);
@@ -4597,6 +4717,7 @@ public class ShellActivity extends Activity {
                 pollHomeTalks();
                 pollRide();
                 hcEnsureDong();
+                if (moodHint) moodMaybe();                                                   // s553: 안내가 방금 도착으로 끝났다
                 long now = System.currentTimeMillis();
                 if (hc.aiNextAt > 0 && now >= hc.aiNextAt) { hc.refreshAi(now); reloadHome(); }
                 main.postDelayed(this, 5000);
@@ -5854,7 +5975,7 @@ public class ShellActivity extends Activity {
     /** 경로 카드 버튼 줄 오른쪽 칸(탑승 · 환승 · 도착): 칸의 뜻은 엔진이 정했다. 탑승·환승 = 탑승 시트의 [탑승]과 같은 확정, 도착 = 안내 종료. */
     private void rideSlot() {
         String sl = RideService.liveRowSlot;
-        if ("arrive".equals(sl)) { stopRide(); return; }
+        if ("arrive".equals(sl)) { stopRide(); moodMark(this); main.postDelayed(moodRun, 1200L); return; }      // s553: [도착]으로 끝내도 출퇴근길 한 줄을 묻는다
         if (!RideService.running || !("board".equals(sl) || "transfer".equals(sl))) return;
         if (RideService.liveRowCan) RideService.rsAct("press");                      // 진동은 rsAct → 서비스 act 에서 한 번(s228)
         else toast("앞 구간을 내린 뒤에 눌러 주세요");

@@ -148,6 +148,9 @@ public final class ChatCore {
             return HomeSearchCore.toJson(m);
         } catch (Exception e) { return null; }
     }
+    /** s553: 오늘의 투표 — 서버(board-writer GET/POST /poll)가 준 JSON. 모든 상태기(미리 받기용 고스트 포함)가 같이 쓴다. */
+    public static volatile String pollJson = "";
+    public static volatile long pollAt = 0L;
     public String requestFor(String sel, boolean live, int cap, String theme, int tzoMin, String me, long now) {
         return "{\"cap\":" + cap + "," + fdFor(sel, live, theme, tzoMin, me, true) + "}";
     }
@@ -183,7 +186,10 @@ public final class ChatCore {
             if (noticesJson.length() > 0) { Object o = ScreenCore.parse(noticesJson); offOk = true; Object ls = ((Map<String, Object>) o).get("lines"); if (ls instanceof Map) off = ((Map<String, Object>) ls).get(sel); }
         } catch (Exception e) { offOk = false; }
         b.append(",\"off\":").append(HomeSearchCore.toJson(off)).append(",\"offOk\":").append(offOk ? 1 : 0).append(",\"offAt\":").append(noticesAt);
-        b.append(",\"al\":").append(HomeSearchCore.toJson(alerts.get(sel))).append("}");
+        b.append(",\"al\":").append(HomeSearchCore.toJson(alerts.get(sel)));
+        String pj = pollJson;                                                                // s553: 오늘의 투표(서버 /poll 답 그대로) — 전체 방에만 싣는다. 그림·비율은 엔진이 만든다
+        if ("all".equals(sel) && pj != null && pj.length() > 2 && pj.length() < 6000 && pj.charAt(0) == '{') b.append(",\"poll\":").append(pj);
+        b.append("}");
         return b.toString();
     }
     /** 이 상태기에 전체 방 글이 있나(= 전체 방 화면을 '준비됨'으로 만들 수 있나). */
