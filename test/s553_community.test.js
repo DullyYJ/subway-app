@@ -63,15 +63,20 @@ ok(!/replies\.slice\(0, 1\)/.test(w), '반응 수 그대로');
 ok(/var CMT_TARGET_MAX = 2;/.test(w) && /var CMT_PER_CYCLE = 3;/.test(w) && /var POST_AI_DAY = 3;/.test(w) && /IFNULL\(user, 0\) = 0 AND ts >= \?1/.test(w), '댓글 글당 2개 · 캐릭터 글 하루 3개');
 ok(/const views = 0;/.test(w) && /const likes = 0;/.test(w), '캐릭터 글에 지어낸 조회수 · 좋아요 없음');
 // 투표
-const pv = {}; new Function('ctx', w.match(/var POLLS_WORK = \[[\s\S]*?\];\nvar POLLS_REST = \[[\s\S]*?\];/)[0] + w.match(/var NICKS = \[[^\]]+\];/)[0] +
-  'var KST = null; function kstNow(){return KST;} function ymdOf(d){return d.toISOString().slice(0,10);} function isRestDay(k){var w=k.getUTCDay();return w===0||w===6;}' + grab('pollToday') + 'ctx.p = pollToday; ctx.set = function(d){KST=d;}; ctx.W = POLLS_WORK; ctx.R = POLLS_REST;')(pv);
+const pv = {}; new Function('ctx', w.match(/var POLLS_WORK = \[[\s\S]*?\];\nvar POLLS_REST = \[[\s\S]*?\];/)[0] + w.match(/var NICKS = \[[^\]]+\];/)[0] + w.match(/var POLL_SLOTS = [^\n]+/)[0] +
+  'var KST = null; function kstNow(){return KST;} function ymdOf(d){return d.toISOString().slice(0,10);} function isRestDay(k){var w=k.getUTCDay();return w===0||w===6;}' + grab('pollSlotAt') + grab('pollToday') + 'ctx.p = pollToday; ctx.set = function(d){KST=d;}; ctx.W = POLLS_WORK; ctx.R = POLLS_REST;')(pv);
 pv.set(new Date(Date.UTC(2026, 11, 24, 8))); const p1 = pv.p();
 pv.set(new Date(Date.UTC(2026, 11, 24, 22))); const p2 = pv.p();
 pv.set(new Date(Date.UTC(2026, 11, 25, 8))); const p3 = pv.p();
 pv.set(new Date(Date.UTC(2026, 11, 27, 8))); const p4 = pv.p();
-ok(p1.day === '2026-12-24' && p1.q === p2.q && p1.host === p2.host && FR.indexOf(p1.host) >= 0, '하루 같은 질문 · 같은 진행자');
-ok(p1.q !== p3.q && p1.host !== p3.host, '날마다 바뀐다');
+pv.set(new Date(Date.UTC(2026, 11, 24, 13))); const p5 = pv.p();
+pv.set(new Date(Date.UTC(2026, 11, 25, 3))); const p6 = pv.p();
+// s559: 하루 두 번(아침 6~9시 · 저녁 5~8시) — 칸마다 다른 질문 · 시간이 지나면 닫힘
+ok(p1.day === '2026-12-24:am' && p1.open && p2.day === '2026-12-24:pm' && !p2.open && p1.q !== p2.q && FR.indexOf(p1.host) >= 0, '아침 · 저녁 두 칸 · 다른 질문');
+ok(p5.day === '2026-12-24:am' && !p5.open && p5.q === p1.q && p6.day === '2026-12-24:pm' && !p6.open, '시간이 지나면 같은 칸을 닫힌 채로(결과만)');
+ok(p1.q !== p3.q, '날마다 바뀐다');
 ok(pv.R.some((x) => x.q === p4.q), '쉬는 날은 쉬는 날 질문');
+ok(!/퇴근|저녁/.test(p1.q) && !/출근길|아침/.test(p2.q), '아침엔 퇴근 얘기 · 저녁엔 출근 얘기를 피한다');
 ok(pv.W.concat(pv.R).every((x) => x.o.length >= 2 && x.o.length <= 4 && x.o.every((o) => o.length <= 14) && x.q.length <= 80), '보기 2~4개 · 14자 이하(엔진 규격)');
 ok(/INSERT OR IGNORE INTO poll_votes/.test(w) && /ownerHash\("poll:" \+ dev\)/.test(w) && /bumpLimit\(env, "poll:" \+ ip, Math\.floor\(Date\.now\(\) \/ 864e5\), 20\)/.test(w) && /DELETE FROM poll_votes WHERE ts < \?1/.test(w), '한 기기 하루 한 표 · 기기 키 해시만 · IP 하루 20표 · 30일 보관');
 
