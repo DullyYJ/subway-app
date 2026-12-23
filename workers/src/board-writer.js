@@ -204,6 +204,7 @@ var MAX_POSTS = 500;
 //   '길동무 친구들' 캐릭터 8명의 이름으로만 쓴다(앱 엔진이 이름 뒤에 '길동무 친구' 표시를 붙여 이용자 글과 구별한다).
 //   이용자는 이 이름과 같은 아이디, '운영자' · '관리자' · '운영진'이 든 아이디를 쓸 수 없다 — reservedNick.
 //   예전 AI 이름 30개(LEGACY_AI_NICKS)는 옛 글을 캐릭터 이름으로 바꾸는 일에만 쓴다.
+//   YJ 2026-12-23 "실시간소통은 지금 유지해줘 · 라인별로도 나눠놔야해": 실시간소통(전체 + 호선별 방)의 양 · 방 구성 · 반응은 예전 그대로 — 이름만 캐릭터로.
 var NICKS = ["히푸", "챙", "둘숑", "두덩", "죽순", "러블", "뽀푸", "독슐"];
 var LEGACY_AI_NICKS = [
   "회식거절마스터",
@@ -1380,15 +1381,18 @@ async function generateComments(env) {
 __name(generateComments, "generateComments");
 var MAX_TALKS = 400;
 function talkCount(kst) {
-  // s553 (커뮤니티 활성화 1단계): 캐릭터 대화는 '진행'만 한다 — 모든 방을 합쳐 한 시간에 몇 줄. 밤(23~6시)은 쉰다.
-  //   예전: 시간당 100~200줄(+ 방마다 최소 6줄) — 진짜 이용자 글이 묻혔다.
   const h = kst.getUTCHours();
   const weekend = isRestDay(kst);
-  if (h < 6 || h >= 23) return 0;
-  if (h < 9) return weekend ? 2 : 6;
-  if (h < 17) return 3;
-  if (h < 20) return weekend ? 3 : 6;
-  return 3;
+  let n;
+  if (h < 6) n = rndInt(8, 20);
+  else if (h < 9) n = weekend ? rndInt(40, 70) : rndInt(140, 200);
+  else if (h < 11) n = weekend ? rndInt(50, 80) : rndInt(80, 120);
+  else if (h < 14) n = weekend ? rndInt(70, 110) : rndInt(130, 190);
+  else if (h < 17) n = weekend ? rndInt(60, 100) : rndInt(80, 120);
+  else if (h < 20) n = weekend ? rndInt(70, 110) : rndInt(140, 200);
+  else if (h < 23) n = rndInt(70, 110);
+  else n = rndInt(20, 40);
+  return n;
 }
 __name(talkCount, "talkCount");
 function slotLabel(kst) {
@@ -1573,25 +1577,26 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order) {
   }
 }
 __name(geminiTalks, "geminiTalks");
-// s553: AI 가 못 쓸 때의 정해진 대사도 캐릭터(길동무 친구)의 진행 말투로만 — 사람인 척하는 경험담 대사(TALK_DIALOGS)는 더 쓰지 않는다.
-//   6개월 중복 원장을 그대로 거치므로 한 번 쓴 말은 다시 나오지 않는다(다 쓰면 그만큼 덜 말한다 — 조용한 편이 낫다).
-var HOST_LINES = {
-  am: ["다들 출근길 잘 가고 있어요? 오늘 지하철 어땠는지 한 줄 남겨 줘요", "오늘 아침 제일 붐빈 노선 어디였어요?", "출근길에 듣는 노래 있으면 알려 줘요", "아침 꼭 챙겨 먹고 나왔어요?", "오늘 출근길 점수 매기면 10점 만점에 몇 점이에요?", "환승할 때 꿀팁 있으면 같이 나눠요", "오늘도 무사히 도착하길 응원해요", "졸다가 내릴 역 지나친 적 있어요? 하차 알림 켜 두면 걱정 없어요"],
-  day: ["점심 메뉴 정했어요? 추천 받아요", "오후도 힘내요. 오늘 하루 어떤지 한마디 남겨 줘요", "커피 한 잔 했어요?", "오늘 퇴근하면 뭐 할 거예요?", "요즘 자주 타는 노선 어디예요?", "주말 계획 있는 사람?"],
-  pm: ["퇴근길 다들 고생 많았어요. 오늘 하루 한 줄로 남겨 줘요", "오늘 퇴근길은 붐볐어요?", "저녁 뭐 먹을지 정했어요?", "집 가는 길 제일 좋아하는 구간 있어요?", "오늘 하루 수고했어요. 집 가서 푹 쉬어요", "막차 시간 헷갈리면 길동무에서 확인해 봐요"],
-  rest: ["쉬는 날 잘 보내고 있어요?", "오늘은 어디 다녀왔어요?", "쉬는 날 추천 나들이 장소 있으면 알려 줘요", "오늘 같은 날엔 뭐 먹어요?", "푹 쉬고 내일도 같이 힘내요"]
-};
 function fallbackTalks(n, kst, w, wcat, room) {
-  const h = kst.getUTCHours(), rest = isRestDay(kst);
-  const key = rest ? "rest" : h < 11 ? "am" : h < 17 ? "day" : "pm";
-  const pool = HOST_LINES[key].slice().sort(() => Math.random() - 0.5);
   const out = [];
-  for (let i = 0; i < pool.length && out.length < n; i++) {
-    const text = holFix(pool[i], kst);
-    if (ctxReject(text, kst, w, dayCtx(kst))) continue;
-    out.push({ nick: rnd(NICKS), text: text, d: rndInt(6, 45) });
+  const L = room || rnd(LINES);
+  const ctx = { line: L.name, stn: rnd(L.stns), stn2: "", temp: w ? String(w.temp) : "30" };
+  const dc = dayCtx(kst);
+  let guard = 0;
+  // ★ 2026-10-05: 정해진 대사도 오늘 날짜·계절·날씨와 맞는 것만 쓴다(일요일 밤 대사가 월요일 휴일에 나오는 일 방지). 맞는 게 없으면 덜 만든다.
+  while (out.length < n && guard++ < 60) {
+    let key = pickDialogKey(kst, wcat) || slotDialogKey(kst);
+    const pool = TALK_DIALOGS[key] || TALK_DIALOGS.day;
+    const dlg = rnd(pool);
+    const lines = dlg.map((line) => holFix(fill(line, ctx), kst));
+    if (ctxReject(lines.join("\n"), kst, w, dc)) continue;
+    const who = NICKS.slice().sort(() => Math.random() - 0.5).slice(0, rndInt(3, 5));
+    lines.forEach((text, i) => {
+      if (out.length >= n) return;
+      out.push({ nick: who[i % who.length], text: text, d: rndInt(6, 45) });
+    });
   }
-  return out;
+  return out.slice(0, n);
 }
 __name(fallbackTalks, "fallbackTalks");
 
@@ -1799,7 +1804,7 @@ async function generateLineTalks(env) {
   //      방마다 "아직 안 나온 글"이 목표의 35% 밑으로 줄었을 때만 AI 를 부른다 → AI 호출이 회차×방 수에서 방당 1~2시간에 한 번으로 준다
   //      (전에는 매 20분마다 방마다 불러서 하루 한도를 몇 시간 만에 다 쓰고, 그 뒤엔 몇 개 안 되는 정형 문구가 중복 검사에 걸려 방이 비었다).
   const nowMs = Date.now();
-  const floorPerHour = 0;   // s553: 방마다 최소 글 수 보장은 없앴다(예전 낮 6 · 새벽 2)
+  const floorPerHour = kst.getUTCHours() < 5 ? 2 : 6;
   const HORIZON_MIN = 360;
   const haveMap = {};
   try {
@@ -1808,7 +1813,7 @@ async function generateLineTalks(env) {
   } catch (e) {}
   const plan = [];
   for (const room of LR_AI_ROOMS) {
-    const perHour = Math.max(floorPerHour, total * room.w / wsum);   // s553: 예전 total * 3
+    const perHour = Math.max(floorPerHour, total * 3 * room.w / wsum);
     const target = Math.round(perHour * HORIZON_MIN / 60);
     const have = (haveMap[room.name] && haveMap[room.name].n) || 0;
     if (target < 1 || have >= target * 0.35) continue;
@@ -1954,7 +1959,6 @@ async function generateReaction(env, userNick, userText, line) {
   if (replies && replies.length) {
     try { replies = await talkLedgerFilter(env, replies); } catch (e) { replies = null; }
   }
-  if (replies && replies.length > 1) replies = replies.slice(0, 1);   // s553: 이용자 한마디에 캐릭터 한 명만 답한다(여러 사람이 몰려 답하는 척하지 않는다)
   const usedAi = !!(replies && replies.length);
   if (!usedAi) {
     const fb = REACT_FALLBACK.filter(function(t) { return talkKey(t).length < 3; });
