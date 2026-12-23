@@ -1,6 +1,6 @@
 # 엔진 손질(손으로 실행) — 러너에서 고치고 시험한 뒤 커밋한다. 배포는 'Deploy route-v2 (engine)' 을 따로 실행.
-# 이번: s556 (YJ 2026-12-23 "일단 진행해줘") — 실시간소통 AI 표시 · 커뮤니티 [길동무 친구] 칩(test/s556_patch.py) · 버전 s556
-#   HANDOFF-s556.md 를 HANDOFF.md 끝에 붙이고 지운다
+# 이번: s557 (YJ 2026-12-23 "일단 진행해줘") — 실시간소통 AI 표시 · 커뮤니티 [길동무 친구] 칩(test/s557_patch.py) · 버전 s557
+#   HANDOFF-s557.md 를 HANDOFF.md 끝에 붙이고 지운다
 name: Engine patch (manual)
 on:
   workflow_dispatch:
@@ -24,23 +24,23 @@ jobs:
         run: |
           set -e
           mkdir -p /tmp/old556 && git show 83d5ee5:engine/chat.js > /tmp/old556/chat.js && git show 83d5ee5:engine/cchips.js > /tmp/old556/cchips.js
-          python3 test/s556_patch.py engine/route-v2-worker.ascii.js /tmp/old556
+          python3 test/s557_patch.py engine/route-v2-worker.ascii.js /tmp/old556
           python3 - <<'PY'
-          h = open('HANDOFF.md', encoding='utf-8').read().rstrip('\n') + '\n\n' + open('HANDOFF-s556.md', encoding='utf-8').read()
+          h = open('HANDOFF.md', encoding='utf-8').read().rstrip('\n') + '\n\n' + open('HANDOFF-s557.md', encoding='utf-8').read()
           open('HANDOFF.md', 'w', encoding='utf-8').write(h)
           PY
-          git rm -q --ignore-unmatch HANDOFF-s556.md
+          git rm -q --ignore-unmatch HANDOFF-s557.md HANDOFF-s556.md
       - name: 확인(문법 · /health 버전 · 시험)
         run: |
           set -e
           cp engine/route-v2-worker.ascii.js /tmp/w.mjs
           node --check /tmp/w.mjs
-          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-23s556')process.exit(2)})"
-          for t in s555_talk_friend cchips_engine s555_policy_push s554_reply_push s553_community chat_engine board_engine dialog_engine s543_board_rules board_security s552_ld_cron_day s551_tago_down s550_guide_step s549_tago_quota s549_fix s548_guide s548_car_riding tabs_engine settings_engine shell_native prep_native home_engine s545_commute_mem ride_local; do node test/$t.test.js > /tmp/t.log 2>&1 || { tail -n 40 /tmp/t.log; echo "::error::$t 실패"; exit 1; }; echo "$t: $(tail -n 1 /tmp/t.log)"; done
+          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-23s557')process.exit(2)})"
+          for t in s556_yt_link s555_talk_friend cchips_engine s555_policy_push s554_reply_push s553_community chat_engine board_engine dialog_engine s543_board_rules board_security s552_ld_cron_day s551_tago_down s550_guide_step s549_tago_quota s549_fix s548_guide s548_car_riding tabs_engine settings_engine shell_native prep_native home_engine s545_commute_mem ride_local; do node test/$t.test.js > /tmp/t.log 2>&1 || { tail -n 40 /tmp/t.log; echo "::error::$t 실패"; exit 1; }; echo "$t: $(tail -n 1 /tmp/t.log)"; done
       - name: 커밋
         run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
           git add engine/route-v2-worker.ascii.js HANDOFF.md
-          git commit -m "engine s556: 실시간소통 AI 표시 · 길동무 친구 칩 (route-v2-2026-12-23s556) [skip ci]"
+          git commit -m "engine s557: 실시간소통 AI 표시 · 길동무 친구 칩 (route-v2-2026-12-23s557) [skip ci]"
           for i in 1 2 3; do git pull -q --rebase origin native-shell && git push -q origin HEAD:native-shell && break || sleep 5; done
