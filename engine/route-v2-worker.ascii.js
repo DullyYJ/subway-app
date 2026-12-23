@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-23s551";
+var ENGINE_VERSION = "route-v2-2026-12-23s552";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -5539,6 +5539,28 @@ async function ldPairsCron(env, ctx) {
   }
 }
 __name(ldPairsCron, "ldPairsCron");
+var LD_PAIRS_CRON = "*/5 4-5 * * *";
+var LD_PAIRS_DAY_KEEP_MS = 36 * 3600 * 1e3;
+async function ldPairsDay(env, ctx) {
+  if (!env || !env.ROWS_KV) return;
+  await ldPairsCron(env, ctx);
+  try {
+    await env.ROWS_KV.put("ldp:cronat", String(Date.now()), { expirationTtl: 3 * 24 * 3600 });
+  } catch (e) {
+  }
+}
+__name(ldPairsDay, "ldPairsDay");
+async function ldPairsNight(env, ctx) {
+  if (!env || !env.ROWS_KV) return;
+  var at = 0;
+  try {
+    at = Number(await env.ROWS_KV.get("ldp:cronat")) || 0;
+  } catch (e) {
+  }
+  if (at && Date.now() - at < LD_PAIRS_DAY_KEEP_MS) return { skipped: "day-cron" };
+  return ldPairsCron(env, ctx);
+}
+__name(ldPairsNight, "ldPairsNight");
 async function ldFetchLive(SY, SX, EY, EX, env, stat, G, busCoord, busNm, ctx) {
   if (!LD_ENABLE) return null;
   var distKm = hav(SY, SX, EY, EX) / 1e3;
@@ -8677,10 +8699,15 @@ var route_v2_worker_default = { async scheduled(event, env, ctx) {
   }).then(function() {
     usageFlush(env);
   }));
+  if (event && event.cron === LD_PAIRS_CRON) {
+    ctx.waitUntil(ldPairsDay(env, ctx).catch(function() {
+    }));
+    return;
+  }
   ctx.waitUntil(kricCron(event, env));
   ctx.waitUntil(ldTTWarm(env).catch(function() {
   }));
-  ctx.waitUntil(ldPairsCron(env, ctx).catch(function() {
+  ctx.waitUntil(ldPairsNight(env, ctx).catch(function() {
   }));
   ctx.waitUntil(cbCheerCron(env).catch(function() {
   }));
