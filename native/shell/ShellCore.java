@@ -82,6 +82,7 @@ public final class ShellCore {
         b.append(",\"cmm\":1");                                                                          // s491: 장소 칸을 누르면 지도 팝업(cpk) — 옛 엔진은 모르는 칸이라 그대로 입력칸
         b.append(",\"errn\":").append(ErrCore.count(st));
         b.append(",\"gd\":1");                                                                          // s548: 화면 설명을 그린다 — 설정에 [사용 설명 다시 보기]
+        b.append(",\"yt\":1");                                                                          // s556: 설정 줄의 https 주소를 연다 — [길동무 친구들 이야기]
         b.append(",\"wlc\":1,\"wleft\":").append(GwCore.left(st)).append(",\"wl\":").append(WlCore.itemsJson(st));                 // s486: 남은 시간 알림 카드(스위치 · 내 알림 목록)
         b.append(",\"pgs\":[\"sam\",\"ovl\",\"arr\",\"cm\",\"gw\",\"dev\",\"notif\",\"conv\",\"wl\"]");                           // 이 앱이 열 수 있는 하위 화면(나머지 줄은 엔진이 감춘다)
         b.append(",\"rl\":").append("1".equals(st.get(K_RIDELOG_OFF, "0")) ? 0 : 1);
@@ -355,7 +356,7 @@ public final class ShellCore {
 
     /** 화면 칸(screen)별 눌림. 새로 받아야 하면 REFRESH(본문) · 탭 전체를 다시 그려야 하면 E_TAB. */
     public static Effect route(String screen, Store st, String a, String v, String key, boolean on, String url, Map<String, String> fields) {
-        if (S_SETTINGS.equals(screen)) return routeSettings(st, a, v, key, on, fields);
+        if (S_SETTINGS.equals(screen)) return "open".equals(a) ? linkEffect(url) : routeSettings(st, a, v, key, on, fields);          // s556: 설정 [길동무 친구들 이야기] 줄 — 엔진이 준 https 주소만 연다
         if (S_CCHIPS.equals(screen)) {
             if ("call".equals(a) && "cc.friend".equals(v)) return new Effect(E_FRIEND, "");          // s555: 커뮤니티 칸은 그대로 두고 친구 대화 화면만 연다
             if ("call".equals(a) && v != null && v.startsWith("cc.") && (isMode(v.substring(3)) || (famOn && "fam".equals(v.substring(3))))) {
