@@ -111,12 +111,17 @@ function brdPid(p, used) {
   used[id] = 1;
   return id;
 }
+// s553 (커뮤니티 활성화 1단계): 서버 AI 글·댓글은 '길동무 친구들' 캐릭터 이름으로만 나온다 — 이름 뒤에 '길동무 친구'를 붙여 이용자 글과 구별하고,
+//   캐릭터 글에는 지어낸 조회수를 보이지 않는다.
+var BRD_FRIENDS = ['히푸', '챙', '둘숑', '두덩', '죽순', '러블', '뽀푸', '독슐'];
+function brdFriend(nick) { return BRD_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
+function brdNick(nick) { return brdFriend(nick) ? String(nick).trim() + ' · 길동무 친구' : nick; }
 function brdPostNode(p, pid, f, now) {
   var hide = (!p.cat || p.cat === '잡담' || p.cat === '일상');      // 잡담·빈 분류는 딱지 숨김(게시판은 딱지 없이 제목만)
   var cnt = Math.max(p.srv, p.cmts.length);
   var parts = [];                                                 // 웹 .dc-post-meta: 닉네임 · (⏳ 전송 대기) · 시간 · 👁 조회 · 💬 댓글 — 점(·)은 앱이 border2 색으로 그린다
   if (p.pending) parts.push('⏳ 전송 대기');
-  parts.push(brdAgo(p.time, now)); parts.push('👁 ' + p.views);
+  parts.push(brdAgo(p.time, now)); if (!brdFriend(p.nick)) parts.push('👁 ' + p.views);
   var kids = [];
   var body = String(p.body || '').replace(/\n{2,}/g, '\n').trim();
   if (body) kids.push({ t: 'text', s: body, size: 13, lh: 1.8, pad: [0, 0, 0, 12] });
@@ -141,12 +146,12 @@ function brdPostNode(p, pid, f, now) {
   if (p.cmts.length) {
     kids.push({ t: 'divider', pad: [0, 0, 0, 10] });
     p.cmts.forEach(function (c) {
-      kids.push({ t: 'cmt', pad: [0, 0, 0, 7], nick: c.nick, s: c.text, time: c.time ? brdAgo(c.time, now) : '' });
-      c.replies.forEach(function (r) { kids.push({ t: 'cmt', pad: [0, 0, 0, 7], nick: r.nick, s: r.text, time: r.time ? brdAgo(r.time, now) : '', ind: true }); });
+      kids.push({ t: 'cmt', pad: [0, 0, 0, 7], nick: brdNick(c.nick), s: c.text, time: c.time ? brdAgo(c.time, now) : '' });
+      c.replies.forEach(function (r) { kids.push({ t: 'cmt', pad: [0, 0, 0, 7], nick: brdNick(r.nick), s: r.text, time: r.time ? brdAgo(r.time, now) : '', ind: true }); });
     });
   }
   kids.push({ t: 'inbar', pad: [0, p.cmts.length ? 6 : 0, 0, 0], key: 'c.' + pid.slice(1), hint: '댓글 남기기', btn: '등록', h: 36, r: 8, maxlen: 200, fill: 'card', line: 'border2', onc: BRD_BLUE, ckf: '#ffffff', act: { a: 'call', v: 'bd.cm.' + p.i, id: p.id, key: 'c.' + pid.slice(1) } });
-  var n = { t: 'post', pad: [14, 0, 14, 8], id: pid, title: p.title, nick: p.nick, mp: parts, cm: cnt > 0 ? cnt : 0, meta: parts.join(' · '), kids: kids };
+  var n = { t: 'post', pad: [14, 0, 14, 8], id: pid, title: p.title, nick: brdNick(p.nick), mp: parts, cm: cnt > 0 ? cnt : 0, meta: parts.join(' · '), kids: kids };
   if (!hide) { n.cat = p.cat; n.catc = BRD_CAT_COLOR[p.cat] || BRD_OTHER_COLOR; }
   return n;
 }

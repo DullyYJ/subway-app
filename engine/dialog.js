@@ -16,7 +16,7 @@
 //        행동 이름: dl.ok · dl.no(perm · exit · report) · dl.copy · dl.clear · dl.close(diag). 흐린 곳을 누르면 dlg.tap(perm 만 dl.no).
 var DLG_CAP = 16;
 var RLOAD_CAP = 19;           // rload(경로 탐색 로딩)는 runner 노드를 아는 앱(CAP 19)부터 — 옛 앱은 kind 를 몰라 그냥 쓰지 않는다
-var DLG_KINDS = { perm: 1, diag: 1, pop: 1, exit: 1, report: 1, walk: 1, rload: 1, bpick: 1, reco: 1, offroute: 1, shopgo: 1, wpick: 1 };
+var DLG_KINDS = { perm: 1, diag: 1, pop: 1, exit: 1, report: 1, walk: 1, rload: 1, bpick: 1, reco: 1, offroute: 1, shopgo: 1, wpick: 1, mood: 1 };
 var DLG_MAXLINES = 600, DLG_CHUNK = 1700;
 var DLG_EMOJI = /[☀-➿⬀-⯿️‍]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g;
 
@@ -335,6 +335,39 @@ function dlgShopgo(f) {
   };
 }
 
+// s553 (YJ 2026-12-23 커뮤니티 활성화 2단계 — '출퇴근길 한 줄'): 안내가 도착으로 끝난 뒤 한 번 묻는 카드. 하나를 누르면 그 한 줄이 커뮤니티 '전체' 방에
+//   내 아이디로 올라간다(앱이 info.items[N] 글을 보낸다). 출근 · 퇴근 · 그 밖의 시간대와 쉬는 날은 엔진이 정한다(f.at = 도착 시각 ms, f.rest = 쉬는 날이면 1).
+//   단추: dl.bp.N(N 번째 한 줄) · dl.no(건너뛰기). 그림말은 쓰지 않는다.
+var MOOD_SETS = {
+  am: { q: '오늘 출근길 어땠어요?', o: ['괜찮았어요', '지옥철이었어요', '지각할 뻔했어요'], p: '출근길 ' },
+  pm: { q: '오늘 퇴근길 어땠어요?', o: ['무난했어요', '지옥철이었어요', '이제 쉬러 가요'], p: '퇴근길 ' },
+  etc: { q: '오늘 이동은 어땠어요?', o: ['편했어요', '붐볐어요', '오래 걸렸어요'], p: '오늘 이동 ' }
+};
+function moodSlot(at, rest) {
+  var m = Math.floor(Number(at) / 60000) + 540; m = ((m % 1440) + 1440) % 1440;
+  var dow = new Date(Number(at) + 9 * 3600000).getUTCDay();
+  if (rest || dow === 0 || dow === 6) return 'etc';
+  if (m >= 5 * 60 && m < 11 * 60) return 'am';
+  if (m >= 16 * 60 && m < 22 * 60) return 'pm';
+  return 'etc';
+}
+function dlgMood(f) {
+  var at = Number(f.at) > 0 ? Number(f.at) : Date.now(), slot = moodSlot(at, !!Number(f.rest)), set = MOOD_SETS[slot];
+  var no = { a: 'call', v: 'dl.no' };
+  var head = [
+    { t: 'text', pad: [22, 24, 22, 6], s: set.q, size: 17, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, 16], s: "하나를 누르면 커뮤니티 '전체' 방에 내 아이디로 한 줄이 올라가요. 길동무 친구가 답해 줄 거예요.", size: 13, lh: 1.6, color: 'sub' }
+  ];
+  set.o.forEach(function (o, k) {
+    head.push({ t: 'btnrow', pad: [22, 0, 22, 8], gap: 0, h: 44, eq: true, bsize: 15, r: 11, items: [{ label: o, fill: 'card2', line: 'border', tc: 'text', act: { a: 'call', v: 'dl.bp.' + k } }] });
+  });
+  head.push({ t: 'btnrow', pad: [22, 4, 22, 20], gap: 0, h: 40, eq: true, bsize: 14, r: 11, items: [{ label: '건너뛰기', fill: 'card', line: 'card', tc: 'sub', act: no }] });
+  return {
+    dlg: { w: 320, maxh: 0.9, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: no }, bg: 'card',
+    head: head, body: [{ t: 'spacer', h: 0 }], foot: null,
+    info: { slot: slot, items: set.o.map(function (o) { return { s: set.p + o }; }) }
+  };
+}
 function dialogScreen(inp, f) {
   inp = inp || {};
   if (!(Number(inp.cap) >= DLG_CAP)) return { ok: false, error: 'cap' };
@@ -342,7 +375,7 @@ function dialogScreen(inp, f) {
   var kind = dlgStr(f.kind, 10);
   if (!DLG_KINDS[kind]) return { ok: false, error: 'kind' };
   if (kind === 'rload' && !(Number(inp.cap) >= RLOAD_CAP)) return { ok: false, error: 'cap' };
-  var d = kind === 'perm' ? dlgPerm() : (kind === 'report' ? dlgReport() : kind === 'exit' ? dlgExit() : (kind === 'diag' ? dlgDiag(f) : (kind === 'walk' ? dlgWalk(f) : (kind === 'rload' ? dlgRload() : (kind === 'bpick' ? dlgBpick(f) : kind === 'wpick' ? dlgWpick(f) : (kind === 'reco' ? dlgReco(f) : (kind === 'shopgo' ? dlgShopgo(f) : kind === 'offroute' ? dlgOff(f) : dlgPop(f))))))));
+  var d = kind === 'perm' ? dlgPerm() : (kind === 'report' ? dlgReport() : kind === 'exit' ? dlgExit() : (kind === 'diag' ? dlgDiag(f) : (kind === 'walk' ? dlgWalk(f) : (kind === 'rload' ? dlgRload() : (kind === 'bpick' ? dlgBpick(f) : kind === 'wpick' ? dlgWpick(f) : (kind === 'reco' ? dlgReco(f) : (kind === 'shopgo' ? dlgShopgo(f) : kind === 'mood' ? dlgMood(f) : kind === 'offroute' ? dlgOff(f) : dlgPop(f))))))));
   var out = { ok: true, v: 1, screen: kind === 'walk' ? 'walk' : 'dlg', bg: d.bg, head: d.head, body: d.body, info: d.info };
   if (d.dlg) out.dlg = d.dlg;
   if (d.foot) out.foot = d.foot;
@@ -351,4 +384,4 @@ function dialogScreen(inp, f) {
   return out;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { dialogScreen: dialogScreen, DLG_CAP: DLG_CAP };
+if (typeof module !== 'undefined' && module.exports) module.exports = { dialogScreen: dialogScreen, DLG_CAP: DLG_CAP, moodSlot: moodSlot };

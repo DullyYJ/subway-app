@@ -34,6 +34,12 @@ var CHT_ID_ADJ = ['졸린', '배고픈', '지친', '신난', '바쁜', '느긋�
   '커피마신', '도시락싼', '우산든', '패딩입은', '이어폰낀', '책읽는', '게임하는', '음악듣는', '창밖보는', '손잡이잡은', '가방멘', '마스크쓴', '모자쓴', '안경쓴', '운동하는', '산책하는', '웃는', '투덜대는', '꿈꾸는', '기다리는'];
 var CHT_ID_NOUN = ['직장인', '대학생', '승객', '곰돌이', '여우', '고양이', '다람쥐', '펭귄', '너구리', '햄스터', '토끼', '거북이', '고래', '부엉이', '두더지', '코알라', '판다', '수달', '오리', '참새',
   '강아지', '사슴', '라쿤', '하마', '기린', '알파카', '쿼카', '돌고래', '병아리', '고슴도치', '미어캣', '치타', '오소리', '청설모', '물개', '비버', '양', '염소', '당나귀', '주민'];
+// s553 (YJ 2026-12-23 "1,2,3 다 한번에" — 커뮤니티 활성화 1단계): 서버가 채우던 AI 글은 이제 '길동무 친구들' 캐릭터 8명의 이름으로만 나온다.
+//   사람인 척하는 이름 대신 캐릭터 이름 + '길동무 친구' 표시를 붙여 실제 이용자 글과 구별되게 그린다(서버는 이 이름을 이용자 아이디로 못 쓰게 막는다).
+var CHT_FRIENDS = ['히푸', '챙', '둘숑', '두덩', '죽순', '러블', '뽀푸', '독슐'];
+var CHT_FRIEND_BADGE = '길동무 친구', CHT_FRIEND_COLOR = '#0090D2';
+function chtFriend(nick) { return CHT_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
+function chtFriendMark(n, nick) { n.nick = String(nick).trim(); n.badge = CHT_FRIEND_BADGE; n.bc = CHT_FRIEND_COLOR; return n; }
 function chtLineNick(line, nick) {
   var pi = CHT_PERSONAS.indexOf(nick), li = CHT_KNOWN.indexOf(line);
   if (pi < 0 || li < 0) return nick;
@@ -179,7 +185,7 @@ function chtMsgG(a, f) {
   if (!text || (gid && f.hid[gid])) return null;
   var line = chtStr(a[4], 20), ts = Number(a[2]) || 0, mine = a[3] === 1 || a[3] === true;
   var n = { t: 'msg', pad: [12, 0, 12, 10], s: text, time: chtTime(ts, f.tzo) };
-  if (mine) n.mine = true; else { n.nick = chtLineNick(line, chtStr(a[0], 40) || '익명'); if (gid) { n.go = '신고'; n.act = { a: 'call', v: 'ch.x.g', id: gid }; } }           // 전체 방: 아이디 앞의 (호선) 표기는 없앴다(YJ 10-29) — 아이디가 호선마다 달라 구분된다
+  if (mine) n.mine = true; else { var gn = chtStr(a[0], 40); if (chtFriend(gn)) chtFriendMark(n, gn); else n.nick = chtLineNick(line, gn || '익명'); if (gid) { n.go = '신고'; n.act = { a: 'call', v: 'ch.x.g', id: gid }; } }           // 전체 방: 아이디 앞의 (호선) 표기는 없앴다(YJ 10-29) — 아이디가 호선마다 달라 구분된다
   return { ts: ts, node: n };
 }
 function chtMsgR(a, i, f) {
@@ -188,11 +194,41 @@ function chtMsgR(a, i, f) {
   if (!text || f.hid[id]) return null;
   var ts = Number(a[1]) || 0, nick = chtStr(a[2], 40) || '익명', mine = !!(f.me && nick === f.me), kind = chtStr(a[4], 10);
   var n = { t: 'msg', pad: [12, 0, 12, 10], s: text, time: chtTime(ts, f.tzo) };
-  if (mine) n.mine = true; else { n.nick = chtLineNick(f.sel, nick); n.go = '신고'; n.act = { a: 'call', v: 'ch.x.' + i, id: id }; }
+  if (mine) n.mine = true; else { if (chtFriend(nick)) chtFriendMark(n, nick); else n.nick = chtLineNick(f.sel, nick); n.go = '신고'; n.act = { a: 'call', v: 'ch.x.' + i, id: id }; }
   if (kind === 'delay') { n.badge = '지연'; n.bc = '#ff453a'; } else if (kind === 'crowd') { n.badge = '혼잡'; n.bc = '#ff9f0a'; }
   return { ts: ts, i: i, node: n };
 }
 
+// s553 (커뮤니티 활성화 2·3단계): '전체' 방 위에 오늘의 투표 카드. 질문은 서버(board-writer /poll)가 날마다 정하고 캐릭터 한 명이 진행한다.
+//   d.poll = { day, host, q, opts:[2~4], n:[표 수…], mine(내가 고른 번호, 안 골랐으면 -1) } — 앱이 받아 그대로 실어 준다(새 앱만 싣는다).
+//   고르기 전: 보기 단추(pl.v.N) · 고른 뒤: 보기마다 비율, 내가 고른 칸 강조 + [결과 공유하기](pl.share). 계산(비율)은 엔진이 한다.
+var CHT_STORE_URL = 'https://play.google.com/store/apps/details?id=com.dullyyj.subway';
+var CHT_POLL_COLOR = { fill: 'rgba(0,144,210,.10)', line: 'rgba(0,144,210,.35)' };
+function chtPoll(p) {
+  if (!p || typeof p !== 'object' || Array.isArray(p)) return null;
+  var q = chtStr(p.q, 80).trim(), host = chtStr(p.host, 10).trim(), opts = [];
+  if (!q || !Array.isArray(p.opts)) return null;
+  p.opts.slice(0, 4).forEach(function (o) { var t = chtStr(o, 14).trim(); if (t) opts.push(t); });
+  if (opts.length < 2) return null;
+  var ns = opts.map(function (o, k) { var v = Math.floor(Number(Array.isArray(p.n) ? p.n[k] : 0)); return v > 0 ? v : 0; });
+  var tot = ns.reduce(function (a, b) { return a + b; }, 0), mine = Math.floor(Number(p.mine));
+  if (!(mine >= 0 && mine < opts.length)) mine = -1;
+  var title = '오늘의 투표' + (chtFriend(host) ? ' · ' + host : '');
+  var out = [{ t: 'box', pad: [12, 6, 12, 0], ip: [11, 8, 11, 8], s: title + '\n' + q, hl: [[0, title.length]], size: 12.5, lh: 1.5, color: 'text', fill: CHT_POLL_COLOR.fill, line: CHT_POLL_COLOR.line, r: 10 }];
+  var items = opts.map(function (o, k) {
+    if (mine < 0) return { label: o, fill: 'card2', line: 'border2', tc: 'text', act: { a: 'call', v: 'pl.v.' + k } };
+    var pc = tot > 0 ? Math.round(ns[k] * 100 / tot) : 0, on = k === mine;
+    return { label: o + ' ' + pc + '%', on: on, fill: on ? 'gold' : 'card2', line: on ? 'gold' : 'border2', tc: on ? '#121214' : 'sub', act: { a: 'call', v: on ? 'pl.share' : 'pl.v.' + k } };
+  });
+  out.push({ t: 'btnrow', pad: [12, 6, 12, 0], gap: 6, h: 32, eq: true, bsize: 12.5, r: 9, items: items });
+  out.share = '';
+  if (mine >= 0) out.share = '[길동무 오늘의 투표] ' + q + '\n' + opts.map(function (o, k) { return o + ' ' + (tot > 0 ? Math.round(ns[k] * 100 / tot) : 0) + '%'; }).join(' · ') + ' (참여 ' + tot + '명)\n내 선택: ' + opts[mine] + '\n\n출퇴근길 친구 길동무에서 같이 투표해요\n' + CHT_STORE_URL;
+  if (mine >= 0) out.push({ t: 'btnrow', pad: [12, 6, 12, 2], gap: 6, h: 28, bsize: 12, r: 8, items: [
+    { label: '참여 ' + tot + '명', fill: 'card', line: 'card', tc: 'sub', act: { a: 'call', v: 'pl.none' } },
+    { label: '결과 공유하기', right: true, fill: 'card2', line: 'border2', tc: 'text', act: { a: 'call', v: 'pl.share' } }
+  ] });
+  return out;
+}
 function chatScreen(inp, factsIn, dataIn) {
   inp = inp || {};
   if (!(Number(inp.cap) >= 6)) return { ok: false, error: 'cap' };
@@ -207,6 +243,9 @@ function chatScreen(inp, factsIn, dataIn) {
   });
   var head = [{ t: 'chips', pad: [14, 0, 14, 2], gap: 6, h: 31, fs: 12.5, px: 15, onc: 'gold', onfg: '#ffffff', offb: 'border2', offt: 'text', items: chips }];       // 웹 .chat-line-chip: 12.5px · 높이 31 · 아래 2
   if (!f.mine.length) head.push({ t: 'text', s: '📍 내가 탄 노선은 앞에 표시돼요', size: 11, color: 'sub', lh: 1.4, pad: [16, 3, 16, 2] });
+  var poll = f.sel === 'all' ? chtPoll(d.poll) : null;
+  if (poll) poll.forEach(function (x) { head.push(x); });
+  var pshare = poll && poll.share ? poll.share : '';
   head.push({ t: 'divider', pad: [0, f.mine.length ? 6 : 4, 0, 0], c: 'border' });                    // 웹 .comm-fixed-top 아래 1px 줄 (머리 103)
   var body = [], n = 0;
   if (f.sel === 'all') {
@@ -234,7 +273,7 @@ function chatScreen(inp, factsIn, dataIn) {
   }
   var foot = [{ t: 'inbar', pad: [12, 10, 12, 10], key: f.sel === 'all' ? 'chat.all' : 'chat.room', hint: f.sel === 'all' ? '메시지를 입력하세요...' : '이 노선 이용자에게 한마디…', btn: '전송', h: 38, inh: 37, bh: 38, bicon: 'M5 3L21 12L5 21L8.5 12Z', ckf: '#121214', r: 18.5, maxlen: f.sel === 'all' ? 200 : 120, fill: 'card', line: 'border2', act: { a: 'call', v: 'ch.send' } }];       // 웹 .chat-inputbar: 입력 37 + 파란 동그라미 ➤ 38 · 위 1px 줄 + 위아래 10
   foot.unshift({ t: 'divider', pad: [0, 0, 0, 0], c: 'border' });
-  var out = { ok: true, v: 1, screen: 'chat', cover: 'tab', anchor: 'bottom', head: head, body: body, foot: foot, info: { sel: f.sel, n: n, pl: chtMyOrder(f.my)[0] || '', echo: { t: 'msg', pad: [12, 0, 12, 10], s: '', time: CHT_PEND_TIME, mine: true } } };
+  var out = { ok: true, v: 1, screen: 'chat', cover: 'tab', anchor: 'bottom', head: head, body: body, foot: foot, info: { sel: f.sel, n: n, pshare: pshare, pl: chtMyOrder(f.my)[0] || '', echo: { t: 'msg', pad: [12, 0, 12, 10], s: '', time: CHT_PEND_TIME, mine: true } } };
   var ci = -1; chips.forEach(function (c, k) { if (c.on) ci = k; });
   if (chips.length > 1 && ci >= 0) {                                       // t = 칸마다의 다음·이전(다음 화면이 오기 전에도 이어 넘긴다) · k = 이 화면의 칸
     var cn = chips.length, ct = {};
@@ -264,4 +303,4 @@ function chatScreens(inp, factsIn, dataIn, altsIn) {
   return out;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { chtLineNick: chtLineNick, CHT_PERSONAS: CHT_PERSONAS, chtMineLines: chtMineLines, chtMyOrder: chtMyOrder, chatScreen: chatScreen, chatScreens: chatScreens, chtFacts: chtFacts, chtItems: chtItems, chtTime: chtTime, chtOfficial: chtOfficial, chtAlert: chtAlert, CHT_KNOWN: CHT_KNOWN };
+if (typeof module !== 'undefined' && module.exports) module.exports = { chtFriend: chtFriend, chtPoll: chtPoll, CHT_FRIENDS: CHT_FRIENDS, chtLineNick: chtLineNick, CHT_PERSONAS: CHT_PERSONAS, chtMineLines: chtMineLines, chtMyOrder: chtMyOrder, chatScreen: chatScreen, chatScreens: chatScreens, chtFacts: chtFacts, chtItems: chtItems, chtTime: chtTime, chtOfficial: chtOfficial, chtAlert: chtAlert, CHT_KNOWN: CHT_KNOWN };
