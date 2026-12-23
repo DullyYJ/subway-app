@@ -200,7 +200,12 @@ async function lrAlerts(env, lines) {
   return out;
 }
 var MAX_POSTS = 500;
-var NICKS = [
+// s553 (YJ 2026-12-23 "1,2,3 다 한번에" — 커뮤니티 활성화 1단계): AI 가 쓰는 글 · 댓글 · 대화는 사람인 척하는 이름 대신
+//   '길동무 친구들' 캐릭터 8명의 이름으로만 쓴다(앱 엔진이 이름 뒤에 '길동무 친구' 표시를 붙여 이용자 글과 구별한다).
+//   이용자는 이 이름과 같은 아이디, '운영자' · '관리자' · '운영진'이 든 아이디를 쓸 수 없다 — reservedNick.
+//   예전 AI 이름 30개(LEGACY_AI_NICKS)는 옛 글을 캐릭터 이름으로 바꾸는 일에만 쓴다.
+var NICKS = ["히푸", "챙", "둘숑", "두덩", "죽순", "러블", "뽀푸", "독슐"];
+var LEGACY_AI_NICKS = [
   "회식거절마스터",
   "지하철덕후",
   "지하철폐인",
@@ -232,6 +237,15 @@ var NICKS = [
   "운동간다말만",
   "집이최고야"
 ];
+function friendNick(n) { const t = String(n == null ? "" : n).trim(); return NICKS.indexOf(t) >= 0 ? t : rnd(NICKS); }
+function reservedNick(n) {
+  const t = String(n == null ? "" : n).replace(/\s+/g, "");
+  if (!t) return false;
+  if (NICKS.indexOf(t) >= 0) return true;
+  return /운영자|관리자|운영진/.test(t);
+}
+var FRIEND_RULE = "\n[말하는 이 — 꼭 지켜라] 말하는 이들은 길동무 앱의 캐릭터 '길동무 친구들'(" + NICKS.join("\xB7") + ")이다. 이들은 앱 이용자에게 말을 걸고 오늘의 주제로 가볍게 이야기를 이끄는 진행자다. 실제 사람인 척하지 마라: 나이\xB7직업\xB7회사\xB7학교\xB7사는 동네\xB7가족을 말하거나 자기가 실제로 지하철\xB7버스를 탔다는 경험담을 지어내지 마라. 대신 이용자의 출퇴근 이야기를 묻고, 공감하고, 오늘 날씨\xB7요일에 맞는 한마디를 건넨다. 이름(n)은 반드시 위 8명 중 하나.";
+
 var LINES = [
   { name: "1호선", stns: ["서울역", "시청", "종각", "구로", "부평", "인천"] },
   { name: "2호선", stns: ["강남", "홍대입구", "신촌", "잠실", "성수", "사당", "건대입구"] },
@@ -728,7 +742,7 @@ function ctxBlock(kst, w, wcat) {
   const nw = c.nw ? "다음 출근·등교일: " + (c.nw.after === 1 ? "내일" : c.nw.after + "일 뒤") + " " + DOW_KO[c.nw.dow] + "요일" : "";
   const up = c.hols.length ? "가까운 공휴일: " + c.hols.slice(0, 2).map(function(h) { return h.m + "/" + h.d + "(" + DOW_KO[h.dow] + ") " + h.hol + " — " + h.after + "일 뒤"; }).join(", ") : "";
   const wx = w ? "서울 현재 " + w.temp + "도(" + tempWord(w.temp) + "), 하늘: " + skyWord(w) : "날씨 정보 없음(날씨 얘기는 하지 마라)";
-  return "\n[날짜·계절·날씨 — 사실이다. 이와 어긋나는 말은 쓰지 마라]\n" + [today, tomo, nw, up, "계절: " + seasonText(t.md), wx].filter(Boolean).join("\n") + "\n" + DAY_RULES;
+  return "\n[날짜·계절·날씨 — 사실이다. 이와 어긋나는 말은 쓰지 마라]\n" + [today, tomo, nw, up, "계절: " + seasonText(t.md), wx].filter(Boolean).join("\n") + "\n" + DAY_RULES + FRIEND_RULE;
 }
 __name(ctxBlock, "ctxBlock");
 // 평일 공휴일에 '주말'이라고 쓴 것은 '휴일'로 바꾼다(이번 주말·다음 주말처럼 다른 주말을 가리키는 말은 그대로).
@@ -1071,6 +1085,7 @@ function pickTopics(n) {
   return POST_TOPICS.slice().sort(function() { return Math.random() - 0.5; }).slice(0, n);
 }
 __name(pickTopics, "pickTopics");
+var POST_AI_DAY = 3;
 async function generatePosts(env) {
   const kst = kstNow();
   const dc = dayCtx(kst);
@@ -1079,6 +1094,14 @@ async function generatePosts(env) {
   if (Math.random() < slot.prob) count++;
   if (slot.extra && Math.random() < slot.extra) count++;
   if (count === 0) return { made: 0, slot: slot.key };
+  // s553: 캐릭터 글은 하루(한국 날짜) 최대 POST_AI_DAY 개
+  try {
+    const d0 = Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) - 9 * 36e5;
+    const c0 = await env.DB.prepare("SELECT COUNT(*) AS n FROM posts WHERE IFNULL(user, 0) = 0 AND ts >= ?1").bind(d0).first();
+    if (c0 && c0.n >= POST_AI_DAY) return { made: 0, slot: slot.key, skipped: "day-cap" };
+  } catch (e) {
+    return { made: 0, slot: slot.key, skipped: "day-cap-check" };
+  }
   const w = await getWeather();
   const wcat = weatherCat(w);
   let recent = [];
@@ -1218,8 +1241,8 @@ async function generatePosts(env) {
     }
     seen[norm(title)] = 1;
     const nick = rnd(NICKS);
-    const views = rndInt(15, 350);
-    const likes = rndInt(0, Math.max(1, Math.floor(views / 25)));
+    const views = 0;   // s553: 캐릭터 글에 지어낸 조회수 · 좋아요를 붙이지 않는다(예전 15~350 · 0~14 무작위)
+    const likes = 0;
     try {
       const info = await env.DB.prepare("SELECT name FROM pragma_table_info('posts')").all();
       const cols = (info.results || []).map((r) => r.name);
@@ -1270,8 +1293,8 @@ __name(generatePosts, "generatePosts");
 //     (3글자 미만 추임새는 제외 — 위 talk_ledger 설명 참고)
 //   · Gemini 가 없거나 실패하면 이번 주기는 댓글을 안 만든다(템플릿 반복으로 중복을 만들지 않기 위해).
 // ══════════════════════════════════════════════════════════════════════
-var CMT_TARGET_MAX = 12;       // 글당 서버 댓글 상한
-var CMT_PER_CYCLE = 10;        // 한 사이클에 새로 붙이는 최대 댓글 수
+var CMT_TARGET_MAX = 2;   // s553: 예전 12       // 글당 서버 댓글 상한
+var CMT_PER_CYCLE = 3;   // s553: 예전 10        // 한 사이클에 새로 붙이는 최대 댓글 수
 async function geminiComments(env, posts, perPost, kst, w, wcat) {
   if (!env.GEMINI_KEY || !posts.length) return null;
   try {
@@ -1295,7 +1318,7 @@ async function geminiComments(env, posts, perPost, kst, w, wcat) {
     if (!arr) return null;
     const ids = {};
     posts.forEach(function(p) { ids[p.id] = 1; });
-    return arr.filter((x) => x && x.p != null && ids[parseInt(x.p, 10)] && x.n && x.t).map((x) => ({ post_id: parseInt(x.p, 10), nick: String(x.n).slice(0, 16), text: holFix(String(x.t).slice(0, 80).trim(), kst) })).filter((x) => !aiJunk(x.text) && !ctxReject(x.text, kst, w));
+    return arr.filter((x) => x && x.p != null && ids[parseInt(x.p, 10)] && x.n && x.t).map((x) => ({ post_id: parseInt(x.p, 10), nick: friendNick(x.n), text: holFix(String(x.t).slice(0, 80).trim(), kst) })).filter((x) => !aiJunk(x.text) && !ctxReject(x.text, kst, w));
   } catch (e) {
     return null;
   }
@@ -1313,13 +1336,13 @@ async function generateComments(env) {
   const cs = await env.DB.prepare("SELECT post_id, COUNT(*) AS n FROM comments WHERE post_id IN (" + posts.map(function() { return "?"; }).join(",") + ") GROUP BY post_id").bind(...posts.map(function(p) { return p.id; })).all();
   (cs.results || []).forEach(function(r) { cnt[r.post_id] = r.n; });
   // 댓글이 적은 글을 우선, 같으면 최신 글 우선. 새 글일수록 목표 개수를 높게(3~12) 잡는다.
-  const cand = posts.map(function(p, i) { return { p: p, n: cnt[p.id] || 0, want: Math.max(3, CMT_TARGET_MAX - i) }; })
+  const cand = posts.map(function(p, i) { return { p: p, n: cnt[p.id] || 0, want: CMT_TARGET_MAX }; })   // s553: 예전 Math.max(3, CMT_TARGET_MAX - i)
     .filter(function(x) { return x.n < x.want; })
     .sort(function(a, b) { return a.n - b.n; })
     .slice(0, 5);
   if (!cand.length) return { made: 0, skipped: "enough" };
   const cw = await getWeather();
-  const gen = await geminiComments(env, cand.map(function(x) { return x.p; }), 3, kst, cw, weatherCat(cw));
+  const gen = await geminiComments(env, cand.map(function(x) { return x.p; }), 1, kst, cw, weatherCat(cw));   // s553: 글마다 한 번에 1개(예전 3)
   if (!gen || !gen.length) { await bwDiag(env, "comments", { skipped: "gemini-none", gem: _gemLast }); return { made: 0, skipped: "gemini-none" }; }
   let kept;
   try {
@@ -1357,18 +1380,15 @@ async function generateComments(env) {
 __name(generateComments, "generateComments");
 var MAX_TALKS = 400;
 function talkCount(kst) {
+  // s553 (커뮤니티 활성화 1단계): 캐릭터 대화는 '진행'만 한다 — 모든 방을 합쳐 한 시간에 몇 줄. 밤(23~6시)은 쉰다.
+  //   예전: 시간당 100~200줄(+ 방마다 최소 6줄) — 진짜 이용자 글이 묻혔다.
   const h = kst.getUTCHours();
   const weekend = isRestDay(kst);
-  let n;
-  if (h < 6) n = rndInt(8, 20);
-  else if (h < 9) n = weekend ? rndInt(40, 70) : rndInt(140, 200);
-  else if (h < 11) n = weekend ? rndInt(50, 80) : rndInt(80, 120);
-  else if (h < 14) n = weekend ? rndInt(70, 110) : rndInt(130, 190);
-  else if (h < 17) n = weekend ? rndInt(60, 100) : rndInt(80, 120);
-  else if (h < 20) n = weekend ? rndInt(70, 110) : rndInt(140, 200);
-  else if (h < 23) n = rndInt(70, 110);
-  else n = rndInt(20, 40);
-  return n;
+  if (h < 6 || h >= 23) return 0;
+  if (h < 9) return weekend ? 2 : 6;
+  if (h < 17) return 3;
+  if (h < 20) return weekend ? 3 : 6;
+  return 3;
 }
 __name(talkCount, "talkCount");
 function slotLabel(kst) {
@@ -1512,7 +1532,7 @@ function aiJunk(text) {
   return false;
 }
 __name(aiJunk, "aiJunk");
-var PERSONA_ROLES = ["직장인", "대학생", "고등학생", "취준생", "알바생", "대학원생", "신입사원"];
+var PERSONA_ROLES = ["길동무 친구"];   // s553: 캐릭터만 말한다(예전: 직장인 · 대학생 · 고등학생 · 취준생 · 알바생 · 대학원생 · 신입사원)
 async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order) {
   if (!env.GEMINI_KEY) { _gemStat.fail++; _gemStat.last = "nokey"; return null; }
   try {
@@ -1545,7 +1565,7 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order) {
     const arr = parseJsonArr(txt);
     if (!arr || !arr.length) { _gemStat.fail++; _gemStat.last = "parse"; if (_gemLast.model) _gemDownUntil[_gemLast.model] = Date.now() + 15 * 60e3; return null; }
     _gemStat.ok++;
-    return arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: String(x.n).slice(0, 16), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(3, Math.min(90, parseInt(x.d, 10) || 20)) }))
+    return arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: friendNick(x.n), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(3, Math.min(90, parseInt(x.d, 10) || 20)) }))
       .filter((m) => { if (aiJunk(m.text)) { _gemStat.junk = (_gemStat.junk || 0) + 1; return false; } const why = ctxReject(m.text, kst, w); if (why) { _gemStat.ctxRej++; return false; } return true; }).slice(0, n);
   } catch (e) {
     _gemStat.fail++; _gemStat.last = "ex " + String((e && e.message) || e).slice(0, 40);
@@ -1553,26 +1573,25 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order) {
   }
 }
 __name(geminiTalks, "geminiTalks");
+// s553: AI 가 못 쓸 때의 정해진 대사도 캐릭터(길동무 친구)의 진행 말투로만 — 사람인 척하는 경험담 대사(TALK_DIALOGS)는 더 쓰지 않는다.
+//   6개월 중복 원장을 그대로 거치므로 한 번 쓴 말은 다시 나오지 않는다(다 쓰면 그만큼 덜 말한다 — 조용한 편이 낫다).
+var HOST_LINES = {
+  am: ["다들 출근길 잘 가고 있어요? 오늘 지하철 어땠는지 한 줄 남겨 줘요", "오늘 아침 제일 붐빈 노선 어디였어요?", "출근길에 듣는 노래 있으면 알려 줘요", "아침 꼭 챙겨 먹고 나왔어요?", "오늘 출근길 점수 매기면 10점 만점에 몇 점이에요?", "환승할 때 꿀팁 있으면 같이 나눠요", "오늘도 무사히 도착하길 응원해요", "졸다가 내릴 역 지나친 적 있어요? 하차 알림 켜 두면 걱정 없어요"],
+  day: ["점심 메뉴 정했어요? 추천 받아요", "오후도 힘내요. 오늘 하루 어떤지 한마디 남겨 줘요", "커피 한 잔 했어요?", "오늘 퇴근하면 뭐 할 거예요?", "요즘 자주 타는 노선 어디예요?", "주말 계획 있는 사람?"],
+  pm: ["퇴근길 다들 고생 많았어요. 오늘 하루 한 줄로 남겨 줘요", "오늘 퇴근길은 붐볐어요?", "저녁 뭐 먹을지 정했어요?", "집 가는 길 제일 좋아하는 구간 있어요?", "오늘 하루 수고했어요. 집 가서 푹 쉬어요", "막차 시간 헷갈리면 길동무에서 확인해 봐요"],
+  rest: ["쉬는 날 잘 보내고 있어요?", "오늘은 어디 다녀왔어요?", "쉬는 날 추천 나들이 장소 있으면 알려 줘요", "오늘 같은 날엔 뭐 먹어요?", "푹 쉬고 내일도 같이 힘내요"]
+};
 function fallbackTalks(n, kst, w, wcat, room) {
+  const h = kst.getUTCHours(), rest = isRestDay(kst);
+  const key = rest ? "rest" : h < 11 ? "am" : h < 17 ? "day" : "pm";
+  const pool = HOST_LINES[key].slice().sort(() => Math.random() - 0.5);
   const out = [];
-  const L = room || rnd(LINES);
-  const ctx = { line: L.name, stn: rnd(L.stns), stn2: "", temp: w ? String(w.temp) : "30" };
-  const dc = dayCtx(kst);
-  let guard = 0;
-  // ★ 2026-10-05: 정해진 대사도 오늘 날짜·계절·날씨와 맞는 것만 쓴다(일요일 밤 대사가 월요일 휴일에 나오는 일 방지). 맞는 게 없으면 덜 만든다.
-  while (out.length < n && guard++ < 60) {
-    let key = pickDialogKey(kst, wcat) || slotDialogKey(kst);
-    const pool = TALK_DIALOGS[key] || TALK_DIALOGS.day;
-    const dlg = rnd(pool);
-    const lines = dlg.map((line) => holFix(fill(line, ctx), kst));
-    if (ctxReject(lines.join("\n"), kst, w, dc)) continue;
-    const who = NICKS.slice().sort(() => Math.random() - 0.5).slice(0, rndInt(3, 5));
-    lines.forEach((text, i) => {
-      if (out.length >= n) return;
-      out.push({ nick: who[i % who.length], text: text, d: rndInt(6, 45) });
-    });
+  for (let i = 0; i < pool.length && out.length < n; i++) {
+    const text = holFix(pool[i], kst);
+    if (ctxReject(text, kst, w, dayCtx(kst))) continue;
+    out.push({ nick: rnd(NICKS), text: text, d: rndInt(6, 45) });
   }
-  return out.slice(0, n);
+  return out;
 }
 __name(fallbackTalks, "fallbackTalks");
 
@@ -1780,7 +1799,7 @@ async function generateLineTalks(env) {
   //      방마다 "아직 안 나온 글"이 목표의 35% 밑으로 줄었을 때만 AI 를 부른다 → AI 호출이 회차×방 수에서 방당 1~2시간에 한 번으로 준다
   //      (전에는 매 20분마다 방마다 불러서 하루 한도를 몇 시간 만에 다 쓰고, 그 뒤엔 몇 개 안 되는 정형 문구가 중복 검사에 걸려 방이 비었다).
   const nowMs = Date.now();
-  const floorPerHour = kst.getUTCHours() < 5 ? 2 : 6;
+  const floorPerHour = 0;   // s553: 방마다 최소 글 수 보장은 없앴다(예전 낮 6 · 새벽 2)
   const HORIZON_MIN = 360;
   const haveMap = {};
   try {
@@ -1789,7 +1808,7 @@ async function generateLineTalks(env) {
   } catch (e) {}
   const plan = [];
   for (const room of LR_AI_ROOMS) {
-    const perHour = Math.max(floorPerHour, total * 3 * room.w / wsum);
+    const perHour = Math.max(floorPerHour, total * room.w / wsum);   // s553: 예전 total * 3
     const target = Math.round(perHour * HORIZON_MIN / 60);
     const have = (haveMap[room.name] && haveMap[room.name].n) || 0;
     if (target < 1 || have >= target * 0.35) continue;
@@ -1925,7 +1944,7 @@ async function generateReaction(env, userNick, userText, line) {
         txt = txt.replace(/```json|```/g, "").trim();
         const arr = JSON.parse(txt);
         if (Array.isArray(arr) && arr.length) {
-          replies = arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: String(x.n).slice(0, 16), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(4, Math.min(40, parseInt(x.d, 10) || 12)) })).filter((m) => !ctxReject(m.text, kst, rw)).slice(0, 3);
+          replies = arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: friendNick(x.n), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(4, Math.min(40, parseInt(x.d, 10) || 12)) })).filter((m) => !ctxReject(m.text, kst, rw)).slice(0, 3);
         }
       }
     } catch (e) {
@@ -1935,6 +1954,7 @@ async function generateReaction(env, userNick, userText, line) {
   if (replies && replies.length) {
     try { replies = await talkLedgerFilter(env, replies); } catch (e) { replies = null; }
   }
+  if (replies && replies.length > 1) replies = replies.slice(0, 1);   // s553: 이용자 한마디에 캐릭터 한 명만 답한다(여러 사람이 몰려 답하는 척하지 않는다)
   const usedAi = !!(replies && replies.length);
   if (!usedAi) {
     const fb = REACT_FALLBACK.filter(function(t) { return talkKey(t).length < 3; });
@@ -2020,6 +2040,99 @@ function hasLinkOrPhone(t) {
   return false;
 }
 __name(hasLinkOrPhone, "hasLinkOrPhone");
+// ══════════════════════════════════════════════════════════════════════
+// s553 (YJ 2026-12-23 "1,2,3 다 한번에" — 커뮤니티 활성화 2단계): 오늘의 투표.
+//   · 질문은 한국 날짜로 하루 하나(평일 · 쉬는 날 목록이 따로), 진행은 캐릭터 한 명(날마다 돌아가며). AI 를 부르지 않는다.
+//   · GET  /poll?dev=<기기 비밀키>       → { ok, day, host, q, opts, n:[표 수…], total, mine(고른 번호 | -1) }
+//   · POST /poll { dev, i }             → 한 기기 하루 한 표(바꾸지 않는다). 같은 IP 는 하루 20표까지. 답은 GET 과 같다.
+//   · 저장: poll_votes(day, dk = 기기 비밀키의 해시, i, ts) — 기기 비밀키 원문 · IP 는 남기지 않는다. 30일 지난 표는 크론이 지운다.
+var POLLS_WORK = [
+  { q: "오늘 출근길 제일 힘든 순간은?", o: ["환승 계단", "만원 지하철", "배차 간격"] },
+  { q: "출근길에 주로 뭐 해요?", o: ["음악", "유튜브", "잠"] },
+  { q: "점심 메뉴 고르는 기준은?", o: ["가까운 곳", "가성비", "그날 기분"] },
+  { q: "지하철 자리, 어디가 제일 좋아요?", o: ["문 옆 끝자리", "가운데", "서서 가요"] },
+  { q: "퇴근하고 제일 먼저 하는 일은?", o: ["눕기", "씻기", "밥 먹기"] },
+  { q: "출근 몇 분 전에 집을 나서요?", o: ["딱 맞춰서", "10분 여유", "30분 여유"] },
+  { q: "환승할 때 나는?", o: ["빠른 하차 칸", "아무 칸", "에스컬레이터파"] },
+  { q: "오늘 커피 몇 잔째예요?", o: ["아직 0잔", "1잔", "2잔 이상"] },
+  { q: "지하철에서 졸다 내릴 역 지나친 적?", o: ["있어요", "한 번도 없어요", "자주 그래요"] },
+  { q: "버스 vs 지하철, 출근은?", o: ["지하철", "버스", "둘 다 타요"] },
+  { q: "이번 주 남은 기운은?", o: ["넉넉해요", "반쯤", "바닥이에요"] },
+  { q: "출퇴근 시간에 제일 아까운 건?", o: ["잠", "운동 시간", "취미 시간"] },
+  { q: "도시락 vs 사 먹기?", o: ["도시락", "사 먹어요", "그날그날"] },
+  { q: "출근길 날씨 체크, 언제 해요?", o: ["전날 밤", "나가기 직전", "안 해요"] },
+  { q: "막차 놓쳐 본 적 있어요?", o: ["있어요", "없어요", "택시 단골"] },
+  { q: "출근길 이어폰 없이 갈 수 있다?", o: ["가능", "절대 불가", "가끔"] },
+  { q: "오늘 저녁 메뉴는?", o: ["집밥", "배달", "외식"] },
+  { q: "지하철 냉난방, 오늘은?", o: ["딱 좋아요", "더워요", "추워요"] },
+  { q: "통근 시간, 편도로 얼마나 걸려요?", o: ["30분 안", "30분~1시간", "1시간 넘게"] },
+  { q: "출근길 최애 간식은?", o: ["커피", "빵", "안 먹어요"] },
+  { q: "회사·학교 근처 역에서 내리면?", o: ["바로 직진", "편의점 들름", "카페 들름"] },
+  { q: "칼퇴 가능할 것 같아요?", o: ["무조건", "아마도", "오늘은 글렀어요"] },
+  { q: "지하철 노선도, 외우고 다녀요?", o: ["거의 다", "자주 타는 곳만", "앱이 알아서"] },
+  { q: "출근 복장 고르는 데 걸리는 시간?", o: ["1분", "5분", "10분 넘게"] },
+  { q: "점심시간에 주로?", o: ["밥 먹고 쉬기", "산책", "낮잠"] },
+  { q: "주말까지 버티는 힘은?", o: ["맛있는 음식", "잠", "약속"] },
+  { q: "급행 열차, 기다렸다 타요?", o: ["무조건 급행", "먼저 오는 거", "상황 봐서"] },
+  { q: "출근길 혼잡도, 미리 확인해요?", o: ["매일 해요", "가끔", "안 해요"] },
+  { q: "오늘 하루를 날씨로 표현하면?", o: ["맑음", "흐림", "비바람"] },
+  { q: "퇴근 후 운동, 하고 있어요?", o: ["해요", "마음만", "안 해요"] }
+];
+var POLLS_REST = [
+  { q: "쉬는 날 아침, 몇 시에 일어났어요?", o: ["평소처럼", "조금 늦게", "점심 넘어서"] },
+  { q: "오늘 하루 계획은?", o: ["집콕", "나들이", "약속"] },
+  { q: "쉬는 날 지하철 타면 기분이?", o: ["여유로워요", "똑같아요", "안 타요"] },
+  { q: "쉬는 날 최고의 메뉴는?", o: ["배달 음식", "집밥", "맛집 탐방"] },
+  { q: "쉬는 날 제일 많이 하는 건?", o: ["잠", "영상 보기", "밖에 나가기"] },
+  { q: "내일 출근·등교 생각하면?", o: ["괜찮아요", "벌써 걱정", "생각 안 해요"] },
+  { q: "나들이 갈 때 주로 타는 건?", o: ["지하철", "버스", "자차"] },
+  { q: "오늘 걸음 수는?", o: ["거의 안 걸음", "조금", "많이 걸음"] },
+  { q: "쉬는 날 카페, 가요?", o: ["꼭 가요", "가끔", "집 커피"] },
+  { q: "주말에 가 보고 싶은 동네는?", o: ["성수", "을지로", "한강"] },
+  { q: "쉬는 날 알람, 맞춰 둬요?", o: ["맞춰요", "끄고 자요", "자연 기상"] },
+  { q: "오늘 저녁 뭐 먹어요?", o: ["치킨", "한식", "아직 고민 중"] }
+];
+function pollToday() {
+  const kst = kstNow(), day = ymdOf(kst), rest = isRestDay(kst);
+  const dn = Math.floor(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) / 864e5);
+  const pool = rest ? POLLS_REST : POLLS_WORK, p = pool[((dn % pool.length) + pool.length) % pool.length];
+  return { day: day, host: NICKS[((dn % NICKS.length) + NICKS.length) % NICKS.length], q: p.q, opts: p.o.slice() };
+}
+var _pollReady = false;
+async function ensurePoll(env) {
+  if (_pollReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS poll_votes (day TEXT NOT NULL, dk TEXT NOT NULL, i INTEGER NOT NULL, ts INTEGER NOT NULL, PRIMARY KEY (day, dk))").run();
+  _pollReady = true;
+}
+async function pollState(env, p, dk) {
+  const n = p.opts.map(function () { return 0; });
+  const rs = await env.DB.prepare("SELECT i, COUNT(*) AS n FROM poll_votes WHERE day = ?1 GROUP BY i").bind(p.day).all();
+  (rs.results || []).forEach(function (r) { const k = Number(r.i); if (k >= 0 && k < n.length) n[k] = Number(r.n) || 0; });
+  let mine = -1;
+  if (dk) { const m = await env.DB.prepare("SELECT i FROM poll_votes WHERE day = ?1 AND dk = ?2").bind(p.day, dk).first(); if (m && Number(m.i) >= 0 && Number(m.i) < n.length) mine = Number(m.i); }
+  return { ok: true, day: p.day, host: p.host, q: p.q, opts: p.opts, n: n, total: n.reduce(function (a, b) { return a + b; }, 0), mine: mine };
+}
+async function pollHandle(req, env, url, cors) {
+  const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
+  try {
+    await ensurePoll(env);
+    const p = pollToday();
+    let dev = "", pick = -1;
+    if (req.method === "POST") { let b = {}; try { b = await req.json(); } catch (e) {} dev = String(b.dev || ""); pick = Math.floor(Number(b.i)); }
+    else dev = String(url.searchParams.get("dev") || "");
+    const dk = dev.length >= 16 && dev.length <= 64 ? (await ownerHash("poll:" + dev)).slice(0, 24) : "";
+    if (req.method === "POST") {
+      if (!dk) return J({ ok: false, error: "dev" }, 400);
+      if (!(pick >= 0 && pick < p.opts.length)) return J({ ok: false, error: "i" }, 400);
+      const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
+      if (!(await bumpLimit(env, "poll:" + ip, Math.floor(Date.now() / 864e5), 20))) return J({ ok: false, error: "rate limited" }, 429);
+      await env.DB.prepare("INSERT OR IGNORE INTO poll_votes (day, dk, i, ts) VALUES (?1, ?2, ?3, ?4)").bind(p.day, dk, pick, Date.now()).run();
+    }
+    return J(await pollState(env, p, dk));
+  } catch (e) {
+    return J({ ok: false, error: bwErr(e) }, 500);
+  }
+}
 async function bumpLimit(env, key, bucket, max) {
   try {
     await env.DB.prepare("CREATE TABLE IF NOT EXISTS react_rl (k TEXT, hr INTEGER, n INTEGER, PRIMARY KEY (k, hr))").run();
@@ -2065,6 +2178,7 @@ var worker_default = {
       try { console.log("[board-writer][comments]", JSON.stringify(await generateComments(env))); } catch (e) { console.log("[board-writer][comments] 실패:", e && e.message); }
       try { await flushGemUse(env); } catch (e) {}
       try { console.log("[board-writer][linetalks]", JSON.stringify(await generateLineTalks(env))); } catch (e) { console.log("[board-writer][linetalks] 실패:", e && e.message); }
+      try { await ensurePoll(env); await env.DB.prepare("DELETE FROM poll_votes WHERE ts < ?1").bind(Date.now() - 30 * 864e5).run(); } catch (e) {}   // s553: 30일 지난 투표 기록
     })());
   },
   // 수동 테스트/상태 확인
@@ -2199,6 +2313,7 @@ var worker_default = {
       const body = String(b.body || "").replace(/\r/g, "").replace(/\n{3,}/g, "\n\n").trim().slice(0, 800);
       const cat = USER_POST_CATS.indexOf(b.cat) >= 0 ? b.cat : "잡담";
       if (!nick) return J({ ok: false, error: "커뮤니티 아이디가 필요해요" }, 400);
+      if (reservedNick(nick)) return J({ ok: false, error: "길동무 친구들 이름이나 운영자 · 관리자가 든 아이디는 쓸 수 없어요. 설정에서 아이디를 바꿔 주세요", reserved: true }, 400);   // s553
       if (!title || !body) return J({ ok: false, error: "제목과 내용을 입력해주세요" }, 400);
       if (containsBadWord(nick) || containsBadWord(title) || containsBadWord(body)) return J({ ok: false, error: "욕설·비방이 포함되어 등록할 수 없어요" }, 400);
       if (hasLinkOrPhone(title) || hasLinkOrPhone(body)) return J({ ok: false, error: "링크·전화번호는 올릴 수 없어요" }, 400);
@@ -2297,6 +2412,7 @@ var worker_default = {
       const text = String(body.body || "").slice(0, 300).trim();
       if (!postId) return new Response(JSON.stringify({ ok: false, error: "post_id 필요" }), { status: 400, headers: cors });
       if (!text) return new Response(JSON.stringify({ ok: false, error: "empty" }), { status: 400, headers: cors });
+      if (reservedNick(nick)) return new Response(JSON.stringify({ ok: false, error: "reserved" }), { status: 400, headers: cors });   // s553
       if (containsBadWord(nick) || containsBadWord(text)) {
         return new Response(JSON.stringify({ ok: false, error: "부적절한 내용이 포함되어 있습니다" }), { status: 400, headers: cors });
       }
@@ -2393,6 +2509,7 @@ var worker_default = {
       const stn = String(body.stn || "").slice(0, 20).trim();
       let text = String(body.text || "").slice(0, 120).trim();
       if (!lrLineOk(line)) return new Response(JSON.stringify({ ok: false, error: "line" }), { status: 400, headers: cors });
+      if (reservedNick(nick)) return new Response(JSON.stringify({ ok: false, error: "reserved" }), { status: 400, headers: cors });   // s553
       if (!text) text = kind === "delay" ? (stn ? stn + " 쪽 지연돼요" : "지연돼요") : kind === "crowd" ? (stn ? stn + " 많이 붐벼요" : "많이 붐벼요") : "";
       if (!text) return new Response(JSON.stringify({ ok: false, error: "empty" }), { status: 400, headers: cors });
       if (containsBadWord(nick) || containsBadWord(text) || containsBadWord(stn) || hasLinkOrPhone(nick) || hasLinkOrPhone(text)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });   // s502: 링크 · 전화번호도 거른다
@@ -2509,6 +2626,7 @@ var worker_default = {
         return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
+    if (url.pathname === "/poll") return pollHandle(req, env, url, cors);   // s553: 오늘의 투표
     if (url.pathname === "/react" && req.method === "POST") {
       let body = {};
       try {
@@ -2520,6 +2638,7 @@ var worker_default = {
       const rline = body.line == null ? "" : String(body.line).trim();   // ★ 2026-10-04: 노선 방에서 보낸 말이면 그 방에 저장하고 그 방에서 반응한다
       if (rline && !lrLineOk(rline)) return new Response(JSON.stringify({ ok: false, error: "line" }), { status: 400, headers: cors });
       if (!text) return new Response(JSON.stringify({ ok: false, error: "empty" }), { status: 400, headers: cors });
+      if (reservedNick(nick)) return new Response(JSON.stringify({ ok: false, error: "reserved" }), { status: 400, headers: cors });   // s553
       if (containsBadWord(nick) || containsBadWord(text) || hasLinkOrPhone(nick) || hasLinkOrPhone(text)) return new Response(JSON.stringify({ ok: false, error: "filtered" }), { status: 400, headers: cors });   // s502: 링크 · 전화번호도 거른다
       // ★ 2026-10-03: 사용자가 친 말을 대화에 저장해야 다른 사용자에게도 보인다(전에는 AI 반응만 저장).
       //   욕설·비방은 저장하지 않는다. 사용자 말 저장은 AI 반응과 별도의 한도(IP당 시간당 40줄)를 쓴다.
