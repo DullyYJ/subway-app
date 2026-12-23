@@ -5056,3 +5056,8 @@ YJ: "빠진것도 해줘" (s553 에서 빠진 두 가지)
 - board-writer: POLL_SLOTS · pollSlotAt · pollToday(날짜:am|pm, 아침은 퇴근 얘기 · 저녁은 출근 얘기를 피해 고름) · 시간 밖 투표는 409 closed · pollState 에 slot/open/closeAt/resultAt/pct/showN · GET /poll/result?id= (결과 시각 뒤, 진행 친구 브리핑 friend_cache 'pollbrief:<id>', 카드 재료).
 - 엔진 chat.js: slot 있는 투표는 open 이고 안 골랐을 때만 카드(예전 자료는 예전처럼).
 - 앱: pollFetch — 칸마다 커뮤니티 처음 열 때만 싣고 떠날 때(showTab · onPause) poll_seen 에 적음. 고르면 poll_mine_<id> · poll_any 저장, PollNotify.schedule(결과 시각) · 알림 권한 물음. PollNotify — /poll/result 받아 ShareArt.poll 그래프 + 브리핑 알림, 누르면 실시간소통 전체.
+
+## s560 (2026-12-24) — 실시간소통 'AI' 표시 끔(시험)
+- YJ: "ai는 빼줘. 너무 이질적이야" → Claude 가 표시를 지우면 이용자가 AI 글을 사람 글로 믿게 된다고 알리고 덜 거슬리는 대안(닉네임 옆 작은 표시 · 맨 위 안내 한 줄)을 제안 → YJ "일단 다 빼줘봐. 그리고 결정할게".
+- engine/chat.js: CHT_AI_SHOW = false(chtAiMark 가 아무것도 안 붙임). 다시 켜려면 true 로 바꾸고 엔진 패치 · 배포. 서버 · 앱 변경 없음.
+- 남은 결정: YJ 가 보고 표시 방식(없음 · 닉네임 옆 작은 표시 · 맨 위 안내 한 줄)을 정한다.
