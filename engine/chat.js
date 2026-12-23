@@ -39,6 +39,9 @@ var CHT_ID_NOUN = ['직장인', '대학생', '승객', '곰돌이', '여우', '�
 var CHT_FRIENDS = ['히푸', '챙', '둘숑', '두덩', '죽순', '러블', '뽀푸', '독슐'];
 var CHT_FRIEND_BADGE = '길동무 친구', CHT_FRIEND_COLOR = '#0090D2';
 function chtFriend(nick) { return CHT_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
+// s555 (YJ 2026-12-23): 실시간소통의 AI 대화(예전 AI 이름 30개 → 노선마다 다른 아이디)에는 작은 'AI' 표시를 붙인다 — 실제 사람으로 오해하지 않게.
+var CHT_AI_BADGE = 'AI', CHT_AI_COLOR = '#8E8E93';
+function chtAiMark(n, nick) { if (CHT_PERSONAS.indexOf(String(nick).trim()) >= 0) { n.badge = CHT_AI_BADGE; n.bc = CHT_AI_COLOR; } return n; }
 function chtFriendMark(n, nick) { n.nick = String(nick).trim(); n.badge = CHT_FRIEND_BADGE; n.bc = CHT_FRIEND_COLOR; return n; }
 function chtLineNick(line, nick) {
   var pi = CHT_PERSONAS.indexOf(nick), li = CHT_KNOWN.indexOf(line);
@@ -185,7 +188,7 @@ function chtMsgG(a, f) {
   if (!text || (gid && f.hid[gid])) return null;
   var line = chtStr(a[4], 20), ts = Number(a[2]) || 0, mine = a[3] === 1 || a[3] === true;
   var n = { t: 'msg', pad: [12, 0, 12, 10], s: text, time: chtTime(ts, f.tzo) };
-  if (mine) n.mine = true; else { var gn = chtStr(a[0], 40); if (chtFriend(gn)) chtFriendMark(n, gn); else n.nick = chtLineNick(line, gn || '익명'); if (gid) { n.go = '신고'; n.act = { a: 'call', v: 'ch.x.g', id: gid }; } }           // 전체 방: 아이디 앞의 (호선) 표기는 없앴다(YJ 10-29) — 아이디가 호선마다 달라 구분된다
+  if (mine) n.mine = true; else { var gn = chtStr(a[0], 40); if (chtFriend(gn)) chtFriendMark(n, gn); else { n.nick = chtLineNick(line, gn || '익명'); chtAiMark(n, gn); } if (gid) { n.go = '신고'; n.act = { a: 'call', v: 'ch.x.g', id: gid }; } }           // 전체 방: 아이디 앞의 (호선) 표기는 없앴다(YJ 10-29) — 아이디가 호선마다 달라 구분된다
   return { ts: ts, node: n };
 }
 function chtMsgR(a, i, f) {
@@ -194,7 +197,7 @@ function chtMsgR(a, i, f) {
   if (!text || f.hid[id]) return null;
   var ts = Number(a[1]) || 0, nick = chtStr(a[2], 40) || '익명', mine = !!(f.me && nick === f.me), kind = chtStr(a[4], 10);
   var n = { t: 'msg', pad: [12, 0, 12, 10], s: text, time: chtTime(ts, f.tzo) };
-  if (mine) n.mine = true; else { if (chtFriend(nick)) chtFriendMark(n, nick); else n.nick = chtLineNick(f.sel, nick); n.go = '신고'; n.act = { a: 'call', v: 'ch.x.' + i, id: id }; }
+  if (mine) n.mine = true; else { if (chtFriend(nick)) chtFriendMark(n, nick); else { n.nick = chtLineNick(f.sel, nick); chtAiMark(n, nick); } n.go = '신고'; n.act = { a: 'call', v: 'ch.x.' + i, id: id }; }
   if (kind === 'delay') { n.badge = '지연'; n.bc = '#ff453a'; } else if (kind === 'crowd') { n.badge = '혼잡'; n.bc = '#ff9f0a'; }
   return { ts: ts, i: i, node: n };
 }

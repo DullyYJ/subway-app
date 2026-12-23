@@ -30,7 +30,7 @@ function cchipsFacts(f) {
   f = (f && typeof f === 'object') ? f : {};
   var mode = 'board';
   for (var i = 0; i < CCHIPS_LIST.length; i++) if (CCHIPS_LIST[i].id === f.mode) mode = f.mode;
-  return { mode: mode };
+  return { mode: mode, fr: f.fr === 1 || f.fr === true };
 }
 function cchipsScreen(inp, factsIn) {
   inp = inp || {};
@@ -41,6 +41,9 @@ function cchipsScreen(inp, factsIn) {
     if (c.c) it.c = c.c;
     return it;
   });
+  // s555 (YJ 2026-12-23 "커뮤니티 탭에 길동무 친구와 대화하기를 따로"): 앱이 친구 대화 화면을 가졌다고 알리면(f.fr) 실시간소통 바로 뒤에 칩을 넣는다.
+  //   누르면 앱이 따로 대화 화면을 연다(커뮤니티 칸은 바뀌지 않는다 → on 없음). 옛 앱은 f.fr 을 보내지 않아 칩이 안 보인다.
+  if (f.fr) items.splice(1, 0, { label: '길동무 친구', on: false, act: { a: 'call', v: 'cc.friend' } });
   var head = [{ t: 'chips', pad: [14, 12, 14, 6], gap: 6, h: 27, fs: 11, px: 13, onc: 'gold', onfg: '#ffffff', offf: 'card2', offb: 'border', offt: 'sub', items: items }];       // 웹 .chip: 27px · 11px 굵게 · 바탕 card2 · 테두리 border · 글자 sub
   var out = { ok: true, v: 1, screen: 'cchips', cover: 'tab', head: head, body: [], info: { mode: f.mode } };
   out.rev = 'q' + CCHIPS_SCREEN_V + ':' + cchipsHash(JSON.stringify(head));
