@@ -2191,11 +2191,28 @@ var POLLS_REST = [
   { q: "\uc26c\ub294 \ub0a0 \uc54c\ub78c, \ub9de\ucdb0 \ub46c\uc694?", o: ["\ub9de\ucdb0\uc694", "\ub044\uace0 \uc790\uc694", "\uc790\uc5f0 \uae30\uc0c1"] },
   { q: "\uc624\ub298 \uc800\ub141 \ubb50 \uba39\uc5b4\uc694?", o: ["\uce58\ud0a8", "\ud55c\uc2dd", "\uc544\uc9c1 \uace0\ubbfc \uc911"] }
 ];
+// s559 (YJ 2026-12-23 "\ud22c\ud45c\ub294 \ud558\ub8e82\ubc88 \uc544\uce68 6\uc2dc-9\uc2dc, \uacb0\uacfc\ub294 12\uc2dc \uc54c\ub9bc\uc73c\ub85c \u00b7 \uadf8\ub2e4\uc74c\uc740 \uc624\ud6c4 5\uc2dc-8\uc2dc, \uacb0\uacfc\ub294 \uc624\ud6c4 10\uc2dc"):
+//   \ud22c\ud45c \uce78 \ud558\ub098 = \ub0a0\uc9dc + \uc544\uce68(am)/\uc800\ub141(pm). \ud22c\ud45c\ub294 \uadf8 \uc2dc\uac04\uc5d0\ub9cc \ubc1b\uace0, \uc9c0\ub09c \ub4a4\uc5d0\ub294 \uacb0\uacfc\ub9cc(open:false). poll_votes.day \uc5d0 "\ub0a0\uc9dc:am|pm" \uc744 \ub123\ub294\ub2e4(\uc608\uc804 \ud558\ub8e8 \ud558\ub098 \ud45c\uc640 \uc11e\uc774\uc9c0 \uc54a\ub294\ub2e4).
+//   \uc544\uce68 \uc9c8\ubb38\uc740 \ud1f4\uadfc \u00b7 \uc800\ub141 \uc598\uae30\ub97c, \uc800\ub141 \uc9c8\ubb38\uc740 \ucd9c\uadfc \u00b7 \uc544\uce68 \uc598\uae30\ub97c \ube7c\uace0 \uace0\ub978\ub2e4.
+var POLL_SLOTS = { am: { open: 6, close: 9, result: 12 }, pm: { open: 17, close: 20, result: 22 } };
+function pollSlotAt(kst) {
+  const h = kst.getUTCHours();
+  let d = kst, slot = "pm";
+  if (h < 6) d = new Date(kst.getTime() - 864e5);
+  else if (h < 17) slot = "am";
+  const S = POLL_SLOTS[slot];
+  const base = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate()) - 9 * 3600e3;          // \uadf8\ub0a0 \ud55c\uad6d 0\uc2dc(UTC ms)
+  return { date: ymdOf(d), dd: d, slot: slot, open: h >= S.open && h < S.close && d === kst, openAt: base + S.open * 3600e3, closeAt: base + S.close * 3600e3, resultAt: base + S.result * 3600e3 };
+}
 function pollToday() {
-  const kst = kstNow(), day = ymdOf(kst), rest = isRestDay(kst);
-  const dn = Math.floor(Date.UTC(kst.getUTCFullYear(), kst.getUTCMonth(), kst.getUTCDate()) / 864e5);
-  const pool = rest ? POLLS_REST : POLLS_WORK, p = pool[((dn % pool.length) + pool.length) % pool.length];
-  return { day: day, host: NICKS[((dn % NICKS.length) + NICKS.length) % NICKS.length], q: p.q, opts: p.o.slice() };
+  const kst = kstNow(), z = pollSlotAt(kst), rest = isRestDay(z.dd);
+  const dn = Math.floor(Date.UTC(z.dd.getUTCFullYear(), z.dd.getUTCMonth(), z.dd.getUTCDate()) / 864e5);
+  let pool = rest ? POLLS_REST : POLLS_WORK;
+  const avoid = z.slot === "am" ? /\ud1f4\uadfc|\uc800\ub141|\ub9c9\ucc28|\uc624\ub298 \ud558\ub8e8|\ub0a8\uc740 \uae30\uc6b4|\ubc84\ud2f0\ub294/ : /\ucd9c\uadfc\uae38|\ucd9c\uadfc \uba87|\ucd9c\uadfc \ubcf5\uc7a5|\uc544\uce68|\ucee4\ud53c \uba87|\uc810\uc2ec \uba54\ub274/;
+  const fl = pool.filter(function(x) { return !avoid.test(x.q); });
+  if (fl.length >= 4) pool = fl;
+  const k = dn * 2 + (z.slot === "pm" ? 1 : 0), p = pool[((k % pool.length) + pool.length) % pool.length];
+  return { day: z.date + ":" + z.slot, date: z.date, slot: z.slot, open: z.open, closeAt: z.closeAt, resultAt: z.resultAt, host: NICKS[((k % NICKS.length) + NICKS.length) % NICKS.length], q: p.q, opts: p.o.slice() };
 }
 var _pollReady = false;
 async function ensurePoll(env) {
@@ -2209,8 +2226,51 @@ async function pollState(env, p, dk) {
   (rs.results || []).forEach(function (r) { const k = Number(r.i); if (k >= 0 && k < n.length) n[k] = Number(r.n) || 0; });
   let mine = -1;
   if (dk) { const m = await env.DB.prepare("SELECT i FROM poll_votes WHERE day = ?1 AND dk = ?2").bind(p.day, dk).first(); if (m && Number(m.i) >= 0 && Number(m.i) < n.length) mine = Number(m.i); }
-  return { ok: true, day: p.day, host: p.host, q: p.q, opts: p.opts, n: n, total: n.reduce(function (a, b) { return a + b; }, 0), mine: mine };
+  const total = n.reduce(function (a, b) { return a + b; }, 0);
+  return { ok: true, day: p.day, slot: p.slot, open: p.open !== false, closeAt: p.closeAt || 0, resultAt: p.resultAt || 0, host: p.host, q: p.q, opts: p.opts, n: n, total: total, pct: n.map(function(v) { return total > 0 ? Math.round(v * 100 / total) : 0; }), showN: total >= POLL_SHOW_N, mine: mine };
 }
+// s559: \uacb0\uacfc \uc54c\ub9bc\uc6a9 \u2014 GET /poll/result?id=YYYY-MM-DD:am|pm \u2192 { ok, id, host, title, brief, card }. \uacb0\uacfc \uc2dc\uac01(12\uc2dc \u00b7 22\uc2dc) \uc804\uc5d0\ub294 { ok:false, wait }.
+//   \ucc38\uc5ec \uc778\uc6d0\uc740 \uc2e4\uc81c \ud45c \uc218\ub9cc \uc4f4\ub2e4(\uc9c0\uc5b4\ub0b4\uc9c0 \uc54a\ub294\ub2e4). 30\uba85\uc774 \uc548 \ub418\uba74 \uc778\uc6d0\uc740 \uac10\ucd94\uace0 \ube44\uc728\ub9cc \ubcf4\uc778\ub2e4(POLL_SHOW_N).
+//   \ube0c\ub9ac\ud551 \uae00\uc740 \uc9c4\ud589 \uce5c\uad6c\uac00 \uc131\uaca9\ub300\ub85c \ud55c \ubc88\ub9cc \ub9cc\ub4e4\uace0(friend_cache 'pollbrief:<id>') \ubaa8\ub450 \uac19\uc774 \uc4f4\ub2e4.
+var POLL_SHOW_N = 30;
+async function pollResult(req, env, url, cors) {
+  const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
+  try {
+    await ensurePoll(env); await ensureFriend(env);
+    const id = String(url.searchParams.get("id") || "");
+    const m = id.match(/^(\d{4})-(\d{2})-(\d{2}):(am|pm)$/);
+    if (!m) return J({ ok: false, error: "id" }, 400);
+    const dd = new Date(Date.UTC(+m[1], +m[2] - 1, +m[3]));
+    const S = POLL_SLOTS[m[4]], base = dd.getTime() - 9 * 3600e3;
+    const resultAt = base + S.result * 3600e3;
+    if (Date.now() < resultAt - 60e3) return J({ ok: false, wait: resultAt });
+    const dn = Math.floor(dd.getTime() / 864e5), rest = isRestDay(dd);
+    let pool = rest ? POLLS_REST : POLLS_WORK;
+    const avoid = m[4] === "am" ? /\ud1f4\uadfc|\uc800\ub141|\ub9c9\ucc28|\uc624\ub298 \ud558\ub8e8|\ub0a8\uc740 \uae30\uc6b4|\ubc84\ud2f0\ub294/ : /\ucd9c\uadfc\uae38|\ucd9c\uadfc \uba87|\ucd9c\uadfc \ubcf5\uc7a5|\uc544\uce68|\ucee4\ud53c \uba87|\uc810\uc2ec \uba54\ub274/;
+    const fl = pool.filter(function(x) { return !avoid.test(x.q); });
+    if (fl.length >= 4) pool = fl;
+    const k = dn * 2 + (m[4] === "pm" ? 1 : 0), qq = pool[((k % pool.length) + pool.length) % pool.length];
+    const p = { day: id, slot: m[4], open: false, resultAt: resultAt, host: NICKS[((k % NICKS.length) + NICKS.length) % NICKS.length], q: qq.q, opts: qq.o.slice() };
+    const st = await pollState(env, p, "");
+    let top = 0; st.n.forEach(function(v, i) { if (v > st.n[top]) top = i; });
+    const title = (m[4] === "am" ? "\uc544\uce68" : "\uc800\ub141") + " \ud22c\ud45c \uacb0\uacfc \u00b7 " + p.host;
+    const rows = st.opts.map(function(o, i) { return { s: o, p: st.pct[i], on: false }; });          // on(\ub0b4 \uc120\ud0dd)\uc740 \uc571\uc774 \uc790\uae30 \ud45c\ub85c \ucc44\uc6b4\ub2e4
+    const card = { t: title, q: st.q, rows: rows, foot: (st.showN ? "\ucc38\uc5ec " + st.total + "\uba85 \u00b7 " : "") + "\uae38\ub3d9\ubb34 \ucee4\ubba4\ub2c8\ud2f0 \ud22c\ud45c" };
+    let brief = "";
+    try { const row = await env.DB.prepare("SELECT v FROM friend_cache WHERE k=?1").bind("pollbrief:" + id).first(); if (row && row.v) brief = row.v; } catch (e) {}
+    if (!brief) {
+      const facts = st.total > 0 ? st.opts.map(function(o, i) { return o + " " + st.pct[i] + "%"; }).join(", ") + (st.showN ? " (\ucc38\uc5ec " + st.total + "\uba85)" : " (\ucc38\uc5ec \uc778\uc6d0\uc740 \ub9d0\ud558\uc9c0 \ub9c8\ub77c)") : "\uc544\uc9c1 \ud45c\uac00 \uc5c6\ub2e4";
+      const next = m[4] === "am" ? "\uc624\ub298 \uc624\ud6c4 5\uc2dc" : "\ub0b4\uc77c \uc544\uce68 6\uc2dc";
+      brief = await frGen(env, "\ub108\ub294 '" + p.host + "'(" + FRIEND_PERSONA[p.host] + ")\uc774\ub2e4. \uae38\ub3d9\ubb34 \uc571 '" + title + "'\ub97c \uc774\uc6a9\uc790\ub4e4\uc5d0\uac8c \uc54c\ub9bc\uc73c\ub85c \ube0c\ub9ac\ud551\ud55c\ub2e4.\n\uc9c8\ubb38: " + st.q + "\n\uacb0\uacfc(\uc0ac\uc2e4 \u2014 \uc22b\uc790\ub97c \ubc14\uafb8\uac70\ub098 \uc9c0\uc5b4\ub0b4\uc9c0 \ub9c8\ub77c): " + facts + FR_RULES + "\n\n\uacb0\uacfc\ub97c \ub124 \uc131\uaca9\ub300\ub85c \uc7ac\ubbf8\uc788\uac8c 2\ubb38\uc7a5, 90\uc790 \uc548\ucabd\uc73c\ub85c \uc804\ud558\uace0, \ub9c8\uc9c0\ub9c9\uc5d0 \ub2e4\uc74c \ud22c\ud45c\ub294 " + next + "\uc5d0 \uc5f4\ub9b0\ub2e4\uace0 \uc9e7\uac8c \ub367\ubd99\uc5ec\ub77c. \ub9d0\ub9cc \ucd9c\ub825\ud55c\ub2e4.");
+      if (!brief) brief = st.total > 0 ? "'" + st.opts[top] + "'\uc774 " + st.pct[top] + "%\ub85c 1\ub4f1\uc774\uc5d0\uc694! \ub2e4\uc74c \ud22c\ud45c\ub294 " + next + "\uc5d0 \uc5f4\ub824\uc694." : "\uc774\ubc88 \ud22c\ud45c\ub294 \uc870\uc6a9\ud788 \uc9c0\ub098\uac14\uc5b4\uc694. \ub2e4\uc74c \ud22c\ud45c\ub294 " + next + "\uc5d0 \uc5f4\ub824\uc694.";
+      else { try { await env.DB.prepare("INSERT OR REPLACE INTO friend_cache (k, at, v) VALUES (?1, ?2, ?3)").bind("pollbrief:" + id, Date.now(), brief).run(); } catch (e) {} }
+    }
+    return J({ ok: true, id: id, host: p.host, title: title, q: st.q, pct: st.pct, total: st.showN ? st.total : 0, brief: brief, card: card });
+  } catch (e) {
+    return J({ ok: false, error: bwErr(e) }, 500);
+  }
+}
+__name(pollResult, "pollResult");
 async function pollHandle(req, env, url, cors) {
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
   try {
@@ -2223,6 +2283,7 @@ async function pollHandle(req, env, url, cors) {
     if (req.method === "POST") {
       if (!dk) return J({ ok: false, error: "dev" }, 400);
       if (!(pick >= 0 && pick < p.opts.length)) return J({ ok: false, error: "i" }, 400);
+      if (p.open === false) return J(Object.assign(await pollState(env, p, dk), { ok: false, error: "closed" }), 409);          // s559: \ud22c\ud45c \uc2dc\uac04\uc774 \uc544\ub2c8\uba74 \ubc1b\uc9c0 \uc54a\ub294\ub2e4
       const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
       if (!(await bumpLimit(env, "poll:" + ip, Math.floor(Date.now() / 864e5), 20))) return J({ ok: false, error: "rate limited" }, 429);
       await env.DB.prepare("INSERT OR IGNORE INTO poll_votes (day, dk, i, ts) VALUES (?1, ?2, ?3, ?4)").bind(p.day, dk, pick, Date.now()).run();
@@ -2962,6 +3023,7 @@ var worker_default = {
         return new Response(JSON.stringify({ ok: false, error: bwErr(e) }), { status: 500, headers: cors });
       }
     }
+    if (url.pathname === "/poll/result") return pollResult(req, env, url, cors);   // s559: \ud22c\ud45c \uacb0\uacfc \uc54c\ub9bc(\ube0c\ub9ac\ud551 \u00b7 \uadf8\ub798\ud504 \uc7ac\ub8cc)
     if (url.pathname === "/poll") return pollHandle(req, env, url, cors);   // s553: \uc624\ub298\uc758 \ud22c\ud45c
     if (url.pathname === "/friend/hello") return friendHello(req, env, url, cors);   // s555: \uae38\ub3d9\ubb34 \uce5c\uad6c\uac00 \uba3c\uc800 \uac70\ub294 \ub9d0
     if (url.pathname === "/friend/chat" && req.method === "POST") return friendChat(req, env, cors);   // s555: \uae38\ub3d9\ubb34 \uce5c\uad6c\uc640 1:1 \ub300\ud654
