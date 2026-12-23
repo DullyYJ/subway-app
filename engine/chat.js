@@ -248,7 +248,11 @@ function chatScreen(inp, factsIn, dataIn) {
   });
   var head = [{ t: 'chips', pad: [14, 0, 14, 2], gap: 6, h: 31, fs: 12.5, px: 15, onc: 'gold', onfg: '#ffffff', offb: 'border2', offt: 'text', items: chips }];       // 웹 .chat-line-chip: 12.5px · 높이 31 · 아래 2
   if (!f.mine.length) head.push({ t: 'text', s: '📍 내가 탄 노선은 앞에 표시돼요', size: 11, color: 'sub', lh: 1.4, pad: [16, 3, 16, 2] });
-  var poll = f.sel === 'all' ? chtPoll(d.poll) : null;
+  // s559 (YJ 2026-12-23 "오늘의 투표가 화면을 가려 · 투표하면 사라지고 결과만 … 알람"): 하루 두 번 칸(slot)이 있는 투표는 투표 시간에만, 아직 안 골랐을 때만 보인다.
+  //   골랐거나 시간이 지나면 카드를 빼고 결과는 알림(12시 · 22시)으로 간다. slot 이 없는 예전 자료는 예전처럼(고른 뒤 비율 · 공유).
+  var pv = d.poll && typeof d.poll === 'object' ? d.poll : null;
+  var pHide = !!(pv && (pv.open === false || (pv.slot && Math.floor(Number(pv.mine)) >= 0)));
+  var poll = f.sel === 'all' && !pHide ? chtPoll(d.poll) : null;
   if (poll) poll.forEach(function (x) { head.push(x); });
   var pshare = poll && poll.share ? poll.share : '', pcard = poll && poll.card ? poll.card : null;
   head.push({ t: 'divider', pad: [0, f.mine.length ? 6 : 4, 0, 0], c: 'border' });                    // 웹 .comm-fixed-top 아래 1px 줄 (머리 103)
