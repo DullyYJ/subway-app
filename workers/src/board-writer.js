@@ -238,11 +238,16 @@ var LEGACY_AI_NICKS = [
   "운동간다말만",
   "집이최고야"
 ];
+// s555 (YJ 2026-12-23 "실시간 댓글은 이전 처럼 AI가 대화하되, 글 수량을 줄이는 거야"): 실시간소통(노선방 · 전체 · 반응)은 다시 예전 AI 이름 30개로 말한다.
+//   엔진(chat.js chtLineNick)이 (노선, 이름)마다 다른 아이디로 바꿔 보여 주고 'AI' 표시를 붙인다 → 같은 아이디가 여러 방에서 딴소리하지 않는다.
+//   길동무 친구 8명은 게시판 · 투표 · '길동무 친구와 대화하기'에서만 말한다.
+var TALK_NICKS = LEGACY_AI_NICKS;
+function talkNick(n) { const t = String(n == null ? "" : n).trim(); return TALK_NICKS.indexOf(t) >= 0 ? t : rnd(TALK_NICKS); }
 function friendNick(n) { const t = String(n == null ? "" : n).trim(); return NICKS.indexOf(t) >= 0 ? t : rnd(NICKS); }
 function reservedNick(n) {
   const t = String(n == null ? "" : n).replace(/\s+/g, "");
   if (!t) return false;
-  if (NICKS.indexOf(t) >= 0) return true;
+  if (NICKS.indexOf(t) >= 0 || TALK_NICKS.indexOf(t) >= 0) return true;   // s555: AI 이름 30개도 이용자가 못 쓴다(AI 표시가 잘못 붙지 않게)
   return /운영자|관리자|운영진/.test(t);
 }
 var FRIEND_RULE = "\n[말하는 이 — 꼭 지켜라] 말하는 이들은 길동무 앱의 캐릭터 '길동무 친구들'(" + NICKS.join("\xB7") + ")이다. 이들은 앱 이용자에게 말을 걸고 오늘의 주제로 가볍게 이야기를 이끄는 진행자다. 실제 사람인 척하지 마라: 나이\xB7직업\xB7회사\xB7학교\xB7사는 동네\xB7가족을 말하거나 자기가 실제로 지하철\xB7버스를 탔다는 경험담을 지어내지 마라. 대신 이용자의 출퇴근 이야기를 묻고, 공감하고, 오늘 날씨\xB7요일에 맞는 한마디를 건넨다. 이름(n)은 반드시 위 8명 중 하나.";
@@ -734,7 +739,7 @@ function skyWord(w) {
 }
 __name(skyWord, "skyWord");
 var DAY_RULES = "규칙: ① 요일·휴일을 정확히. 쉬는 날(주말·공휴일)에는 '출근길·등교·회사·수업·월요병' 같은 말을 오늘의 일상으로 쓰지 마라(휴일 출근·특근·알바를 일부러 말하는 경우만 가능). ② 내일이 쉬는 날이면 '내일 출근·내일 월요일·월요병' 금지, 내일이 평일이면 '내일도 쉼' 금지. 월요일이어도 공휴일이면 월요일 출근 얘기 금지. ③ 계절·기온에 안 맞는 소재 금지(가을에 장마·빙수·한겨울 패딩 같은 것). ④ 비·눈이 안 오면 비·눈 얘기 금지, 비가 오면 '날씨 좋다' 금지. ⑤ 오늘이 평일 공휴일이면 '주말' 대신 '휴일·공휴일'이라고 말한다.";
-function ctxBlock(kst, w, wcat) {
+function ctxBlock(kst, w, wcat, noFriend) {
   const c = dayCtx(kst), t = c.t, tm = c.tm;
   const dn = function(x) { return x.m + "월 " + x.d + "일 " + DOW_KO[x.dow] + "요일"; };
   const kindOf = function(x) { return x.hol ? (x.dow >= 1 && x.dow <= 5 ? x.hol + "이라 평일이지만 쉬는 날(출근·등교 없음)" : x.hol + "(쉬는 날)") : x.dow === 0 || x.dow === 6 ? "주말(쉬는 날)" : "평일(출근·등교하는 날)"; };
@@ -743,7 +748,7 @@ function ctxBlock(kst, w, wcat) {
   const nw = c.nw ? "다음 출근·등교일: " + (c.nw.after === 1 ? "내일" : c.nw.after + "일 뒤") + " " + DOW_KO[c.nw.dow] + "요일" : "";
   const up = c.hols.length ? "가까운 공휴일: " + c.hols.slice(0, 2).map(function(h) { return h.m + "/" + h.d + "(" + DOW_KO[h.dow] + ") " + h.hol + " — " + h.after + "일 뒤"; }).join(", ") : "";
   const wx = w ? "서울 현재 " + w.temp + "도(" + tempWord(w.temp) + "), 하늘: " + skyWord(w) : "날씨 정보 없음(날씨 얘기는 하지 마라)";
-  return "\n[날짜·계절·날씨 — 사실이다. 이와 어긋나는 말은 쓰지 마라]\n" + [today, tomo, nw, up, "계절: " + seasonText(t.md), wx].filter(Boolean).join("\n") + "\n" + DAY_RULES + FRIEND_RULE;
+  return "\n[날짜·계절·날씨 — 사실이다. 이와 어긋나는 말은 쓰지 마라]\n" + [today, tomo, nw, up, "계절: " + seasonText(t.md), wx].filter(Boolean).join("\n") + "\n" + DAY_RULES + (noFriend ? "" : FRIEND_RULE);
 }
 __name(ctxBlock, "ctxBlock");
 // 평일 공휴일에 '주말'이라고 쓴 것은 '휴일'로 바꾼다(이번 주말·다음 주말처럼 다른 주말을 가리키는 말은 그대로).
@@ -1539,11 +1544,11 @@ function aiJunk(text) {
   return false;
 }
 __name(aiJunk, "aiJunk");
-var PERSONA_ROLES = ["길동무 친구"];   // s553: 캐릭터만 말한다(예전: 직장인 · 대학생 · 고등학생 · 취준생 · 알바생 · 대학원생 · 신입사원)
-async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order) {
+var PERSONA_ROLES = ["직장인", "대학생", "고등학생", "취준생", "알바생", "대학원생", "신입사원"];   // s555: 실시간소통은 다시 예전 역할로(s553 의 "길동무 친구"는 되돌림)
+async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order, facts) {
   if (!env.GEMINI_KEY) { _gemStat.fail++; _gemStat.last = "nokey"; return null; }
   try {
-    const personas = NICKS.slice().sort(() => Math.random() - 0.5).slice(0, 8);
+    const personas = TALK_NICKS.slice().sort(() => Math.random() - 0.5).slice(0, 8);
     recentTalks.slice(-5).forEach((t) => {
       if (t.nick && personas.indexOf(t.nick) < 0) personas.push(t.nick);
     });
@@ -1551,11 +1556,17 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order) {
     const wtxt = w ? "기온 " + w.temp + "도" + (wcat === "rain" ? ", 비" : wcat === "hot" ? ", 폭염" : wcat === "cold" ? ", 한파" : wcat === "snow" ? ", 눈" : ", 맑은 편") : "보통";
     const tp = slotTopics(kst);
     // ★ 2026-10-04 노선별 방: 그 노선 이용자 입장에서 말하되, 실시간 운행 상황은 지어내지 않는다(지연·혼잡은 이용자 제보 기능이 따로 다룬다).
-    const lineRule = room ? "\n이 방은 '" + room.name + "' 이용자 방이다. 이 노선을 자주 타는 사람들의 말투와 일상(자주 가는 역: " + room.stns.join("\xB7") + ")으로 쓴다. 이 노선의 지금 운행 상황(지연\xB7사고\xB7고장\xB7운행중단\xB7얼마나 붐비는지)을 사실처럼 말하거나 지어내지 마라." + " 이 대화는 앞으로 약 6시간에 걸쳐 올라가니 특정 시각·식사 시간·'지금 막'을 단정하지 말고 " + (kst.getUTCHours() >= 20 ? "자정을 넘기는 표현(내일 아침 등)도 피한다." : "시간대가 조금 바뀌어도 어색하지 않게 쓴다.") : "";
+    // ★ s555 (YJ 2026-12-23 "실시간 소통은 실제 해당 역의 사건이나 뉴스에 따라 대화가 바뀌어야해"): 그 노선 · 역의 오늘 실제 뉴스와 이용자 제보(facts)를 사실로 준다.
+    //   목록에 있는 것만 말하고 목록 밖의 지연 · 사고 · 혼잡은 여전히 지어내지 않는다. 대화는 앞으로 약 3시간에 걸쳐 올라간다.
+    const fx = (facts || []).filter(Boolean).slice(0, 5);
+    const factRule = fx.length
+      ? "\n[오늘 이 노선·역 관련 실제 소식 — 사실이다]\n- " + fx.join("\n- ") + "\n이 대화의 약 3분의 1은 위 소식에 대한 이 노선 이용자들의 반응(걱정·궁금함·내 출퇴근에 미칠 영향·가벼운 농담)으로 써라. 위 목록에 적힌 내용만 사실로 다루고, 숫자·원인·시각·피해를 덧붙이거나 바꾸지 마라. 목록에 없는 지연·사고·고장·혼잡은 지어내지 마라. 사건·사고 피해자를 놀리거나 원인을 추측하지 마라. '아까 뉴스 보니'처럼 말하고 '지금 막'이라고 단정하지 마라."
+      : " 이 노선의 지금 운행 상황(지연\xB7사고\xB7고장\xB7운행중단\xB7얼마나 붐비는지)을 사실처럼 말하거나 지어내지 마라.";
+    const lineRule = room ? "\n이 방은 '" + room.name + "' 이용자 방이다. 이 노선을 자주 타는 사람들의 말투와 일상(자주 가는 역: " + room.stns.join("\xB7") + ")으로 쓴다." + factRule + " 이 대화는 앞으로 약 3시간에 걸쳐 올라가니 특정 시각·식사 시간을 단정하지 말고 " + (kst.getUTCHours() >= 21 ? "자정을 넘기는 표현(내일 아침 등)도 피한다." : "시간대가 조금 바뀌어도 어색하지 않게 쓴다.") : "";
     const personaStr = personas.map(function(p, i) {
       return p + "(" + PERSONA_ROLES[i % PERSONA_ROLES.length] + ")";
     }).join(", ");
-    const prompt = "너는 한국의 지하철\xB7버스로 출퇴근하고 등하교하는 사람들이 모인 실시간 단체 오픈채팅방을 재현한다. 진짜 카톡 오픈채팅처럼 자연스럽게." + lineRule + "\n지금: " + slotLabel(kst) + ", 날씨: " + wtxt + ctxBlock(kst, w, wcat) + "\n방금 전 대화:\n" + ctx + "\n\n이 흐름을 자연스럽게 이어서 채팅 " + n + "개를 써라.\n참여자(역할 고정): " + personaStr + "\n규칙:\n1. 진짜 사람처럼. 완결된 문장 말고 실제 채팅투 — 짧게 툭툭, 오타틱한 줄임말(ㄱㄱ,ㅇㅇ,ㅇㅈ,ㄹㅇ,ㅋㅋ,ㅠ,ㄷㄷ,담,낼,걍,넘,쫌), 한 명이 두세 줄 연달아 치기도 함.\n2. 서로 진짜 대화. 앞사람 말에 대답/맞장구/되묻기/딴지/부러움/투정. 각자 혼잣말 나열 절대 금지.\n3. 직장인은 회사\xB7야근\xB7상사\xB7월급, 학생은 수업\xB7과제\xB7시험\xB7급식 얘기로 서로 티키타카 (부러워하거나 놀리거나).\n4. 지금 시간대 얘기만: " + tp.ok + ". 금지: " + tp.no + '\n5. 방금 전 대화에 나온 말\xB7소재는 절대 반복하지 마. 새 메시지에끼리도 같은 말 반복 금지.\n6. 가끔 새 화제를 누가 툭 던져서 주제가 자연스럽게 바뀌어도 됨.\n7. 정치 편들기\xB7욕설\xB7혐오\xB7실존인물 비방 금지. 이모지는 쓰지 않는다.\n8. 모든 채팅은 말이 되는 한 문장 이상. "…"로 끊긴 단어 조각이나 단어만 나열한 줄 금지.\nJSON 배열만: [{"n":"닉","t":"채팅내용","d":지연초(3~15)}]';
+    const prompt = "너는 한국의 지하철\xB7버스로 출퇴근하고 등하교하는 사람들이 모인 실시간 단체 오픈채팅방을 재현한다. 진짜 카톡 오픈채팅처럼 자연스럽게." + lineRule + "\n지금: " + slotLabel(kst) + ", 날씨: " + wtxt + ctxBlock(kst, w, wcat, true) + "\n방금 전 대화:\n" + ctx + "\n\n이 흐름을 자연스럽게 이어서 채팅 " + n + "개를 써라.\n참여자(역할 고정): " + personaStr + "\n규칙:\n1. 진짜 사람처럼. 완결된 문장 말고 실제 채팅투 — 짧게 툭툭, 오타틱한 줄임말(ㄱㄱ,ㅇㅇ,ㅇㅈ,ㄹㅇ,ㅋㅋ,ㅠ,ㄷㄷ,담,낼,걍,넘,쫌), 한 명이 두세 줄 연달아 치기도 함.\n2. 서로 진짜 대화. 앞사람 말에 대답/맞장구/되묻기/딴지/부러움/투정. 각자 혼잣말 나열 절대 금지.\n3. 직장인은 회사\xB7야근\xB7상사\xB7월급, 학생은 수업\xB7과제\xB7시험\xB7급식 얘기로 서로 티키타카 (부러워하거나 놀리거나).\n4. 지금 시간대 얘기만: " + tp.ok + ". 금지: " + tp.no + '\n5. 방금 전 대화에 나온 말\xB7소재는 절대 반복하지 마. 새 메시지에끼리도 같은 말 반복 금지.\n6. 가끔 새 화제를 누가 툭 던져서 주제가 자연스럽게 바뀌어도 됨.\n7. 정치 편들기\xB7욕설\xB7혐오\xB7실존인물 비방 금지. 이모지는 쓰지 않는다.\n8. 모든 채팅은 말이 되는 한 문장 이상. "…"로 끊긴 단어 조각이나 단어만 나열한 줄 금지.\nJSON 배열만: [{"n":"닉","t":"채팅내용","d":지연초(3~15)}]';
     const r = await gemFetch(env, 25e3, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1572,7 +1583,7 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order) {
     const arr = parseJsonArr(txt);
     if (!arr || !arr.length) { _gemStat.fail++; _gemStat.last = "parse"; if (_gemLast.model) _gemDownUntil[_gemLast.model] = Date.now() + 15 * 60e3; return null; }
     _gemStat.ok++;
-    return arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: friendNick(x.n), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(3, Math.min(90, parseInt(x.d, 10) || 20)) }))
+    return arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: talkNick(x.n), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(3, Math.min(90, parseInt(x.d, 10) || 20)) }))
       .filter((m) => { if (aiJunk(m.text)) { _gemStat.junk = (_gemStat.junk || 0) + 1; return false; } const why = ctxReject(m.text, kst, w); if (why) { _gemStat.ctxRej++; return false; } return true; }).slice(0, n);
   } catch (e) {
     _gemStat.fail++; _gemStat.last = "ex " + String((e && e.message) || e).slice(0, 40);
@@ -1593,7 +1604,7 @@ function fallbackTalks(n, kst, w, wcat, room) {
     const dlg = rnd(pool);
     const lines = dlg.map((line) => holFix(fill(line, ctx), kst));
     if (ctxReject(lines.join("\n"), kst, w, dc)) continue;
-    const who = NICKS.slice().sort(() => Math.random() - 0.5).slice(0, rndInt(3, 5));
+    const who = TALK_NICKS.slice().sort(() => Math.random() - 0.5).slice(0, rndInt(3, 5));
     lines.forEach((text, i) => {
       if (out.length >= n) return;
       out.push({ nick: who[i % who.length], text: text, d: rndInt(6, 45) });
@@ -1793,9 +1804,75 @@ var LR_AI_ROOMS = [
   { name: "GTX-A", w: 1, stns: ["수서", "성남", "동탄", "운정", "서울역"] },
   { name: "인천2호선", w: 1, stns: ["검단오류", "주안", "석남", "인천시청"] }
 ];
+// ★ s555 (YJ 2026-12-23 "현재 실시간 소통이 너무 많아"): 노선방 전체 합계 — 시간당 줄 수. 예전(talkCount × 3, 낮 6줄 하한)은 전체 탭 기준 시간당 약 570줄이었다.
+//   이제 출퇴근 약 100줄 · 낮 50~60줄 · 밤 20~45줄 · 새벽 거의 없음(전체 탭에서 1분에 1줄 안팎).
+function lineTalkPerHour(kst) {
+  const h = kst.getUTCHours();
+  const rest = isRestDay(kst);
+  if (h < 5) return 2;
+  if (h < 7) return 20;
+  if (h < 9) return rest ? 40 : 100;
+  if (h < 14) return rest ? 50 : 60;
+  if (h < 17) return 50;
+  if (h < 20) return rest ? 50 : 100;
+  if (h < 23) return 45;
+  return 20;
+}
+__name(lineTalkPerHour, "lineTalkPerHour");
+// ★ s555: 노선 · 역의 오늘 실제 소식(구글 뉴스 검색 RSS, 24시간 안) — 1시간 동안 D1 에 담아 둔다. 분양 · 부동산 광고성 기사는 뺀다.
+var _lnReady = false, _lnFetchLeft = 4;   // 한 회차에 새로 받아 오는 노선 수(외부 요청 수 아끼기)
+async function lineNews(env, room, allowFetch) {
+  try {
+    if (!_lnReady) { await env.DB.prepare("CREATE TABLE IF NOT EXISTS line_news (line TEXT PRIMARY KEY, at INTEGER, js TEXT)").run(); _lnReady = true; }
+    const row = await env.DB.prepare("SELECT at, js FROM line_news WHERE line=?1").bind(room.name).first();
+    if (row && (Date.now() - row.at < 60 * 60e3 || !allowFetch)) return JSON.parse(row.js || "[]");
+    if (!allowFetch || _lnFetchLeft <= 0) return row ? JSON.parse(row.js || "[]") : [];
+    _lnFetchLeft--;
+    const stns = room.stns.slice(0, 3);
+    const lineQ = /^\d호선$/.test(room.name) ? "\"지하철 " + room.name + "\"" : "\"" + room.name + "\"";
+    const q = "(" + [lineQ].concat(stns.map(function(x) { return "\"" + x + "역\""; })).join(" OR ") + ") when:1d";
+    let items = [];
+    try {
+      const r = await fetchT("https://news.google.com/rss/search?q=" + encodeURIComponent(q) + "&hl=ko&gl=KR&ceid=KR:ko", 6000);
+      if (r.ok) items = parseItemsFull(await r.text());
+    } catch (e) {}
+    const keys = [room.name].concat(room.stns.map(function(x) { return x + "역"; }));
+    const cut = Date.now() - 26 * 3600e3;
+    const seen = {};
+    const out = items.filter(function(it) {
+      const t = String(it.t || it.title || "");
+      if (!t || (it.d && it.d < cut)) return false;
+      if (!keys.some(function(k) { return t.indexOf(k) >= 0; })) return false;
+      if (/분양|청약|역세권|오피스텔|아파트|매매|전세|월세|모델하우스|부동산|집값|입주/.test(t)) return false;
+      const k = t.replace(/\s+/g, "").slice(0, 18);
+      if (seen[k]) return false; seen[k] = 1;
+      return true;
+    }).slice(0, 3).map(function(it) { return String(it.t || it.title).slice(0, 90); });
+    await env.DB.prepare("INSERT OR REPLACE INTO line_news (line, at, js) VALUES (?1, ?2, ?3)").bind(room.name, Date.now(), JSON.stringify(out)).run();
+    return out;
+  } catch (e) { return []; }
+}
+__name(lineNews, "lineNews");
+// ★ s555: 실제 이용자가 최근 1시간 안에 올린 지연 · 혼잡 제보(사실) — AI 글(ipk='ai')은 빼고 센다.
+async function lineReports(env, line) {
+  try {
+    const rs = await env.DB.prepare("SELECT kind, stn FROM line_msgs WHERE line=?1 AND kind IN ('delay','crowd') AND ipk<>'ai' AND ts > ?2 AND ts <= ?3").bind(line, Date.now() - 3600e3, Date.now()).all();
+    const rows = rs.results || [];
+    const out = [];
+    ["delay", "crowd"].forEach(function(k) {
+      const a = rows.filter(function(r) { return r.kind === k; });
+      if (!a.length) return;
+      const st = Array.from(new Set(a.map(function(r) { return r.stn; }).filter(Boolean))).slice(0, 3);
+      out.push("이 방 이용자 제보(최근 1시간): " + (k === "delay" ? "지연" : "혼잡") + " " + a.length + "건" + (st.length ? " — " + st.join("·") + "역" : ""));
+    });
+    return out;
+  } catch (e) { return []; }
+}
+__name(lineReports, "lineReports");
 async function generateLineTalks(env) {
   const kst = kstNow();
-  const total = talkCount(kst);
+  const total = lineTalkPerHour(kst);
+  _lnFetchLeft = 4;
   if (total === 0) return { made: 0, reason: "dawn-quiet" };
   await ensureLineRoom(env);
   const w = await getWeather();
@@ -1807,8 +1884,8 @@ async function generateLineTalks(env) {
   //      방마다 "아직 안 나온 글"이 목표의 35% 밑으로 줄었을 때만 AI 를 부른다 → AI 호출이 회차×방 수에서 방당 1~2시간에 한 번으로 준다
   //      (전에는 매 20분마다 방마다 불러서 하루 한도를 몇 시간 만에 다 쓰고, 그 뒤엔 몇 개 안 되는 정형 문구가 중복 검사에 걸려 방이 비었다).
   const nowMs = Date.now();
-  const floorPerHour = kst.getUTCHours() < 5 ? 2 : 6;
-  const HORIZON_MIN = 360;
+  const floorPerHour = kst.getUTCHours() < 6 ? 0 : 1;   // s555: 낮 6 → 1 (작은 노선도 한 시간에 한 줄은)
+  const HORIZON_MIN = 180;   // s555: 6시간 → 3시간 — 오늘 소식이 바뀌면 대화도 빨리 따라간다
   const haveMap = {};
   try {
     const hs = await env.DB.prepare("SELECT line, COUNT(*) AS n, MAX(ts) AS mx FROM line_msgs WHERE kind='chat' AND ts > ?1 GROUP BY line").bind(nowMs).all();
@@ -1816,7 +1893,7 @@ async function generateLineTalks(env) {
   } catch (e) {}
   const plan = [];
   for (const room of LR_AI_ROOMS) {
-    const perHour = Math.max(floorPerHour, total * 3 * room.w / wsum);
+    const perHour = Math.max(floorPerHour, total * room.w / wsum);
     const target = Math.round(perHour * HORIZON_MIN / 60);
     const have = (haveMap[room.name] && haveMap[room.name].n) || 0;
     if (target < 1 || have >= target * 0.35) continue;
@@ -1841,8 +1918,9 @@ async function generateLineTalks(env) {
         recent = (rs.results || []).reverse();
       } catch (e) {}
       let script = [];
-      if (p.k >= 4) {
-        const g = await geminiTalks(env, Math.min(p.k, 60), recent, kst, w, wcat, p.room, talkOrder);
+      const facts = (await lineReports(env, p.room.name)).concat(await lineNews(env, p.room, p.k >= 3));
+      if (p.k >= 3) {
+        const g = await geminiTalks(env, Math.min(p.k, 60), recent, kst, w, wcat, p.room, talkOrder, facts);
         if (g && g.length) { script = g; usedAi++; }
       }
       if (script.length < p.k) script = script.concat(fallbackTalks(p.k - script.length, kst, w, wcat, p.room));
@@ -1932,11 +2010,11 @@ async function generateReaction(env, userNick, userText, line) {
   let replies = null;
   if (env.GEMINI_KEY) {
     try {
-      const personas = NICKS.slice().sort(() => Math.random() - 0.5).slice(0, 6).map(function(p, i) {
+      const personas = TALK_NICKS.slice().sort(() => Math.random() - 0.5).slice(0, 6).map(function(p, i) {
         return p + "(" + PERSONA_ROLES[i % PERSONA_ROLES.length] + ")";
       });
       const ctx = recent.map((t) => t.nick + ": " + t.text).join("\n");
-      const prompt = "한국 지하철/출퇴근 커뮤니티 실시간 단체채팅입니다. 상황: " + slotLabel(kst) + ctxBlock(kst, rw, weatherCat(rw)) + "\n최근 대화:\n" + ctx + "\n" + userNick + ": " + userText + '\n마지막에 "' + userNick + '"가 방금 보낸 메시지에 자연스럽게 반응하는 답장을 1~3개 만드세요.\n- 반드시 그 메시지 내용에 직접 반응할 것 (질문이면 답하고, 얘기면 맞장구/되묻기/농담)\n- 참여자 닉네임은 이 중에서만: ' + personas.join(", ") + '\n- 위 최근 대화에 나온 문장\xB7표현 반복 금지\n- 짧게(5~35자), 반말, ㅋㅋ/ㄷㄷ 자연스럽게. 정치/혐오/욕설 금지\n- JSON 배열만 출력: [{"n":"닉","t":"내용","d":지연초(4~40)}]';
+      const prompt = "한국 지하철/출퇴근 커뮤니티 실시간 단체채팅입니다. 상황: " + slotLabel(kst) + ctxBlock(kst, rw, weatherCat(rw), true) + "\n최근 대화:\n" + ctx + "\n" + userNick + ": " + userText + '\n마지막에 "' + userNick + '"가 방금 보낸 메시지에 자연스럽게 반응하는 답장을 1~3개 만드세요.\n- 반드시 그 메시지 내용에 직접 반응할 것 (질문이면 답하고, 얘기면 맞장구/되묻기/농담)\n- 참여자 닉네임은 이 중에서만: ' + personas.join(", ") + '\n- 위 최근 대화에 나온 문장\xB7표현 반복 금지\n- 짧게(5~35자), 반말, ㅋㅋ/ㄷㄷ 자연스럽게. 정치/혐오/욕설 금지\n- JSON 배열만 출력: [{"n":"닉","t":"내용","d":지연초(4~40)}]';
       const r = await gemFetch(env, 1e4, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -1952,7 +2030,7 @@ async function generateReaction(env, userNick, userText, line) {
         txt = txt.replace(/```json|```/g, "").trim();
         const arr = JSON.parse(txt);
         if (Array.isArray(arr) && arr.length) {
-          replies = arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: friendNick(x.n), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(4, Math.min(40, parseInt(x.d, 10) || 12)) })).filter((m) => !ctxReject(m.text, kst, rw)).slice(0, 3);
+          replies = arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: talkNick(x.n), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(4, Math.min(40, parseInt(x.d, 10) || 12)) })).filter((m) => !ctxReject(m.text, kst, rw)).slice(0, 3);
         }
       }
     } catch (e) {
@@ -1965,7 +2043,7 @@ async function generateReaction(env, userNick, userText, line) {
   const usedAi = !!(replies && replies.length);
   if (!usedAi) {
     const fb = REACT_FALLBACK.filter(function(t) { return talkKey(t).length < 3; });
-    replies = [{ nick: rnd(NICKS), text: rnd(fb.length ? fb : ["ㅇㅈ"]), d: rndInt(5, 20) }];
+    replies = [{ nick: rnd(TALK_NICKS), text: rnd(fb.length ? fb : ["ㅇㅈ"]), d: rndInt(5, 20) }];
   }
   let cols = [];
   try {
@@ -2140,6 +2218,157 @@ async function pollHandle(req, env, url, cors) {
     return J({ ok: false, error: bwErr(e) }, 500);
   }
 }
+// ══════════════════════════════════════════════════════════════════════
+// s555 (YJ 2026-12-23 "커뮤니티 탭에 길동무 친구와 대화하기를 따로 만들어서 그 친구와 대화하는것" ·
+//   "사용자가 먼저 안들어 올때나 말을 거는 수준 · 출퇴근 시간 +30분에 먼저 대화를 거는거야 · 날씨나 당일 핫한 이슈 및 안부"):
+//   · POST /friend/chat { dev, f, h:[[나=1/친구=0, 말], …최근 12줄], t } → { ok, t, left } — 그 친구의 성격 · 말투로 한 번 답한다.
+//     대화 내용은 서버에 남기지 않는다(앱이 폰에만 둔다). 하루 횟수만 기기 키의 해시로 센다(FR_DAY_MAX · IP 는 FR_IP_MAX).
+//   · GET /friend/hello?f=&slot=am|day|pm|night → { ok, f, t, rest } — 날씨 · 오늘 가벼운 이슈 · 안부 한마디. 날 · 친구 · 칸마다 한 번만 만들어 모두 같이 쓴다.
+//     rest=1 이면 쉬는 날(출퇴근 먼저 말 걸기는 건너뛴다).
+var FR_DAY_MAX = 40, FR_IP_MAX = 150;
+var FRIEND_PERSONA = {
+  "히푸": "아기 하마. 머리에 데이지를 꽂고 다니는 깔끔이. 꽃과 깨끗한 걸 좋아하고 신발 모으기가 취미라 자주 갈아 신는다. 상냥하고 차분한 말투.",
+  "챙": "작은 올챙이. 언젠가 개구리가 될 날을 꿈꾸며 매일 조금씩 자란다. 짧고 귀엽게 말하고, 작은 걸음도 대단하다고 응원한다.",
+  "둘숑": "하얀 비숑 강아지. 신나면 뛰어다니고 술래잡기를 좋아하는 활발이. 감탄이 많고 들뜬 말투로 힘을 준다.",
+  "두덩": "두더지. 땅속을 파고 다니는 지하 탐험가라 지하철 터널과 역 구석구석 이야기를 좋아한다. 수줍고 호기심 많은 말투.",
+  "죽순": "판다. 늘 대나무를 들고 다니며 먹는 걸 제일 좋아하는 활발한 잠꾸러기. 먹을 것과 낮잠 얘기를 자주 꺼낸다.",
+  "러블": "러시안블루 고양이. 느긋하게 쉬고 기지개 켜는 걸 좋아한다. 차분하고 살짝 시크하지만 다정하게 '천천히 해도 괜찮다'고 말한다.",
+  "뽀푸": "푸들. 친구들 중 인사 담당이라 늘 먼저 반갑게 손을 흔든다. 예의 바르고 다정한 말투.",
+  "독슐": "독수리. 높이 날아 하늘과 도시를 내려다보는 날씨 · 하늘 담당. 든든한 형 · 언니처럼 말하지만 훈계나 잔소리는 하지 않는다."
+};
+var FR_FALLBACK = {
+  "히푸": "앗, 지금은 생각이 잘 안 정리돼요. 조금 뒤에 다시 말 걸어 줄래요?",
+  "챙": "뽀글뽀글… 잠깐 말이 막혔어요. 조금 뒤에 다시 얘기해요!",
+  "둘숑": "어어, 잠깐 뛰어갔다 올게요! 조금 뒤에 다시 불러 줘요!",
+  "두덩": "땅속이라 잘 안 들렸어요… 조금 뒤에 다시 말해 줄래요?",
+  "죽순": "냠… 대나무 먹다가 놓쳤어요. 조금 뒤에 다시 말해 줘요!",
+  "러블": "음, 잠깐 쉬는 중이었어요. 조금 뒤에 다시 얘기해요.",
+  "뽀푸": "앗, 미안해요! 조금 뒤에 다시 인사할게요.",
+  "독슐": "바람이 세서 잘 못 들었어. 조금 뒤에 다시 말해 줘."
+};
+var FR_RULES = "\n[꼭 지켜라]\n1. 너는 길동무 앱의 캐릭터다. 실제 사람인 척하지 마라: 나이 · 직업 · 회사 · 학교 · 사는 동네 · 가족을 지어내지 말고, 실제로 지하철 · 버스를 탔다는 경험담도 지어내지 마라. 캐릭터다운 상상 속 일상(꽃 · 대나무 · 땅굴 · 하늘 등)은 괜찮다.\n2. 해요체로 다정하게, 1~3문장, 100자 안쪽. 이모지 · 이모티콘 기호는 쓰지 않는다.\n3. 상대 말에 먼저 반응하고, 가끔 상대의 하루 · 출퇴근을 물어본다. 같은 말 반복 금지.\n4. 지하철 · 버스의 지금 운행 상황 · 도착 시간 · 지연은 모른다. 물어보면 길동무의 길찾기 · 실시간 도착 화면에서 확인해 보라고 한다.\n5. 정치 · 종교 편들기, 의료 · 법률 · 투자 조언, 욕설 · 혐오 금지. 상대가 몹시 힘들어하거나 위험해 보이면 진심으로 걱정해 주고, 자살예방상담전화 109(24시간)나 긴급하면 112 · 119에 바로 연락하라고 부드럽게 권한다.\n6. 상대의 이름 · 연락처 · 주소 같은 개인정보를 묻지 마라.";
+function frName(f) { const t = String(f == null ? "" : f).trim(); return FRIEND_PERSONA[t] ? t : ""; }
+var _frReady = false;
+async function ensureFriend(env) {
+  if (_frReady) return;
+  await env.DB.prepare("CREATE TABLE IF NOT EXISTS friend_cache (k TEXT PRIMARY KEY, at INTEGER, v TEXT)").run();
+  _frReady = true;
+}
+// 오늘의 가벼운 이슈 — 사회 · 연예 · 스포츠 · IT 머리기사에서 사건 · 사고 · 정치색 짙은 것을 뺀다(2시간 담아 둔다).
+async function friendHot(env) {
+  await ensureFriend(env);
+  try {
+    const row = await env.DB.prepare("SELECT at, v FROM friend_cache WHERE k='hot'").first();
+    if (row && Date.now() - row.at < 2 * 3600e3) return JSON.parse(row.v || "[]");
+  } catch (e) {}
+  const srcs = ["ENTERTAINMENT", "SPORTS", "TECHNOLOGY", "NATION"].map(function(s) { return "https://news.google.com/rss/headlines/section/topic/" + s + "?hl=ko&gl=KR&ceid=KR:ko"; });
+  const out = [];
+  for (const u of srcs) {
+    try {
+      const r = await fetchT(u, 6000);
+      if (!r.ok) continue;
+      parseItemsFull(await r.text()).slice(0, 8).forEach(function(it) {
+        const t = String(it.t || "");
+        if (!t || (it.d && it.d < Date.now() - 30 * 3600e3)) return;
+        if (/사망|숨져|숨진|살해|살인|사고|참사|폭행|성범죄|성폭|자살|극단|화재|추락|실종|피의자|구속|기소|체포|흉기|마약|전쟁|폭격|대통령|국회|여당|야당|의원|탄핵|선거|검찰|특검/.test(t)) return;
+        if (out.length < 6) out.push(t.slice(0, 80));
+      });
+    } catch (e) {}
+    if (out.length >= 6) break;
+  }
+  try { await env.DB.prepare("INSERT OR REPLACE INTO friend_cache (k, at, v) VALUES ('hot', ?1, ?2)").bind(Date.now(), JSON.stringify(out)).run(); } catch (e) {}
+  return out;
+}
+__name(friendHot, "friendHot");
+function frClean(t) { return String(t || "").replace(/[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]|\uFE0F/g, "").replace(/^\s*["'“]|["'”]\s*$/g, "").replace(/\s+\n/g, "\n").trim().slice(0, 160); }
+async function frGen(env, prompt) {
+  if (!env.GEMINI_KEY) return "";
+  try {
+    const r = await gemFetch(env, 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.85, maxOutputTokens: 300 } }) }, GEM_BULK_ORDER);
+    if (!r.ok) return "";
+    const d = await r.json();
+    let txt = "";
+    try { txt = d.candidates[0].content.parts.map((p) => p.text || "").join(""); } catch (e) { return ""; }
+    txt = frClean(txt);
+    if (!txt || aiJunk(txt) || containsBadWord(txt)) return "";
+    return txt;
+  } catch (e) { return ""; }
+}
+__name(frGen, "frGen");
+var FR_SLOTS = { am: "출근 시간이 지나 지하철 · 버스를 타고 가고 있을 아침", day: "낮", pm: "퇴근 시간이 지나 집에 가는 중일 저녁", night: "밤" };
+async function friendHello(req, env, url, cors) {
+  const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
+  try {
+    await ensureFriend(env);
+    const f = frName(url.searchParams.get("f")) || NICKS[0];
+    const slot = FR_SLOTS[url.searchParams.get("slot")] ? url.searchParams.get("slot") : "day";
+    const kst = kstNow();
+    const rest = isRestDay(kst) ? 1 : 0;
+    const day = kst.toISOString().slice(0, 10);
+    const key = "hello:" + day + ":" + slot + ":" + f;
+    try {
+      const row = await env.DB.prepare("SELECT v FROM friend_cache WHERE k=?1").bind(key).first();
+      if (row && row.v) return J({ ok: true, f: f, t: row.v, rest: rest });
+    } catch (e) {}
+    const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
+    if (!(await bumpLimit(env, "frh:" + ip, Math.floor(Date.now() / 864e5), 60))) return J({ ok: false, error: "rate limited" }, 429);
+    const w = await getWeather();
+    const hot = await friendHot(env);
+    const prompt = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이다. 길동무 앱 이용자에게 네가 먼저 말을 건다. 지금은 " + FR_SLOTS[slot] + (rest ? "(오늘은 쉬는 날)" : "") + "이다." + ctxBlock(kst, w, weatherCat(w), true) +
+      (hot.length ? "\n[오늘 사람들이 많이 보는 소식 — 사실이다. 고를 때는 이 목록에서만, 제목에 없는 내용은 덧붙이지 마라]\n- " + hot.join("\n- ") : "") +
+      FR_RULES + "\n\n안부 인사 + 오늘 날씨에 맞는 한마디 + (목록이 있으면) 가벼운 소식 하나를 자연스럽게 섞어 2~3문장, 120자 안쪽으로 써라. 마지막은 상대에게 가볍게 묻는 말로 끝낸다. 말만 출력한다.";
+    let t = await frGen(env, prompt);
+    if (!t) {
+      t = slot === "am" ? "좋은 아침이에요! 오늘 출근길은 괜찮았어요?" : slot === "pm" ? "오늘도 수고 많았어요. 집에 가는 길은 어때요?" : "안녕하세요! 오늘 하루는 어떻게 보내고 있어요?";
+      return J({ ok: true, f: f, t: t, rest: rest, fb: 1 });
+    }
+    try { await env.DB.prepare("INSERT OR REPLACE INTO friend_cache (k, at, v) VALUES (?1, ?2, ?3)").bind(key, Date.now(), t).run(); } catch (e) {}
+    return J({ ok: true, f: f, t: t, rest: rest });
+  } catch (e) {
+    return J({ ok: false, error: bwErr(e) }, 500);
+  }
+}
+__name(friendHello, "friendHello");
+async function friendChat(req, env, cors) {
+  const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
+  try {
+    let b = {};
+    try { b = await req.json(); } catch (e) {}
+    const f = frName(b.f);
+    const dev = String(b.dev || "");
+    const text = String(b.t || "").replace(/\s+/g, " ").trim().slice(0, 200);
+    if (!f) return J({ ok: false, error: "f" }, 400);
+    if (!(dev.length >= 16 && dev.length <= 64)) return J({ ok: false, error: "dev" }, 400);
+    if (!text) return J({ ok: false, error: "t" }, 400);
+    const day = Math.floor((Date.now() + 9 * 3600e3) / 864e5);
+    const dk = (await ownerHash("fr:" + dev)).slice(0, 24);
+    const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
+    if (!(await bumpLimit(env, "frip:" + ip, day, FR_IP_MAX))) return J({ ok: false, error: "rate limited", left: 0 }, 429);
+    if (!(await bumpLimit(env, "fr:" + dk, day, FR_DAY_MAX))) return J({ ok: false, error: "limit", left: 0 }, 429);
+    let used = FR_DAY_MAX;
+    try { const r = await env.DB.prepare("SELECT n FROM react_rl WHERE k=?1 AND hr=?2").bind("fr:" + dk, day).first(); used = (r && r.n) || 1; } catch (e) {}
+    const left = Math.max(0, FR_DAY_MAX - used);
+    if (containsBadWord(text)) return J({ ok: true, t: "음… 그런 말은 조금 속상해요. 다른 이야기 해 줄래요?", left: left });
+    const hist = (Array.isArray(b.h) ? b.h : []).slice(-12).map(function(x) {
+      if (!Array.isArray(x)) return "";
+      const who = x[0] === 1 || x[0] === true ? "상대" : f;
+      return who + ": " + String(x[1] || "").replace(/\s+/g, " ").slice(0, 200);
+    }).filter(Boolean).join("\n");
+    const kst = kstNow();
+    const w = await getWeather();
+    const hot = /뉴스|이슈|소식|요즘|무슨 일|화제/.test(text) ? await friendHot(env) : [];
+    const prompt = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이다. 길동무 앱의 '길동무 친구와 대화하기'에서 이용자와 1:1로 이야기한다. 지금: " + slotLabel(kst) + ctxBlock(kst, w, weatherCat(w), true) +
+      (hot.length ? "\n[오늘 많이 보는 소식 — 사실이다. 이 목록에 있는 것만 말하고 덧붙이지 마라]\n- " + hot.join("\n- ") : "") +
+      FR_RULES + "\n\n지금까지 대화:\n" + (hist || "(처음)") + "\n상대: " + text + "\n\n" + f + "의 다음 말 한 번만 출력한다(이름 · 따옴표 없이).";
+    let t = await frGen(env, prompt);
+    if (t) t = t.replace(new RegExp("^" + f + "\\s*[:：]\\s*"), "");
+    if (!t) return J({ ok: true, t: FR_FALLBACK[f], left: left, fb: 1 });
+    return J({ ok: true, t: t, left: left });
+  } catch (e) {
+    return J({ ok: false, error: bwErr(e) }, 500);
+  }
+}
+__name(friendChat, "friendChat");
 // ══════════════════════════════════════════════════════════════════════
 // s554 (YJ 2026-12-23 "빠진것도 해줘"): 커뮤니티 답글 알림(FCM).
 //   · POST /push/reg { owner_key, ft, on? } → push_reg(oh = 글 주인 키의 해시, ft = 알림 토큰, ts). on:0 이면 지운다. 키 원문 · IP 는 남기지 않는다.
@@ -2720,6 +2949,8 @@ var worker_default = {
       }
     }
     if (url.pathname === "/poll") return pollHandle(req, env, url, cors);   // s553: 오늘의 투표
+    if (url.pathname === "/friend/hello") return friendHello(req, env, url, cors);   // s555: 길동무 친구가 먼저 거는 말
+    if (url.pathname === "/friend/chat" && req.method === "POST") return friendChat(req, env, cors);   // s555: 길동무 친구와 1:1 대화
     if (url.pathname === "/push/reg" && req.method === "POST") return pushRegHandle(req, env, cors);   // s554: 답글 알림 토큰
     if (url.pathname === "/react" && req.method === "POST") {
       let body = {};
@@ -2761,7 +2992,7 @@ var worker_default = {
       try {
         if (r && r.first && String(body.owner_key || "").length >= 16) {
           const oh = await ownerHash(String(body.owner_key));
-          pushLater(env, pushOwner(env, oh, { k: "bwc", title: r.first.nick + "(길동무 친구)님이 답했어요", body: r.first.text, tag: "bwc" }));
+          pushLater(env, pushOwner(env, oh, { k: "bwc", title: "실시간소통에 답이 달렸어요", body: r.first.text, tag: "bwc" }));
         }
       } catch (e) {}
       return new Response(JSON.stringify({ ok: true, stored, result: r }), { headers: cors });
