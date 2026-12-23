@@ -1822,14 +1822,18 @@ __name(lineTalkPerHour, "lineTalkPerHour");
 // ★ s555/s557: 노선 · 역의 오늘 실제 소식 — 머리기사 묶음(linePool)에서 노선 · 역 이름이 든 것만. 분양 · 부동산 광고성 기사는 뺀다.
 // s557: 워커에서 구글 뉴스 '검색' RSS 는 실패(-1)하고 Bing 은 0건이라, 워커가 실제로 받아지는 머리기사 묶음(구글 뉴스 전국 · 서울 · 인천 · 경기 머리기사 + 연합뉴스 사회)을
 //   30분마다 한 번 받아 두고(friend_cache 'linepool'), 노선 · 역 이름이 제목에 든 기사만 골라 쓴다 — 큰 사건 · 사고 · 운행 차질은 머리기사에 오른다.
-var LINE_POOL_SRC = [
-  "https://news.google.com/rss/headlines/section/topic/NATION?hl=ko&gl=KR&ceid=KR:ko",
-  "https://news.google.com/rss/headlines/section/geo/%EC%84%9C%EC%9A%B8?hl=ko&gl=KR&ceid=KR:ko",
-  "https://news.google.com/rss/headlines/section/geo/%EC%9D%B8%EC%B2%9C?hl=ko&gl=KR&ceid=KR:ko",
-  "https://news.google.com/rss/headlines/section/geo/%EA%B2%BD%EA%B8%B0?hl=ko&gl=KR&ceid=KR:ko",
+var LINE_POOL_SRC = [          // s557: 워커에서 구글 뉴스는 429 · 503 이 잦다(실측) — 연합뉴스 최신 · 사회만 쓴다
+  "https://www.yna.co.kr/rss/news.xml",
   "https://www.yna.co.kr/rss/society.xml"
 ];
+var _lpMemo = null;            // 같은 회차에 여러 방이 동시에 부르면 한 번만 받는다
 async function linePool(env) {
+  if (_lpMemo && Date.now() - _lpMemo.at < 60e3) return _lpMemo.p;
+  _lpMemo = { at: Date.now(), p: linePoolLoad(env) };
+  return _lpMemo.p;
+}
+__name(linePool, "linePool");
+async function linePoolLoad(env) {
   await ensureFriend(env);
   try {
     const row = await env.DB.prepare("SELECT at, v FROM friend_cache WHERE k='linepool'").first();
@@ -1848,7 +1852,7 @@ async function linePool(env) {
   await bwDiag(env, "linepool", { st: st.join(","), n: out.length });
   return out;
 }
-__name(linePool, "linePool");
+__name(linePoolLoad, "linePoolLoad");
 async function lineNews(env, room) {
   try {
     const pool = await linePool(env);
@@ -2271,7 +2275,7 @@ async function friendHot(env) {
     const row = await env.DB.prepare("SELECT at, v FROM friend_cache WHERE k='hot'").first();
     if (row && Date.now() - row.at < 2 * 3600e3) return JSON.parse(row.v || "[]");
   } catch (e) {}
-  const srcs = ["ENTERTAINMENT", "SPORTS", "TECHNOLOGY", "NATION"].map(function(s) { return "https://news.google.com/rss/headlines/section/topic/" + s + "?hl=ko&gl=KR&ceid=KR:ko"; });
+  const srcs = ["entertainment", "sports", "society", "economy"].map(function(s) { return "https://www.yna.co.kr/rss/" + s + ".xml"; });          // s557: 워커에서 구글 뉴스는 429 · 503 이 잦아 연합뉴스로
   const out = [];
   for (const u of srcs) {
     try {
