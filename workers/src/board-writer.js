@@ -2358,10 +2358,10 @@ __name(friendHot, "friendHot");
 function frClean(t, max) { return String(t || "").replace(/[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]|\uFE0F/g, "").replace(/^\s*["'“]|["'”]\s*$/g, "").replace(/\s+\n/g, "\n").trim().slice(0, max || 160); }
 // s562 (YJ 2026-12-24 "내가 하는 말에 답변도 하게 해줘 … 재미나이는 가장 낮은 모델을 사용해. 사용량 안넘치게"):
 //   1:1 대화 답은 Gemini 가장 낮은 모델(flash-lite)만 쓴다 — 위 모델(2.5-flash · 2.0-flash · 찾아낸 추가 모델)은 부르지 않는다(strict).
-//   하루(KST) 대화용 Gemini 호출은 FR_GEMINI_DAY 번까지. 넘거나 한도(429)면 쿼터가 따로인 Gemma 로 넘어가 사용량이 넘치지 않는다.
+//   서버 쪽 하루 호출 상한은 두지 않는다(YJ "한도를 300으로 막지마 그냥 냅둬"). 구글 한도(429)면 Gemma 로 넘어가고,
+//   그래도 답이 안 오면 지어낸 말 대신 "한도가 끝났다"고만 알린다(YJ "답이 안오면 한도가 끝났다고만 알려줘").
 var FR_GEM_LITE = ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemma-3-27b-it", "gemma-3-12b-it"];
-var FR_GEM_ONLY = ["gemma-3-27b-it", "gemma-3-12b-it"];
-var FR_GEMINI_DAY = 300;
+var FR_LIMIT_MSG = "오늘 대화 한도가 끝났어요. 내일 다시 이야기해요.";
 async function frGen(env, prompt, opt) {
   if (!env.GEMINI_KEY) return "";
   opt = opt || {};
@@ -2470,10 +2470,9 @@ async function friendChat(req, env, cors) {
       (rwx ? "\n[사실] " + rwx : "") +
       (hot.length ? "\n[오늘 많이 보는 소식 — 사실이다. 이 목록에 있는 것만 말하고 덧붙이지 마라]\n- " + hot.join("\n- ") : "") +
       FR_RULES + FR_CHAT_RULES + "\n\n지금까지 대화:\n" + (hist || "(처음)") + "\n상대: " + text + "\n\n" + f + "의 다음 말 한 번만 출력한다(이름 · 따옴표 없이).";
-    const liteOk = await bumpLimit(env, "frgem", day, FR_GEMINI_DAY);
-    let t = await frGen(env, prompt, { order: liteOk ? FR_GEM_LITE : FR_GEM_ONLY, tok: 600, max: 320, temp: 0.7 });
+    let t = await frGen(env, prompt, { order: FR_GEM_LITE, tok: 600, max: 320, temp: 0.7 });
     if (t) t = t.replace(new RegExp("^" + f + "\\s*[:：]\\s*"), "");
-    if (!t) return J({ ok: true, t: FR_FALLBACK[f], left: left, fb: 1 });
+    if (!t) return J({ ok: true, t: FR_LIMIT_MSG, left: left, fb: 1, lim: 1 });
     return J({ ok: true, t: t, left: left });
   } catch (e) {
     return J({ ok: false, error: bwErr(e) }, 500);
