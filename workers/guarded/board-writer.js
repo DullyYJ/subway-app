@@ -2450,15 +2450,8 @@ async function friendChat(req, env, cors) {
     if (!f) return J({ ok: false, error: "f" }, 400);
     if (!(dev.length >= 16 && dev.length <= 64)) return J({ ok: false, error: "dev" }, 400);
     if (!text) return J({ ok: false, error: "t" }, 400);
-    const day = Math.floor((Date.now() + 9 * 3600e3) / 864e5);
-    const dk = (await ownerHash("fr:" + dev)).slice(0, 24);
-    const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
-    if (!(await bumpLimit(env, "frip:" + ip, day, FR_IP_MAX))) return J({ ok: false, error: "rate limited", left: 0 }, 429);
-    if (!(await bumpLimit(env, "fr:" + dk, day, FR_DAY_MAX))) return J({ ok: false, error: "limit", left: 0 }, 429);
-    let used = FR_DAY_MAX;
-    try { const r = await env.DB.prepare("SELECT n FROM react_rl WHERE k=?1 AND hr=?2").bind("fr:" + dk, day).first(); used = (r && r.n) || 1; } catch (e) {}
-    const left = Math.max(0, FR_DAY_MAX - used);
-    if (containsBadWord(text)) return J({ ok: true, t: "\uc74c\u2026 \uadf8\ub7f0 \ub9d0\uc740 \uc870\uae08 \uc18d\uc0c1\ud574\uc694. \ub2e4\ub978 \uc774\uc57c\uae30 \ud574 \uc904\ub798\uc694?", left: left });
+    // s564 (YJ 2026-12-24 "\ub0a8\uc740 \ub300\ud654 \uc81c\ud55c\uc740 \uc5c6\uc560\uc918"): \uae30\uae30 \u00b7 IP \ud558\ub8e8 \ud69f\uc218 \uc81c\ud55c\uc744 \uc5c6\uc574\ub2e4(left \ub3c4 \ubcf4\ub0b4\uc9c0 \uc54a\ub294\ub2e4). Gemini \ud55c\ub3c4\uba74 FR_LIMIT_MSG.
+    if (containsBadWord(text)) return J({ ok: true, t: "\uc74c\u2026 \uadf8\ub7f0 \ub9d0\uc740 \uc870\uae08 \uc18d\uc0c1\ud574\uc694. \ub2e4\ub978 \uc774\uc57c\uae30 \ud574 \uc904\ub798\uc694?" });
     const hist = (Array.isArray(b.h) ? b.h : []).slice(-12).map(function(x) {
       if (!Array.isArray(x)) return "";
       const who = x[0] === 1 || x[0] === true ? "\uc0c1\ub300" : f;
@@ -2474,8 +2467,8 @@ async function friendChat(req, env, cors) {
       FR_RULES + FR_CHAT_RULES + "\n\n\uc9c0\uae08\uae4c\uc9c0 \ub300\ud654:\n" + (hist || "(\ucc98\uc74c)") + "\n\uc0c1\ub300: " + text + "\n\n" + f + "\uc758 \ub2e4\uc74c \ub9d0 \ud55c \ubc88\ub9cc \ucd9c\ub825\ud55c\ub2e4(\uc774\ub984 \u00b7 \ub530\uc634\ud45c \uc5c6\uc774).";
     let t = await frGen(env, prompt, { order: FR_GEM_LITE, tok: 600, max: 320, temp: 0.7 });
     if (t) t = t.replace(new RegExp("^" + f + "\\s*[:\uff1a]\\s*"), "");
-    if (!t) return J({ ok: true, t: FR_LIMIT_MSG, left: left, fb: 1, lim: 1 });
-    return J({ ok: true, t: t, left: left });
+    if (!t) return J({ ok: true, t: FR_LIMIT_MSG, fb: 1, lim: 1 });
+    return J({ ok: true, t: t });
   } catch (e) {
     return J({ ok: false, error: bwErr(e) }, 500);
   }
