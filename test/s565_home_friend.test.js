@@ -31,7 +31,8 @@ ok(/if \(wantHi\) postInvalidateOnAnimation\(\); else postInvalidateDelayed\(250
 ok(/\(int\) \(\(now \* fps\(\)\) % 16\)/.test(hf) && /postInvalidateOnAnimation\(\);\s+\/\/ s566/.test(fw), '걷는 빠르기는 상자 안과 같은 친구별 fps · 실시간소통 친구도 화면 박자마다');
 // s567 (YJ "실시간 소통도 주사율 120프레임으로 올리고, 원 안에 있는 길동무 친구들은 얼굴을 보여 주되, 살아 있는 것처럼")
 ok(/hiWalk = show; applyHi\(\);/.test(a) && /private void applyHi\(\) \{ winHiRate\(hiHome \|\| hiWalk\); \}/.test(a) && /hiWalk = false; hiHome = false; applyHi\(\);/.test(a), '실시간소통 친구가 보이는 동안도 120Hz · 앱이 뒤로 가면 원래대로');
-ok(/Chars\.file\(id\) \+ "\.webp"/.test(ff) && /FriendCore\.WALK_FACE\[fi\]/.test(ff) && /fs\[FriendCore\.idleFrame\(life, fps\)\]/.test(ff) && !/exprBlend|_pose/.test(ff), 's571 프로필: 상자와 같은 걷기 시트 16칸에서 얼굴만 잘라 끊김 없이 돌린다(자세 칸 바꿔 끼우기 없음)');
+ok(/Chars\.file\(id\) \+ "\.webp"/.test(ff) && /FriendCore\.WALK_FACE\[fi\]/.test(ff) && /this\.life\.step\(life\)/.test(ff) && /fs\[frame\]/.test(ff), 's571 프로필: 상자와 같은 걷기 시트 16칸에서 얼굴만 잘라 끊김 없이 돌린다');
+ok(/FriendCore\.EXPR_AT\[fi\]\[frame\]/.test(ff) && /new FriendCore\.FaceLife\(/.test(ff) && /Chars\.file\(id \+ "_pose"\)/.test(ff), 's572 프로필: 무작위 표정(깜빡 · 웃음)을 지금 걷기 칸에 맞춘 자리에서 겹친다');
 ok(/postInvalidateOnAnimation\(\)/.test(ff) && /new BitmapFactory\.Options\(\)\);/.test(ff), '프로필: 화면 박자마다 · 원본 화질');
 // s568 (YJ "캐릭터들이 꾸며져 있으면 똑같이 반영하고 잡았다가 두는 모션도 박스 내부랑 똑같이")
 ok(/stage\.startBare\(core\.last\(\), getWidth\(\) \/ dp, getHeight\(\) \/ dp, dp, core\.scale\(\)/.test(hf) && /new SceneCore\(h, scv,/.test(hf), '홈 화면 무대: 상자와 같은 SceneCore · 같은 배율 · 같은 시트 창구');
