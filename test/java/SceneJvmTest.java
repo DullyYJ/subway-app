@@ -448,6 +448,38 @@ public class SceneJvmTest {
             TestHost hw = fakeHost(); SceneCore cw = core(hw, 4); cw.layout(340, 190, 2.75, true);
             ok(!cw.startHello(new SceneHello.Plan(), 1), "장면이 안 돌거나 대본이 틀리면 시작하지 않는다");
         }
+        // 6c) s565 홈 화면으로 나온 친구: 나가 있는 동안 상자에 안 나온다 · 돌아오면 폴짝 · 모두 모이는 인사 때는 상자로 불려 들어와 자리에서 인사한다
+        {
+            TestHost h = fakeHost(); SceneCore c = core(h, 13); c.layout(340, 190, 2.75, true); c.apply(scn.get("scn_idle_noon_clear"));
+            c.debugTick(8);
+            String id = null; for (SceneCore.Actor a : c.actors) if (!a.dead && !a.leaving && a.vis) { id = a.id; break; }
+            if (id == null) id = "lovel";
+            double[] at = c.popOut(id);
+            ok(id.equals(c.outId()) && c.debugCount(id) == 0, "popOut: " + id + " 이 상자에서 빠진다");
+            ok(at == null || (at.length == 4 && at[0] >= 0 && at[0] <= 340 * 1.1 && at[1] > 0 && at[1] <= 190 * 1.1 && at[2] > 5), "popOut: 상자 속 자리(dp)를 알려 준다 " + java.util.Arrays.toString(at));
+            boolean never = true; for (int i = 0; i < 60 * 30; i++) { c.update(1.0 / 30); if (c.debugCount(id) > 0) { never = false; break; } }
+            ok(never && c.error == null, "나가 있는 60초 동안 상자에 다시 나오지 않는다");
+            ok(c.popIn(id, 170) && c.outId() == null && c.debugCount(id) == 1, "popIn: 돌아와 상자 안에 한 명");
+            SceneCore.Actor back = null; for (SceneCore.Actor a : c.actors) if (a.id.equals(id)) back = a;
+            ok(back != null && back.st.equals("hop") && Math.abs(back.x * c.k - 170) < 30, "popIn: 돌아온 자리에서 폴짝");
+            ok(!c.popIn(id, 170), "나가 있지 않으면 popIn 은 아무것도 안 한다");
+            adv(c, 3); ok(c.error == null && c.debugCount(id) == 1, "돌아온 뒤에도 한 명 · 오류 없음");
+            // 인사 때 불러들이기
+            String[] ids = {"dolsom", "lovel", "dudung", "sul", "ppopu", "chaeng", "juksun", "bbosong"};
+            SceneHello.Plan p = new SceneHello.Plan(); p.chars = ids; p.slot = "t";
+            p.sx = new double[]{.12, .30, .50, .70, .88, .22, .62, .40}; p.sz = new double[]{.2, .2, .2, .2, .2, .6, .6, .95}; p.order = new int[]{5, 2, 3, 7, 0, 4, 6, 1};
+            for (String c0 : ids) p.say.put(c0, c0.substring(0, 2) + "!");
+            TestHost h2 = fakeHost(); SceneCore c2 = core(h2, 17); c2.layout(340, 190, 2.75, true); c2.apply(scn.get("scn_idle_noon_clear")); c2.debugTick(6);
+            c2.popOut("sul"); ok(c2.debugCount("sul") == 0, "인사 전: 독슐은 밖에");
+            ok(c2.startHello(p, 3L) && c2.outId() == null, "인사가 시작되면 나가 있던 친구를 불러들인다(outId 지움)");
+            adv(c2, .2); ok(c2.debugCount("sul") == 0, "밖의 친구가 뛰어드는 동안(.38초)은 아직 상자에 없다");
+            adv(c2, .4); SceneCore.Actor s2 = null; for (SceneCore.Actor a : c2.actors) if (a.id.equals("sul")) s2 = a;
+            ok(s2 != null && Math.abs(s2.x / c2.designW() - p.sx[c2.hello.seat.get("sul")]) < .05, "제자리에 쏙 나타난다(걸어 들어오지 않는다)");
+            boolean saidSul = false; for (int i = 0; i < (int) Math.round(p.leave / 1000.0 * 30); i++) { c2.update(1.0 / 30); for (SceneCore.Actor a : c2.actors) if (a.id.equals("sul") && !a.bub.isEmpty()) saidSul = true; }
+            ok(saidSul && c2.error == null, "불려 들어온 친구도 자기 차례에 인사한다");
+            c2.helloStop(); adv(c2, 6);
+            double[] at2 = c2.popOut("sul"); ok(c2.debugCount("sul") == 0 && "sul".equals(c2.outId()), "인사가 끝나면 다시 혼자 나갈 수 있다 " + java.util.Arrays.toString(at2));
+        }
         // 7) 장면이 바뀔 때 TV 전원 전환(꺼짐 → 암전 → 켜짐)
         {
             TestHost h = fakeHost(); SceneCore c = core(h, 1); c.layout(340, 190, 2.75, true);
