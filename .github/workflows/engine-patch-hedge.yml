@@ -1,6 +1,6 @@
 # 엔진 손질(손으로 실행) — 러너에서 고치고 시험한 뒤 커밋한다. 배포는 'Deploy route-v2 (engine)' 을 따로 실행.
-# 이번: s563 (YJ 2026-12-24 "게시판 닉네임도 다시 복귀해줘") — 예전 닉네임 서버 글 조회수 숨김(test/s563_patch.py) · 버전 s563
-#   HANDOFF-s563.md 를 HANDOFF.md 끝에 붙이고 지운다
+# 이번: s580 (YJ 2026-12-24 "뉴스와 설정 사이에 길동무영상") — 칩 줄에 길동무영상(f.vid 일 때만, test/s580_patch.py) · 버전 s580
+#   HANDOFF-s580.md 를 HANDOFF.md 끝에 붙이고 지운다
 name: Engine patch (manual)
 on:
   workflow_dispatch:
@@ -23,24 +23,24 @@ jobs:
       - name: 고치기
         run: |
           set -e
-          mkdir -p /tmp/old563 && git show 0ae8db5:engine/board.js > /tmp/old563/board.js
-          python3 test/s563_patch.py engine/route-v2-worker.ascii.js /tmp/old563
+          mkdir -p /tmp/old580 && git show 645decf:engine/cchips.js > /tmp/old580/cchips.js
+          python3 test/s580_patch.py engine/route-v2-worker.ascii.js /tmp/old580
           python3 - <<'PY'
-          h = open('HANDOFF.md', encoding='utf-8').read().rstrip('\n') + '\n\n' + open('HANDOFF-s563.md', encoding='utf-8').read()
+          h = open('HANDOFF.md', encoding='utf-8').read().rstrip('\n') + '\n\n' + open('HANDOFF-s580.md', encoding='utf-8').read()
           open('HANDOFF.md', 'w', encoding='utf-8').write(h)
           PY
-          git rm -q --ignore-unmatch HANDOFF-s563.md
+          git rm -q --ignore-unmatch HANDOFF-s580.md
       - name: 확인(문법 · /health 버전 · 시험)
         run: |
           set -e
           cp engine/route-v2-worker.ascii.js /tmp/w.mjs
           node --check /tmp/w.mjs
-          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-24s563')process.exit(2)})"
-          for t in s563_board_nick s561_friend_walk s559_poll_twice s558_policy_friend s556_yt_link s555_talk_friend cchips_engine s555_policy_push s554_reply_push s553_community chat_engine board_engine dialog_engine s543_board_rules board_security s552_ld_cron_day s551_tago_down s550_guide_step s549_tago_quota s549_fix s548_guide s548_car_riding tabs_engine settings_engine shell_native prep_native home_engine s545_commute_mem ride_local; do node test/$t.test.js > /tmp/t.log 2>&1 || { tail -n 40 /tmp/t.log; echo "::error::$t 실패"; exit 1; }; echo "$t: $(tail -n 1 /tmp/t.log)"; done
+          node -e "import('/tmp/w.mjs').then(async m=>{const r=await m.default.fetch(new Request('https://x/health'),{},{waitUntil(){}});const j=await r.json();console.log(j.version);if(j.version!=='route-v2-2026-12-24s580')process.exit(2)})"
+          for t in s580_video s563_board_nick s561_friend_walk s559_poll_twice s558_policy_friend s556_yt_link s555_talk_friend cchips_engine s555_policy_push s554_reply_push s553_community chat_engine board_engine dialog_engine s543_board_rules board_security s552_ld_cron_day s551_tago_down s550_guide_step s549_tago_quota s549_fix s548_guide s548_car_riding tabs_engine settings_engine shell_native prep_native home_engine s545_commute_mem ride_local; do node test/$t.test.js > /tmp/t.log 2>&1 || { tail -n 40 /tmp/t.log; echo "::error::$t 실패"; exit 1; }; echo "$t: $(tail -n 1 /tmp/t.log)"; done
       - name: 커밋
         run: |
           git config user.name "github-actions"
           git config user.email "actions@users.noreply.github.com"
           git add engine/route-v2-worker.ascii.js HANDOFF.md
-          git commit -m "engine s563: 게시판 예전 닉네임 (route-v2-2026-12-24s563) [skip ci]"
+          git commit -m "engine s580: 칩 줄 길동무영상 (route-v2-2026-12-24s580) [skip ci]"
           for i in 1 2 3; do git pull -q --rebase origin native-shell && git push -q origin HEAD:native-shell && break || sleep 5; done
