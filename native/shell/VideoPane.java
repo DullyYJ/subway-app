@@ -179,7 +179,7 @@ final class VideoPane extends FrameLayout {
                 @Override public void onPageFinished(WebView v, String url) { webReady = true; }
             });
             addView(web, 1, new LayoutParams(LayoutParams.MATCH_PARENT, LayoutParams.MATCH_PARENT));
-            web.loadDataWithBaseURL("https://www.youtube.com", VideoCore.html(first), "text/html", "utf-8", null);
+            web.loadDataWithBaseURL(VideoCore.ORIGIN + "/", VideoCore.html(first), "text/html", "utf-8", null);      // s581: 주소 = 앱 아이디(유튜브가 Referer 로 앱을 알아본다)
             playing = first;
         } catch (Throwable t) { web = null; }                     // WebView 가 없는 기기: 섬네일 + [유튜브에서 보기]로
     }

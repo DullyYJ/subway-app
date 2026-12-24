@@ -2612,9 +2612,11 @@ public class ShellActivity extends Activity {
             lp.preferredRefreshRate = best; getWindow().setAttributes(lp);
         } catch (Throwable ignored) { /* 못 올려도 그림은 그대로 */ }
     }
+    /** s581 (YJ 2026-12-25 "홈 화면에서는 친구들 화면 밖으로 나오는 거 취소해줘"): 홈 상자 밖으로 나오는 친구를 끈다(코드는 그대로 — true 로 바꾸면 다시 나온다). 나와 있던 친구는 상자로 돌아간다. */
+    static final boolean HOME_FRIEND_OUT = false;
     private void homeFriendSync() {
         try {
-            boolean show = resumed && !kbEdit && guideOn == null && "home".equals(ShellCore.currentTab(store)) && (kids == null || !kids.mode()) && (sheet == null || !sheet.isShowing()) && body != null;
+            boolean show = HOME_FRIEND_OUT && resumed && !kbEdit && guideOn == null && "home".equals(ShellCore.currentTab(store)) && (kids == null || !kids.mode()) && (sheet == null || !sheet.isShowing()) && body != null;
             android.view.ViewGroup root = (android.view.ViewGroup) findViewById(android.R.id.content);
             if (root == null) return;
             if (homeFr == null) {

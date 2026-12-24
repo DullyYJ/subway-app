@@ -19,6 +19,8 @@ final class VideoCore {
     static final String FEED = "https://www.youtube.com/feeds/videos.xml?channel_id=" + CHANNEL;
     static final String K_LIST = "vid_list", K_AT = "vid_at", K_POS = "vid_pos";
     static final long FRESH_MS = 30L * 60L * 1000L;
+    // s581: 유튜브 '오류 152'(앱 안 플레이어가 누군지 안 밝힘) — 유튜브 규칙대로 플레이어 화면의 주소(= Referer · origin)를 앱 아이디(https://com.dullyyj.subway)로 둔다.
+    static final String ORIGIN = "https://com.dullyyj.subway";
     private static final Pattern ID = Pattern.compile("^[A-Za-z0-9_-]{11}$");
 
     static boolean okId(String id) { return id != null && ID.matcher(id).matches(); }
@@ -96,12 +98,12 @@ final class VideoCore {
     /** 재생 화면. 처음 id 를 띄우고, 바꿀 때는 go('id') · 멈출 때는 stop(). */
     static String html(String first) {
         String id = okId(first) ? first : "";
-        return "<!DOCTYPE html><html><head><meta name=viewport content='width=device-width,initial-scale=1'>"
+        return "<!DOCTYPE html><html><head><meta name=viewport content='width=device-width,initial-scale=1'><meta name=referrer content='strict-origin-when-cross-origin'>"
             + "<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}#p{position:fixed;left:0;top:0;width:100%;height:100%}</style></head><body><div id=p></div>"
             + "<script>var pl=null,want='" + id + "',ready=false;"
             + "function onYouTubeIframeAPIReady(){pl=new YT.Player('p',{width:'100%',height:'100%',videoId:want,"
-            + "playerVars:{playsinline:1,autoplay:1,rel:0,modestbranding:1,fs:0,loop:1,playlist:want},"
-            + "events:{onReady:function(e){ready=true;e.target.playVideo();},onStateChange:function(e){if(e.data===0){e.target.seekTo(0);e.target.playVideo();}}}});}"
+            + "playerVars:{playsinline:1,autoplay:1,rel:0,modestbranding:1,fs:0,loop:1,playlist:want,origin:'" + ORIGIN + "',widget_referrer:'" + ORIGIN + "'},"
+            + "events:{onReady:function(e){ready=true;try{e.target.getIframe().setAttribute('referrerpolicy','strict-origin-when-cross-origin');}catch(x){}e.target.playVideo();},onStateChange:function(e){if(e.data===0){e.target.seekTo(0);e.target.playVideo();}}}});}"
             + "function go(v){want=v;if(ready&&pl&&pl.loadVideoById){pl.loadVideoById(v);}}"
             + "function stop(){if(ready&&pl&&pl.pauseVideo){pl.pauseVideo();}}"
             + "function play(){if(ready&&pl&&pl.playVideo){pl.playVideo();}}"
