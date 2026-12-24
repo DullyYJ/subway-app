@@ -50,6 +50,11 @@ public final class FriendActivity extends Activity {
 
     private ShellCore.Store store;
     private int[] pal;
+    private boolean dark;
+    // s561: 지금 친구의 테마 색(FriendCore.THEME · 어두운 화면이면 어둡게 바꾼 값)
+    private int cBg, cCard, cAcc, cOnAcc, cDeco, cText, cSub, cLine;
+    private LinearLayout root, top;
+    private TextView titleV, backV;
     private float dpr;
     private int cur;
     private final Handler main = new Handler(Looper.getMainLooper());
@@ -65,11 +70,12 @@ public final class FriendActivity extends Activity {
         super.onCreate(b);
         store = CommuteAlarm.store(this);
         pal = ShellCore.palette(ShellCore.theme(store));
+        dark = "dark".equals(ShellCore.theme(store));
         dpr = getResources().getDisplayMetrics().density;
-        try { getWindow().setStatusBarColor(pal[ScreenView.R_BG]); getWindow().setNavigationBarColor(pal[ScreenView.R_BG]); } catch (Throwable ignored) { }
-        if (!"dark".equals(ShellCore.theme(store)) && android.os.Build.VERSION.SDK_INT >= 23) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
-        setContentView(build());
+        if (!dark && android.os.Build.VERSION.SDK_INT >= 23) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         cur = FriendCore.pick(store.get(FriendCore.K_CUR, ""), System.currentTimeMillis());
+        themeOf(cur);
+        setContentView(build());
         takeIntent(getIntent());
         select(cur, false);
     }
@@ -111,21 +117,103 @@ public final class FriendActivity extends Activity {
         if (stroke != 0) g.setStroke(Math.max(1, dp(1)), stroke);
         return g;
     }
+    private static int mix(int a, int b, float t) {
+        int ar = (a >> 16) & 255, ag = (a >> 8) & 255, ab = a & 255, br = (b >> 16) & 255, bg = (b >> 8) & 255, bb = b & 255;
+        return 0xFF000000 | (Math.round(ar + (br - ar) * t) << 16) | (Math.round(ag + (bg - ag) * t) << 8) | Math.round(ab + (bb - ab) * t);
+    }
+    /** 친구 i 의 테마 색을 고른다(어두운 화면이면 바탕 · 말풍선을 어둡게, 강조색은 그대로). */
+    private void themeOf(int i) {
+        int[] t = FriendCore.theme(i);
+        cAcc = t[2]; cOnAcc = t[3];
+        if (dark) { cBg = mix(t[0], 0xFF141418, 0.9f); cCard = mix(t[1], 0xFF25252B, 0.9f); cDeco = mix(t[4], 0xFF141418, 0.7f); cText = 0xFFF2F2F5; cSub = 0xFF9A9AA6; cLine = mix(t[2], 0xFF25252B, 0.7f); }
+        else { cBg = t[0]; cCard = t[1]; cDeco = t[4]; cText = 0xFF2B2B33; cSub = 0xFF8A8A99; cLine = mix(t[2], 0xFFFFFFFF, 0.72f); }
+    }
+    private void applyTheme() {
+        try { getWindow().setStatusBarColor(cBg); getWindow().setNavigationBarColor(cBg); } catch (Throwable ignored) { }
+        if (root != null) root.setBackground(new DecoBg(cBg, cDeco, FriendCore.DECO[cur], cur, dpr));
+        if (titleV != null) titleV.setTextColor(cText);
+        if (backV != null) backV.setTextColor(cText);
+        if (info != null) info.setTextColor(cSub);
+        if (input != null) { input.setTextColor(cText); input.setHintTextColor(cSub); input.setBackground(round(cCard, 20, cLine)); }
+        if (sendBtn != null) { sendBtn.setTextColor(cOnAcc); sendBtn.setBackground(round(cAcc, 20, 0)); }
+        paintNudge();
+    }
+
+    /**
+     * s561: 친구마다 다른 바탕 무늬(데이지 · 물방울 · 발자국 · 흙 · 대나무 잎 · 별 · 하트 · 구름)를 옅게 흩뿌린다. 자리는 FriendCore.decoSpots(늘 같은 자리).
+     */
+    static final class DecoBg extends android.graphics.drawable.Drawable {
+        private final int bg, deco, idx; private final String kind; private final float dp;
+        private final android.graphics.Paint p = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+        private final android.graphics.Path path = new android.graphics.Path();
+        DecoBg(int bg, int deco, String kind, int idx, float dp) { this.bg = bg; this.deco = deco; this.kind = kind; this.idx = idx; this.dp = dp; }
+        @Override public void draw(android.graphics.Canvas c) {
+            android.graphics.Rect b = getBounds();
+            c.drawColor(bg);
+            int cols = 4, rows = Math.max(4, Math.round(b.height() / (b.width() / 4f)));
+            float[][] sp = FriendCore.decoSpots(idx, cols * rows);
+            float base = 14f * dp;
+            for (float[] s : sp) {
+                float x = b.left + s[0] * b.width(), y = b.top + s[1] * b.height(), r = base * s[2];
+                c.save(); c.translate(x, y); c.rotate(s[3]);
+                shape(c, r);
+                c.restore();
+            }
+        }
+        private void shape(android.graphics.Canvas c, float r) {
+            p.setStyle(android.graphics.Paint.Style.FILL); p.setColor(deco); p.setAlpha(150);
+            switch (kind) {
+                case "daisy":
+                    for (int k = 0; k < 6; k++) { c.save(); c.rotate(k * 60f); c.drawOval(-r * 0.22f, -r, r * 0.22f, -r * 0.2f, p); c.restore(); }
+                    p.setColor(0xFFFFE082); p.setAlpha(170); c.drawCircle(0, 0, r * 0.26f, p); break;
+                case "bubble":
+                    p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(1.6f * dp); c.drawCircle(0, 0, r * 0.7f, p); c.drawCircle(r * 0.9f, -r * 0.6f, r * 0.28f, p);
+                    p.setStyle(android.graphics.Paint.Style.FILL); c.drawCircle(-r * 0.25f, -r * 0.3f, r * 0.12f, p); break;
+                case "paw":
+                    c.drawOval(-r * 0.45f, -r * 0.05f, r * 0.45f, r * 0.65f, p);
+                    c.drawCircle(-r * 0.55f, -r * 0.35f, r * 0.2f, p); c.drawCircle(-r * 0.2f, -r * 0.62f, r * 0.2f, p);
+                    c.drawCircle(r * 0.2f, -r * 0.62f, r * 0.2f, p); c.drawCircle(r * 0.55f, -r * 0.35f, r * 0.2f, p); break;
+                case "pebble":
+                    c.drawOval(-r * 0.6f, -r * 0.35f, r * 0.6f, r * 0.35f, p); c.drawOval(r * 0.5f, r * 0.3f, r * 0.95f, r * 0.6f, p); c.drawCircle(-r * 0.7f, r * 0.5f, r * 0.15f, p); break;
+                case "leaf":
+                    c.drawOval(-r * 0.25f, -r, r * 0.25f, r, p);
+                    p.setStyle(android.graphics.Paint.Style.STROKE); p.setStrokeWidth(1.2f * dp); p.setColor(bg); c.drawLine(0, -r * 0.85f, 0, r * 0.85f, p); break;
+                case "star":
+                    path.reset();
+                    for (int k = 0; k < 10; k++) { double a = Math.PI / 2 + k * Math.PI / 5; float rr = k % 2 == 0 ? r * 0.8f : r * 0.34f; float px = (float) (Math.cos(a) * rr), py = (float) (-Math.sin(a) * rr); if (k == 0) path.moveTo(px, py); else path.lineTo(px, py); }
+                    path.close(); c.drawPath(path, p); break;
+                case "heart":
+                    path.reset(); path.moveTo(0, r * 0.7f);
+                    path.cubicTo(-r * 1.1f, -r * 0.1f, -r * 0.5f, -r * 0.9f, 0, -r * 0.35f);
+                    path.cubicTo(r * 0.5f, -r * 0.9f, r * 1.1f, -r * 0.1f, 0, r * 0.7f);
+                    path.close(); c.drawPath(path, p); break;
+                default:          // cloud
+                    c.drawCircle(-r * 0.45f, 0, r * 0.38f, p); c.drawCircle(0, -r * 0.2f, r * 0.5f, p); c.drawCircle(r * 0.5f, 0, r * 0.36f, p);
+                    c.drawRect(-r * 0.45f, 0, r * 0.5f, r * 0.36f, p); break;
+            }
+        }
+        @Override public void setAlpha(int a) { }
+        @Override public void setColorFilter(android.graphics.ColorFilter cf) { }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.OPAQUE; }
+    }
+
     private View build() {
-        LinearLayout root = new LinearLayout(this);
+        root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(pal[ScreenView.R_BG]);
+        root.setBackgroundColor(cBg);
         root.setFitsSystemWindows(true);
 
-        LinearLayout top = new LinearLayout(this);
+        top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setPadding(dp(6), dp(8), dp(14), dp(6));
-        TextView back = text("‹", 26, false, pal[ScreenView.R_TEXT]);
+        TextView back = text("‹", 26, false, cText);
+        backV = back;
         back.setPadding(dp(10), 0, dp(10), dp(2));
         back.setContentDescription("뒤로");
         back.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { finish(); } });
-        TextView title = text("길동무 친구와 대화하기", 16, true, pal[ScreenView.R_TEXT]);
-        nudgeBtn = text("", 11, false, pal[ScreenView.R_SUB]);
+        TextView title = text("길동무 친구와 대화하기", 16, true, cText);
+        titleV = title;
+        nudgeBtn = text("", 11, false, cSub);
         nudgeBtn.setPadding(dp(10), dp(6), dp(10), dp(6));
         nudgeBtn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { toggleNudge(); } });
         top.addView(back);
@@ -142,7 +230,7 @@ public final class FriendActivity extends Activity {
         hs.addView(friendsRow);
         root.addView(hs);
         View line = new View(this);
-        line.setBackgroundColor(pal[ScreenView.R_BORDER]);
+        line.setBackgroundColor(0x14000000);
         root.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f))));
 
         scroll = new ScrollView(this);
@@ -153,7 +241,7 @@ public final class FriendActivity extends Activity {
         scroll.addView(msgs);
         root.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
-        info = text("", 11, false, pal[ScreenView.R_SUB]);
+        info = text("", 11, false, cSub);
         info.setPadding(dp(16), dp(4), dp(16), dp(2));
         root.addView(info);
         LinearLayout bar = new LinearLayout(this);
@@ -161,8 +249,8 @@ public final class FriendActivity extends Activity {
         bar.setPadding(dp(12), dp(4), dp(12), dp(10));
         input = new EditText(this);
         input.setTextSize(14); input.setTypeface(ScreenView.face(false));
-        input.setTextColor(pal[ScreenView.R_TEXT]); input.setHintTextColor(pal[ScreenView.R_SUB]);
-        input.setBackground(round(pal[ScreenView.R_CARD], 20, pal[ScreenView.R_BORDER2]));
+        input.setTextColor(cText); input.setHintTextColor(cSub);
+        input.setBackground(round(cCard, 20, cLine));
         input.setPadding(dp(14), dp(10), dp(14), dp(10));
         input.setMaxLines(4);
         input.setFilters(new InputFilter[] { new InputFilter.LengthFilter(200) });
@@ -170,9 +258,9 @@ public final class FriendActivity extends Activity {
         input.setOnEditorActionListener(new TextView.OnEditorActionListener() {
             @Override public boolean onEditorAction(TextView v, int id, android.view.KeyEvent e) { if (id == EditorInfo.IME_ACTION_SEND) { send(); return true; } return false; }
         });
-        sendBtn = text("보내기", 13, true, pal[ScreenView.R_ONGOLD]);
+        sendBtn = text("보내기", 13, true, cOnAcc);
         sendBtn.setGravity(Gravity.CENTER);
-        sendBtn.setBackground(round(pal[ScreenView.R_GOLD], 20, 0));
+        sendBtn.setBackground(round(cAcc, 20, 0));
         sendBtn.setPadding(dp(16), 0, dp(16), 0);
         sendBtn.setOnClickListener(new View.OnClickListener() { @Override public void onClick(View v) { send(); } });
         bar.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
@@ -193,7 +281,7 @@ public final class FriendActivity extends Activity {
         Bitmap f = face(i);
         if (f != null) iv.setImageBitmap(f);
         col.addView(iv, new LinearLayout.LayoutParams(dp(54), dp(54)));
-        TextView n = text(FriendCore.NAMES[i], 11, false, pal[ScreenView.R_SUB]);
+        TextView n = text(FriendCore.NAMES[i], 11, false, cSub);
         n.setPadding(0, dp(4), 0, 0);
         col.addView(n);
         col.setContentDescription(FriendCore.NAMES[i] + " — " + FriendCore.ABOUT[i]);
@@ -205,18 +293,19 @@ public final class FriendActivity extends Activity {
         for (int i = 0; i < friendViews.size(); i++) {
             LinearLayout col = (LinearLayout) friendViews.get(i);
             boolean on = i == cur;
-            col.getChildAt(0).setBackground(round(pal[ScreenView.R_CARD2], 27, on ? pal[ScreenView.R_GOLD] : 0));
-            if (on) ((GradientDrawable) col.getChildAt(0).getBackground()).setStroke(dp(2), pal[ScreenView.R_GOLD]);
+            int[] ti = FriendCore.theme(i);
+            col.getChildAt(0).setBackground(round(dark ? mix(ti[0], 0xFF25252B, 0.85f) : ti[0], 27, on ? ti[2] : 0));          // s561: 친구마다 제 색 동그라미
+            if (on) ((GradientDrawable) col.getChildAt(0).getBackground()).setStroke(dp(2), ti[2]);
             TextView n = (TextView) col.getChildAt(1);
-            n.setTextColor(on ? pal[ScreenView.R_GOLD] : pal[ScreenView.R_SUB]);
+            n.setTextColor(on ? cAcc : cSub);
             n.setTypeface(ScreenView.face(on));
         }
     }
     private void paintNudge() {
         boolean on = FriendCore.nudgeOn(store.get(FriendCore.K_NUDGE, "1"));
         nudgeBtn.setText(on ? "먼저 말 걸기 켬" : "먼저 말 걸기 끔");
-        nudgeBtn.setTextColor(on ? pal[ScreenView.R_GOLD] : pal[ScreenView.R_SUB]);
-        nudgeBtn.setBackground(round(0, 14, on ? pal[ScreenView.R_GOLD] : pal[ScreenView.R_BORDER2]));
+        nudgeBtn.setTextColor(on ? cAcc : cSub);
+        nudgeBtn.setBackground(round(0, 14, on ? cAcc : cLine));
     }
     private void toggleNudge() {
         boolean on = FriendCore.nudgeOn(store.get(FriendCore.K_NUDGE, "1"));
@@ -270,6 +359,7 @@ public final class FriendActivity extends Activity {
     private void select(int i, boolean user) {
         cur = i;
         store.put(FriendCore.K_CUR, FriendCore.NAMES[i]);
+        themeOf(i); applyTheme();
         paintFriends();
         input.setHint(FriendCore.NAMES[i] + "에게 말 걸기");
         List<String[]> h = hist(i);
@@ -318,7 +408,7 @@ public final class FriendActivity extends Activity {
             ImageView iv = new ImageView(this);
             Bitmap f = face(cur);
             if (f != null) iv.setImageBitmap(f);
-            iv.setBackground(round(pal[ScreenView.R_CARD2], 17, 0));
+            iv.setBackground(round(cCard, 17, cLine));
             iv.setPadding(dp(2), dp(2), dp(2), dp(2));
             LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(34), dp(34));
             il.rightMargin = dp(6);
@@ -327,15 +417,15 @@ public final class FriendActivity extends Activity {
         LinearLayout col = new LinearLayout(this);
         col.setOrientation(LinearLayout.VERTICAL);
         if (!mine) {
-            TextView n = text(FriendCore.NAMES[cur], 11, true, pal[ScreenView.R_SUB]);
+            TextView n = text(FriendCore.NAMES[cur], 11, true, cSub);
             n.setPadding(dp(2), 0, 0, dp(3));
             col.addView(n);
         }
-        TextView t = text(s, 14, false, mine ? pal[ScreenView.R_ONGOLD] : pal[ScreenView.R_TEXT]);
+        TextView t = text(s, 14, false, mine ? cOnAcc : cText);
         t.setLineSpacing(dp(2), 1f);
         t.setMaxWidth(maxW);
         t.setPadding(dp(12), dp(9), dp(12), dp(9));
-        t.setBackground(round(mine ? pal[ScreenView.R_GOLD] : pal[ScreenView.R_CARD], 16, mine ? 0 : pal[ScreenView.R_BORDER]));
+        t.setBackground(round(mine ? cAcc : cCard, 16, mine ? 0 : cLine));
         t.setTextIsSelectable(true);
         col.addView(t);
         row.addView(col);

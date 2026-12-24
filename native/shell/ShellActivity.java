@@ -535,8 +535,8 @@ public class ShellActivity extends Activity {
         } catch (Throwable t) { /* 못 읽으면 이전 값 */ }
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
-    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); frontScreen = slots.length > 0 ? slots[slots.length - 1] : ""; RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
-    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); frontScreen = ""; super.onPause(); }
+    @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); main.removeCallbacks(walkerTick); main.postDelayed(walkerTick, 300L); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); frontScreen = slots.length > 0 ? slots[slots.length - 1] : ""; RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
+    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); main.removeCallbacks(walkerTick); if (walker != null) walker.setRunning(false); frontScreen = ""; super.onPause(); }
 
     private View sbStripV;
     private Object backCb;
@@ -685,6 +685,7 @@ public class ShellActivity extends Activity {
         for (int i = 0; i < slots.length; i++) loadSlot(i, false);
         tabSettle();
         if ("home".equals(tab)) main.post(new Runnable() { @Override public void run() { autoGps(); } });
+        main.post(new Runnable() { @Override public void run() { friendWalkerSync(); } });          // s561: 실시간소통이면 길동무 친구가 돌아다닌다
         guideMaybe(tab);                                                                // s548: 이 화면에 처음 들어왔으면 실제 화면 위에 설명(지시선)
         main.postDelayed(new Runnable() { @Override public void run() { prefetchIfCold(); } }, 1500L);          // 아직 미리 받지 못한 화면이 있으면 지금 채워 둔다(다음에 옮길 때 빈 화면이 없게)
     }
@@ -2591,6 +2592,32 @@ public class ShellActivity extends Activity {
         }
     }
     private volatile String pollShownId = null;
+    // ───────────── s561 실시간소통 위를 돌아다니는 길동무 친구(YJ 2026-12-24) ─────────────
+    //   커뮤니티 > 실시간소통이 앞에 있을 때만 걷는다(키보드 · 화면 설명 · 가족 화면 중엔 쉼). 누르면 그 친구와 대화(FriendActivity).
+    //   1.5초마다 보일지 · 친구가 바뀌었는지 · 발 높이(하단 탭 위 입력줄 바로 위)를 맞춘다.
+    private FriendWalker walker;
+    private final Runnable walkerTick = new Runnable() { @Override public void run() { friendWalkerSync(); if (resumed) main.postDelayed(this, 1500L); } };
+    private void friendWalkerSync() {
+        try {
+            boolean show = resumed && !kbEdit && guideOn == null && "community".equals(ShellCore.currentTab(store))
+                && slots.length > 0 && ShellCore.S_CHAT.equals(slots[slots.length - 1]) && (kids == null || !kids.mode()) && (sheet == null || !sheet.isShowing());
+            android.view.ViewGroup root = (android.view.ViewGroup) findViewById(android.R.id.content);
+            if (root == null) return;
+            if (walker == null) {
+                if (!show) return;
+                walker = new FriendWalker(this);
+                walker.setOnTap(new Runnable() { @Override public void run() { FriendActivity.open(ShellActivity.this, walker.friendName()); } });
+                root.addView(walker, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            if (show) {
+                walker.setFriend(FriendCore.pick(store.get(FriendCore.K_CUR, ""), System.currentTimeMillis()));
+                float foot = root.getHeight();
+                if (tabs != null && tabs.getHeight() > 0) { int[] tl = new int[2], rl = new int[2]; tabs.getLocationInWindow(tl); root.getLocationInWindow(rl); foot = tl[1] - rl[1]; }
+                walker.setBand(foot - 74f * dpr);                                       // 입력줄(약 74dp) 바로 위
+            }
+            walker.setRunning(show);
+        } catch (Throwable ignored) { }
+    }
     private static String pollId(String json) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile("\"day\":\"(\\d{4}-\\d{2}-\\d{2}:(?:am|pm))\"").matcher(json == null ? "" : json);
         return m.find() ? m.group(1) : "";

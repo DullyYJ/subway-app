@@ -30,6 +30,36 @@ public final class FriendCore {
         "반가워요! 뽀푸예요. 오늘 하루 어땠어요?",
         "독슐이야. 오늘 하늘 봤어? 하루는 어땠어?"
     };
+    /**
+     * s561 (YJ 2026-12-24 "길동무 친구대화 화면은 친구에 따라 테마를 다르게 해줘(친구의 특성에 맞게 귀엽게)"): 친구마다 바탕 · 말풍선 · 강조색과 바탕 무늬.
+     * 값 = { 바탕, 친구 말풍선, 강조(내 말풍선 · 단추), 강조 위 글자, 무늬 색 } · 무늬 = DECO(아래 이름).
+     */
+    public static final int[][] THEME = {
+        { 0xFFFFF5FA, 0xFFFFFFFF, 0xFFF48FB1, 0xFFFFFFFF, 0xFFF8BBD0 },          // 히푸: 데이지 · 분홍(깔끔이 아기 하마)
+        { 0xFFE6FAFA, 0xFFFFFFFF, 0xFF26C6DA, 0xFFFFFFFF, 0xFF80DEEA },          // 챙: 물방울 · 민트(올챙이)
+        { 0xFFFFF8E7, 0xFFFFFFFF, 0xFFFFA726, 0xFFFFFFFF, 0xFFFFE0B2 },          // 둘숑: 발자국 · 주황(신나는 비숑)
+        { 0xFFF4ECE4, 0xFFFFFDFB, 0xFF8D6E63, 0xFFFFFFFF, 0xFFD7CCC8 },          // 두덩: 흙 · 갈색(두더지 땅굴)
+        { 0xFFEEF8EC, 0xFFFFFFFF, 0xFF66BB6A, 0xFFFFFFFF, 0xFFC8E6C9 },          // 죽순: 대나무 잎 · 초록(판다)
+        { 0xFFEFF1F8, 0xFFFFFFFF, 0xFF7986CB, 0xFFFFFFFF, 0xFFC5CAE9 },          // 러블: 별 · 차분한 남보라(러시안블루)
+        { 0xFFFFF3EC, 0xFFFFFFFF, 0xFFFF8A65, 0xFFFFFFFF, 0xFFFFCCBC },          // 뽀푸: 하트 · 살구(인사 담당 푸들)
+        { 0xFFEAF2FF, 0xFFFFFFFF, 0xFF5C8DF6, 0xFFFFFFFF, 0xFFBBDEFB }           // 독슐: 구름 · 하늘(독수리)
+    };
+    public static final String[] DECO = { "daisy", "bubble", "paw", "pebble", "leaf", "star", "heart", "cloud" };
+    public static int[] theme(int i) { return THEME[i >= 0 && i < THEME.length ? i : 0]; }
+    /** 바탕 무늬 자리(0~1 비율) — 친구마다 다르지만 늘 같은 자리(무작위 아님). { x, y, 크기(0.6~1.4), 회전(도) } × n. */
+    public static float[][] decoSpots(int i, int n) {
+        float[][] out = new float[n][4];
+        long h = 0x9E3779B97F4A7C15L * (i + 7);
+        for (int k = 0; k < n; k++) {
+            h ^= h << 13; h ^= h >>> 7; h ^= h << 17;
+            float a = ((h >>> 11) & 0xFFFF) / 65535f, b = ((h >>> 27) & 0xFFFF) / 65535f, c = ((h >>> 43) & 0xFF) / 255f;
+            out[k][0] = (k % 4 + 0.15f + a * 0.7f) / 4f;
+            out[k][1] = (k / 4 + 0.15f + b * 0.7f) / ((n + 3) / 4f);
+            out[k][2] = 0.6f + c * 0.8f;
+            out[k][3] = (a - 0.5f) * 70f;
+        }
+        return out;
+    }
     public static final String K_CUR = "fr_cur", K_OPEN = "fr_open_at", K_NUDGE = "fr_nudge", K_LEFT = "fr_left", K_HIST = "fr_h_";
     public static final long QUIET_MS = 3L * 3600L * 1000L, KST_MS = 9L * 3600L * 1000L, DAY_MS = 24L * 3600L * 1000L;
     public static final int AFTER_MIN = 30, HIST_MAX = 80, SEND_LINES = 12;
