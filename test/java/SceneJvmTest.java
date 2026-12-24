@@ -514,6 +514,40 @@ public class SceneJvmTest {
                 st.bareRemove(id); ok(st.bareInfo(id) == null && st.actors.isEmpty(), id + ": 무대에서 빼면 사라진다");
             }
         }
+        // 6e) s579 앱이 정한 길로 걷기(실시간소통 친구처럼): 무대 AI 대신 앱이 자리를 정하고 · 잡으면 무대가 맡고 · 놓기 연출이 끝나면 다시 앱이
+        {
+            SceneModel.Res bareRes = scn.get("scn_idle_noon_clear");
+            for (String id : new String[]{"dolsom", "sul", "bbosong", "lovel"}) {
+                TestHost h = fakeHost(); SceneCore st = core(h, 7); double kk = 1.1;
+                st.startBare(bareRes, 400, 800, 2.75, kk, 60, 760);
+                st.bareAdd(id, 200, 400, 1, true); st.bareLand(id);
+                ok(!st.bareCalm(id), id + ": 내려앉아 폴짝하는 동안은 무대가 맡는다");
+                double w0 = 0; boolean calm = false;
+                for (int i = 0; i < 300 && !calm; i++) { st.update(1.0 / 60); calm = st.bareCalm(id); }
+                ok(calm, id + ": 폴짝이 끝나면 앱이 길을 정해도 된다");
+                double z0 = st.bareDepth(id); boolean on = true;
+                for (int i = 0; i <= 120; i++) {
+                    double x = 60 + i * 2, y = 150 + i * 4;                                  // 화면 위쪽에서 아래로(상자 장면 바닥 밖까지)
+                    st.bareWalk(id, x, y, 1, i > 100, z0); st.update(1.0 / 60);
+                    double[] f = st.bareInfo(id);
+                    if (f == null || Math.abs(f[0] - x) > 1 || Math.abs(f[1] - y) > 1) on = false;
+                    if (i == 0) w0 = f[2]; else if (Math.abs(f[2] - w0) > .5) on = false;
+                }
+                ok(on, id + ": 앱이 정한 자리에 그대로 · 어디서나 같은 크기");
+                SceneCore.Actor a = null; for (SceneCore.Actor o : st.actors) if (o.id.equals(id)) a = o;
+                ok(a != null && a.pose == 0 && a.flyPin, id + ": 쉬는 동안은 앉은 자세");
+                st.bareSay(id, "안녕", 1.0); ok(a.bub.equals("안녕"), id + ": 걷는 동안에도 말풍선");
+                for (int i = 0; i < 90; i++) { st.bareWalk(id, 300, 630, -1, false, z0); st.update(1.0 / 60); }
+                ok(a.bub.isEmpty() && a.dir == -1 && a.pose == -1, id + ": 말풍선은 제때 사라지고 · 방향 · 걷기 자세");
+                double[] q = st.bareInfo(id); boolean held = false;
+                if (st.down(q[0], q[1] - 12)) { adv(st, .5); held = st.isHeld(); }
+                ok(held && !a.flyPin, id + ": 꾹 잡으면 무대가 맡는다(앱 걷기 풀림)");
+                for (int m = 0; m < 10; m++) { st.move(q[0], q[1] - 40 - m * 12); st.update(1.0 / 30); }
+                st.up(); ok(!st.bareCalm(id), id + ": 놓은 뒤 연출 동안은 앱이 끼어들지 않는다");
+                calm = false; for (int i = 0; i < 60 * 25 && !calm; i++) { st.update(1.0 / 60); calm = st.bareCalm(id); }
+                ok(calm && st.error == null, id + ": 연출이 끝나면 다시 앱이 걷게 할 수 있다 " + calm + " " + st.error);
+            }
+        }
         // 7) 장면이 바뀔 때 TV 전원 전환(꺼짐 → 암전 → 켜짐)
         {
             TestHost h = fakeHost(); SceneCore c = core(h, 1); c.layout(340, 190, 2.75, true);
