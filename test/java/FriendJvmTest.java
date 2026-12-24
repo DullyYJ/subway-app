@@ -60,6 +60,16 @@ public final class FriendJvmTest {
             ok(smooth, "살아 있는 움직임은 끊기지 않는다(1/30초마다 조금씩)");
             ok(hop && look, "가끔 폴짝 · 두리번");
         }
+        // s569 얼굴 표: 8명 모두 [눈 뜸 · 웃음 · 눈 감음] · 칸 안 · 표정이 돌아가며 · 깜빡임은 짧게
+        {
+            ok(FriendCore.FACE.length == FriendCore.IDS.length, "얼굴 표: 친구 8명 모두");
+            boolean inCell = true; for (int[][] fr : FriendCore.FACE) { if (fr.length != 3) inCell = false; for (int[] f : fr) if (f[0] < 0 || f[0] > 7 || f[3] < 80 || f[3] > 200 || f[1] - f[3] / 2 < 0 || f[1] + f[3] / 2 > 256 || f[2] - f[3] / 2 < 0 || f[2] + f[3] / 2 > 256) inCell = false; }
+            ok(inCell, "얼굴 자리는 모두 칸(256px) 안");
+            int[] seen = new int[3]; int longest2 = 0, run = 0; int prev = -1;
+            for (double t = 0; t < 48; t += 1 / 60.0) { int e = FriendCore.exprAt(t); seen[e]++; if (e == 2) { run++; longest2 = Math.max(longest2, run); } else run = 0; prev = e; }
+            ok(seen[0] > seen[1] && seen[1] > 0 && seen[2] > 0, "대부분 눈 뜨고 · 가끔 웃고 · 눈 감는다 " + Arrays.toString(seen));
+            ok(longest2 <= 75, "눈 감는 건 길어야 1.2초(졸기) — 깜빡임은 0.15초");
+        }
         System.out.println(fail == 0 ? "ALL OK " + n : "FAILED " + fail + "/" + n);
         System.exit(fail == 0 ? 0 : 1);
     }
