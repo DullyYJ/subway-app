@@ -19,5 +19,8 @@ ok(/static float\[\] point\(int k\)/.test(fw) && /float foot = top \+ v \* spanY
 ok(/boolean resting = ms >= walkEnd;/.test(fw) && /restMs\(seg \+ 1\)/.test(fw), '닿으면 잠깐 앉아 쉰다');
 // s564 (YJ "남은 대화 제한은 없애줘")
 ok(fa.indexOf('오늘 남은 대화') < 0 && /store\.put\(FriendCore\.K_LEFT, ""\);/.test(fa), '친구 대화: 남은 횟수 안 보임 · 예전 값 지움');
+{ const fw2 = require('fs').readFileSync(require('path').join(__dirname, '..', 'native', 'shell', 'FriendWalker.java'), 'utf8');
+  ok(/SceneCore\.WEAR_HOOK/.test(fw2) && /wh\.draw\(wcv, wa, rest \? 1 : 0, idx, dst\.left, dst\.top, size \/ 256\.0\)/.test(fw2) && /wh\.nh\(id, false\)/.test(fw2), 's578 돌아다니는 친구도 길동무 패밀리에서 꾸민 옷을 입는다(걷기 · 앉기 칸 · 두덩 새 모자)'); }
+
 console.log(pass + ' 통과 / ' + fail + ' 실패');
 if (fail) process.exit(1);
