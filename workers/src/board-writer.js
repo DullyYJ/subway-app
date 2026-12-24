@@ -488,10 +488,10 @@ async function geminiUsed24h(env) {
 }
 __name(geminiUsed24h, "geminiUsed24h");
 var GEMINI_TALK_BUDGET = 40;   // 소통방이 24시간에 쓸 수 있는 gemini-* 호출 수. 배포 뒤 실측: gemini-flash-lite-latest 가 따로 잡힌 한도로 응답(Gemma 는 이 키에서 쓰이지 않음) → 8회는 너무 빡빡해 소통방이 다시 멈출 수 있다. 모델별 429 는 다음 모델로 넘어간다
-async function gemFetch(env, ms, init, order) {
+async function gemFetch(env, ms, init, order, strict) {
   let last = null, attempted = 0;
   const tried = [];
-  for (const m of gemOrder(order || GEM_MODELS)) {
+  for (const m of (strict && order ? order : gemOrder(order || GEM_MODELS))) {
     if ((_gemDownUntil[m] || 0) > Date.now()) continue;
     attempted++;
     let r;
@@ -2355,21 +2355,54 @@ async function friendHot(env) {
   return out;
 }
 __name(friendHot, "friendHot");
-function frClean(t) { return String(t || "").replace(/[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]|\uFE0F/g, "").replace(/^\s*["'“]|["'”]\s*$/g, "").replace(/\s+\n/g, "\n").trim().slice(0, 160); }
-async function frGen(env, prompt) {
+function frClean(t, max) { return String(t || "").replace(/[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]|\uFE0F/g, "").replace(/^\s*["'“]|["'”]\s*$/g, "").replace(/\s+\n/g, "\n").trim().slice(0, max || 160); }
+// s562 (YJ 2026-12-24 "내가 하는 말에 답변도 하게 해줘 … 재미나이는 가장 낮은 모델을 사용해. 사용량 안넘치게"):
+//   1:1 대화 답은 Gemini 가장 낮은 모델(flash-lite)만 쓴다 — 위 모델(2.5-flash · 2.0-flash · 찾아낸 추가 모델)은 부르지 않는다(strict).
+//   하루(KST) 대화용 Gemini 호출은 FR_GEMINI_DAY 번까지. 넘거나 한도(429)면 쿼터가 따로인 Gemma 로 넘어가 사용량이 넘치지 않는다.
+var FR_GEM_LITE = ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemma-3-27b-it", "gemma-3-12b-it"];
+var FR_GEM_ONLY = ["gemma-3-27b-it", "gemma-3-12b-it"];
+var FR_GEMINI_DAY = 300;
+async function frGen(env, prompt, opt) {
   if (!env.GEMINI_KEY) return "";
+  opt = opt || {};
   try {
-    const r = await gemFetch(env, 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.85, maxOutputTokens: 300 } }) }, GEM_BULK_ORDER);
+    const r = await gemFetch(env, 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: opt.temp || 0.85, maxOutputTokens: opt.tok || 300 } }) }, opt.order || GEM_BULK_ORDER, !!opt.order);
     if (!r.ok) return "";
     const d = await r.json();
     let txt = "";
     try { txt = d.candidates[0].content.parts.map((p) => p.text || "").join(""); } catch (e) { return ""; }
-    txt = frClean(txt);
+    txt = frClean(txt, opt.max);
     if (!txt || aiJunk(txt) || containsBadWord(txt)) return "";
     return txt;
   } catch (e) { return ""; }
 }
 __name(frGen, "frGen");
+// s562: 대화에서 지역 날씨를 물으면 그 지역 실제 예보(Open-Meteo)를 사실로 넣는다 — "제주도 날씨는 직접 알기 어렵지만" 같은 회피를 없앤다.
+var FR_REGIONS = [["서울", 37.57, 126.98], ["인천", 37.46, 126.71], ["수원", 37.26, 127.03], ["경기", 37.27, 127.01], ["춘천", 37.88, 127.73], ["강릉", 37.75, 128.88], ["강원", 37.88, 127.73], ["대전", 36.35, 127.38], ["세종", 36.48, 127.29], ["청주", 36.64, 127.49], ["충북", 36.64, 127.49], ["천안", 36.81, 127.15], ["충남", 36.66, 126.67], ["전주", 35.82, 127.15], ["전북", 35.82, 127.15], ["광주", 35.16, 126.85], ["목포", 34.81, 126.39], ["여수", 34.76, 127.66], ["전남", 34.82, 126.46], ["대구", 35.87, 128.6], ["포항", 36.02, 129.34], ["안동", 36.57, 128.73], ["경북", 36.57, 128.73], ["부산", 35.18, 129.08], ["울산", 35.54, 129.31], ["창원", 35.23, 128.68], ["경남", 35.23, 128.68], ["서귀포", 33.25, 126.56], ["제주", 33.5, 126.53], ["독도", 37.24, 131.87], ["울릉", 37.48, 130.9], ["검단", 37.6, 126.66], ["김포", 37.62, 126.72], ["고양", 37.66, 126.83], ["일산", 37.66, 126.77], ["파주", 37.76, 126.78], ["의정부", 37.74, 127.05], ["성남", 37.42, 127.13], ["용인", 37.24, 127.18], ["평택", 36.99, 127.11]];
+var _frWx = {};
+var WX_CODE = function(c) { return c === 0 ? "맑음" : c <= 3 ? "구름" : c <= 48 ? "안개" : c <= 67 ? "비" : c <= 77 ? "눈" : c <= 82 ? "소나기" : c <= 86 ? "눈" : "뇌우"; };
+async function frRegionWx(text) {
+  if (!/날씨|기온|비\s*(와|오|내)|눈\s*(와|오|내)|추워|추운|더워|더운|우산|몇\s*도|미세먼지/.test(text)) return "";
+  const hit = FR_REGIONS.find(function(r) { return text.indexOf(r[0]) >= 0; });
+  if (!hit) return "";
+  const c = _frWx[hit[0]];
+  if (c && Date.now() - c.at < 30 * 60e3) return c.v;
+  try {
+    const u = "https://api.open-meteo.com/v1/forecast?latitude=" + hit[1] + "&longitude=" + hit[2] + "&current=temperature_2m,weather_code&daily=weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max&forecast_days=2&timezone=Asia%2FSeoul";
+    const r = await fetch(u, { signal: AbortSignal.timeout(5e3) });
+    if (!r.ok) return "";
+    const d = await r.json();
+    if (!d || !d.current || !d.daily) return "";
+    const dd = d.daily;
+    const day = function(i, nm) { return nm + " " + WX_CODE(dd.weather_code[i] | 0) + ", 최고 " + Math.round(dd.temperature_2m_max[i]) + "도 · 최저 " + Math.round(dd.temperature_2m_min[i]) + "도, 비 · 눈 확률 " + (dd.precipitation_probability_max[i] | 0) + "%"; };
+    const v = hit[0] + " 날씨(실제 예보 — 숫자를 바꾸지 마라): 지금 " + WX_CODE(d.current.weather_code | 0) + " " + Math.round(d.current.temperature_2m) + "도. " + day(0, "오늘") + ". " + day(1, "내일") + ".";
+    _frWx[hit[0]] = { at: Date.now(), v: v };
+    return v;
+  } catch (e) { return ""; }
+}
+__name(frRegionWx, "frRegionWx");
+// 1:1 대화 전용 규칙 — 묻는 말에 먼저 제대로 답한다(출퇴근 이야기로 돌리지 않는다).
+var FR_CHAT_RULES = "\n[대화 규칙 — 위 규칙보다 이것을 먼저 따른다]\nA. 상대가 묻거나 말한 것에 먼저 정확하게 답한다. 질문이면 핵심 답을 첫 문장에 바로 말한다. 일반 상식 · 개념 · 방법 · 추천 · 고민 상담 · 잡담 모두 성실하게 답한다.\nB. 확실하지 않거나 모르는 사실(실시간 정보 등)은 지어내지 말고 모른다고 솔직하게 말한다. 아래 [사실] 에 있는 정보는 그대로 써서 답한다.\nC. 답과 상관없는 출퇴근 · 날씨 · 응원 이야기로 말을 돌리지 마라. 묻지 않았으면 날씨 이야기는 하지 않는다. 덧붙이는 말은 짧은 한마디까지만.\nD. 질문에 답할 때는 2~5문장, 250자 안쪽까지 써도 된다. 가벼운 인사 · 잡담이면 1~2문장.\nE. 네 성격 · 말투는 유지하되, 답의 정확함이 먼저다.";
 var FR_SLOTS = { am: "출근 시간이 지나 지하철 · 버스를 타고 가고 있을 아침", day: "낮", pm: "퇴근 시간이 지나 집에 가는 중일 저녁", night: "밤" };
 async function friendHello(req, env, url, cors) {
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
@@ -2432,10 +2465,13 @@ async function friendChat(req, env, cors) {
     const kst = kstNow();
     const w = await getWeather();
     const hot = /뉴스|이슈|소식|요즘|무슨 일|화제/.test(text) ? await friendHot(env) : [];
+    const rwx = await frRegionWx(text);
     const prompt = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이다. 길동무 앱의 '길동무 친구와 대화하기'에서 이용자와 1:1로 이야기한다. 지금: " + slotLabel(kst) + ctxBlock(kst, w, weatherCat(w), true) +
+      (rwx ? "\n[사실] " + rwx : "") +
       (hot.length ? "\n[오늘 많이 보는 소식 — 사실이다. 이 목록에 있는 것만 말하고 덧붙이지 마라]\n- " + hot.join("\n- ") : "") +
-      FR_RULES + "\n\n지금까지 대화:\n" + (hist || "(처음)") + "\n상대: " + text + "\n\n" + f + "의 다음 말 한 번만 출력한다(이름 · 따옴표 없이).";
-    let t = await frGen(env, prompt);
+      FR_RULES + FR_CHAT_RULES + "\n\n지금까지 대화:\n" + (hist || "(처음)") + "\n상대: " + text + "\n\n" + f + "의 다음 말 한 번만 출력한다(이름 · 따옴표 없이).";
+    const liteOk = await bumpLimit(env, "frgem", day, FR_GEMINI_DAY);
+    let t = await frGen(env, prompt, { order: liteOk ? FR_GEM_LITE : FR_GEM_ONLY, tok: 600, max: 320, temp: 0.7 });
     if (t) t = t.replace(new RegExp("^" + f + "\\s*[:：]\\s*"), "");
     if (!t) return J({ ok: true, t: FR_FALLBACK[f], left: left, fb: 1 });
     return J({ ok: true, t: t, left: left });
