@@ -5067,3 +5067,8 @@ YJ: "빠진것도 해줘" (s553 에서 빠진 두 가지)
 - 엔진 cchips.js: CCHIPS_FR_SHOW = false — [길동무 친구] 칩을 넣지 않는다(서버만, 모든 앱).
 - 앱 FriendWalker(새 View): 실시간소통이 앞에 있을 때(키보드 · 화면 설명 · 가족 화면 · 시트 중엔 쉼) 고른 친구(fr_cur · 없으면 날마다)의 걷기 시트 16칸으로 입력줄 위 띠를 왕복 · 끝에서 자세 시트 첫 칸으로 쉼. 캐릭터만 터치를 받고 누르면 FriendActivity. ShellActivity.friendWalkerSync(1.5초 walkerTick · showTab · onPause 멈춤).
 - 앱 FriendActivity: FriendCore.THEME(바탕 · 말풍선 · 강조 · 무늬색) + DECO(daisy · bubble · paw · pebble · leaf · star · heart · cloud) 를 DecoBg 로 옅게 흩뿌림(decoSpots 늘 같은 자리). 어두운 화면이면 바탕만 어둡게. 친구를 바꾸면 바로 테마가 바뀐다.
+
+## s562 · s563 (2026-12-24) — 친구 대화 답변 · 화면 전체 돌아다니기 · 게시판 예전 닉네임
+- s562 게시판 서버: 길동무 친구 1:1 대화는 묻는 말에 먼저 정확히 답한다(FR_CHAT_RULES) · 지역 날씨는 Open-Meteo 실제 예보(frRegionWx) · 모델은 flash-lite 계열만(FR_GEM_LITE, strict) → 한도면 Gemma · 서버 하루 상한 없음(YJ "냅둬") · 답이 끝내 없으면 "오늘 대화 한도가 끝났어요. 내일 다시 이야기해요."(FR_LIMIT_MSG).
+- s562 앱: FriendWalker 가 입력줄 위 띠가 아니라 화면 전체(상태줄 아래 64dp ~ 입력줄 위)를 point(k) 로 정한 곳마다 걸어 다니고 닿으면 restMs(k) 만큼 앉아 쉰다. 빌드 1135 → Play 검토 제출.
+- s563 (YJ "게시판 닉네임도 다시 복귀해줘"): 게시판 서버 글 · 댓글은 다시 예전 닉네임 30개(TALK_NICKS) · 게시판 프롬프트에서 FRIEND_RULE 뺌. 엔진 board.js: 예전 닉네임 서버 글에 조회 0 이면 조회수를 숨긴다(brdLegacy). 길동무 친구 8명은 투표 브리핑 · 친구 대화 · 돌아다니는 친구에만.

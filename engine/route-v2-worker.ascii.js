@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-24s561";
+var ENGINE_VERSION = "route-v2-2026-12-24s563";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -17625,12 +17625,15 @@ function brdPid(p, used) {
 var BRD_FRIENDS = ['\ud788\ud478', '\ucc59', '\ub458\uc211', '\ub450\ub369', '\uc8fd\uc21c', '\ub7ec\ube14', '\ubf40\ud478', '\ub3c5\uc290'];
 function brdFriend(nick) { return BRD_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
 function brdNick(nick) { return brdFriend(nick) ? String(nick).trim() + ' \u00b7 \uae38\ub3d9\ubb34 \uce5c\uad6c' : nick; }
+// s563 (YJ 2026-12-24 "\uac8c\uc2dc\ud310 \ub2c9\ub124\uc784\ub3c4 \ub2e4\uc2dc \ubcf5\uadc0\ud574\uc918"): \uc11c\ubc84 \uae00\uc740 \ub2e4\uc2dc \uc608\uc804 \ub2c9\ub124\uc784\uc73c\ub85c \ub098\uc628\ub2e4 \u2014 \uadf8 \uae00\uc5d4 \uc9c0\uc5b4\ub0b8 \uc870\ud68c\uc218(0)\ub97c \ubcf4\uc774\uc9c0 \uc54a\ub294\ub2e4.
+var BRD_LEGACY = ['\ud68c\uc2dd\uac70\uc808\ub9c8\uc2a4\ud130', '\uc9c0\ud558\ucca0\ub355\ud6c4', '\uc9c0\ud558\ucca0\ud3d0\uc778', '\ub300\ud559\uc6d0\ub178\uc608', '\ucd9c\uadfc\uc9c0\uc625\ub7ec', '\uc790\ucde8N\ub144\ucc28', '\uc0bc\uc131\uc5ed\ucd9c\ud1f4\uadfc', '\ud310\uad50\uc154\ud2c0\ubc84\uc2a4', '\uc5ec\uc758\ub3c4\uae08\uc735\ub9e8', '\uad6c\ub85c\uacf5\ub2e8\uc544\uc7ac', '\uc131\uc218\ub3d9\ud799\uc2a4\ud130', '\uce7c\ud1f4\uc694\uc815', '\uc6d4\uae09\ub8e8\ud321\uafc8\ub098\ubb34', '\ud658\uc2b9\uc758\ub2ec\uc778', '\uae09\ud589\ub9cc\ud0c0\ub294\uc0ac\ub78c', '\ub9c9\ucc28\uc758\uc804\uc124', '\uccab\ucc28\ud0c0\ub294\uc0ac\ub78c', '9\ud638\uc120\uc0dd\uc874\uc790', '\uc810\uc2ec\uba54\ub274\uace0\ubbfc\uc911', '\ud1f4\uc0ac\uac01\uc7ac\ub294\uc911', '\uc2e0\uc785\uc0ac\uc6d01\uc77c\ucc28', '\ubd80\uc7a5\ub2d8\ud53c\ud558\uae30\ub2ec\uc778', '\uc7ac\ud0dd\ud76c\ub9dd\uc790', '\uc57c\uadfc\uc218\ub2f9\ub7ec\ubc84', '\uc8fc\ub9d0\ucd9c\uadfc\uc2eb\uc5b4', '\ubd88\uae08\uae30\ub2e4\ub9bc', '\uce74\ud398\uc778\uc218\ud608\uc911', '\ub2e4\uc774\uc5b4\ud2b8\ub0b4\uc77c\ubd80\ud130', '\uc6b4\ub3d9\uac04\ub2e4\ub9d0\ub9cc', '\uc9d1\uc774\ucd5c\uace0\uc57c'];
+function brdLegacy(nick) { return BRD_LEGACY.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
 function brdPostNode(p, pid, f, now) {
   var hide = (!p.cat || p.cat === '\uc7a1\ub2f4' || p.cat === '\uc77c\uc0c1');      // \uc7a1\ub2f4\u00b7\ube48 \ubd84\ub958\ub294 \ub531\uc9c0 \uc228\uae40(\uac8c\uc2dc\ud310\uc740 \ub531\uc9c0 \uc5c6\uc774 \uc81c\ubaa9\ub9cc)
   var cnt = Math.max(p.srv, p.cmts.length);
   var parts = [];                                                 // \uc6f9 .dc-post-meta: \ub2c9\ub124\uc784 \u00b7 (\u23f3 \uc804\uc1a1 \ub300\uae30) \u00b7 \uc2dc\uac04 \u00b7 \ud83d\udc41 \uc870\ud68c \u00b7 \ud83d\udcac \ub313\uae00 \u2014 \uc810(\u00b7)\uc740 \uc571\uc774 border2 \uc0c9\uc73c\ub85c \uadf8\ub9b0\ub2e4
   if (p.pending) parts.push('\u23f3 \uc804\uc1a1 \ub300\uae30');
-  parts.push(brdAgo(p.time, now)); if (!brdFriend(p.nick)) parts.push('\ud83d\udc41 ' + p.views);
+  parts.push(brdAgo(p.time, now)); if (!brdFriend(p.nick) && !(brdLegacy(p.nick) && !(p.views > 0))) parts.push('\ud83d\udc41 ' + p.views);
   var kids = [];
   var body = String(p.body || '').replace(/\n{2,}/g, '\n').trim();
   if (body) kids.push({ t: 'text', s: body, size: 13, lh: 1.8, pad: [0, 0, 0, 12] });
