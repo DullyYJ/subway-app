@@ -85,6 +85,16 @@ public final class FriendJvmTest {
             double[] mid = FriendCore.exprBlend(3.6 + .11); ok(mid[0] == 0 && mid[1] == 1 && mid[2] > .3 && mid[2] < .7, "웃음은 천천히(.22초) 겹쳐 바뀐다 " + Arrays.toString(mid));
             double[] bk = FriendCore.exprBlend(1.2 + .03); ok(bk[1] == 2 && bk[2] > .3 && bk[2] < .7, "깜빡임은 빠르게(.06초) " + Arrays.toString(bk));
         }
+        // s571 걷기 시트 얼굴: 8명 · 칸 안 · 16칸을 차례로(건너뜀 없이) 돈다
+        {
+            ok(FriendCore.WALK_FACE.length == FriendCore.IDS.length, "걷기 얼굴 표: 8명");
+            boolean in = true; for (int[] f : FriendCore.WALK_FACE) if (f[0] - f[2] / 2 < 0 || f[0] + f[2] / 2 > 256 || f[1] - f[2] / 2 < 0 || f[1] + f[2] / 2 > 256 || f[2] < 90) in = false;
+            ok(in, "걷기 얼굴 자리는 칸(256px) 안");
+            boolean seq = true; int pf = FriendCore.idleFrame(0, 20); java.util.HashSet<Integer> all = new java.util.HashSet<Integer>();
+            for (double t = 0; t < 10; t += 1 / 120.0) { int f = FriendCore.idleFrame(t, 20); all.add(f); if (f != pf && f != (pf + 1) % 16) seq = false; pf = f; }
+            ok(seq && all.size() == 16, "16칸을 하나도 건너뛰지 않고 차례로(120Hz 기준)");
+            ok(Math.abs(FriendCore.breath(0.65) - 1) <= .0121 && FriendCore.breath(0) == 1, "숨쉬기는 아주 작게(±1.2%)");
+        }
         System.out.println(fail == 0 ? "ALL OK " + n : "FAILED " + fail + "/" + n);
         System.exit(fail == 0 ? 0 : 1);
     }
