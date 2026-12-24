@@ -168,6 +168,8 @@ final class VideoPane extends FrameLayout {
             s.setDomStorageEnabled(true);
             s.setMediaPlaybackRequiresUserGesture(false);
             s.setSupportMultipleWindows(false);
+            s.setAllowFileAccess(false);                                           // 플레이어 말고는 아무것도 못 읽게
+            s.setAllowContentAccess(false);
             web.setWebChromeClient(new WebChromeClient());
             web.setWebViewClient(new WebViewClient() {
                 @Override public boolean shouldOverrideUrlLoading(WebView v, WebResourceRequest r) {
