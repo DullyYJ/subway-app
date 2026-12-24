@@ -28,6 +28,10 @@ import java.util.HashSet;
 final class FriendFace extends View {
     private static final HashMap<String, Bitmap[]> FRAMES = new HashMap<String, Bitmap[]>();     // 친구마다 얼굴 16칸
     private static final HashSet<String> LOADING = new HashSet<String>();
+    private static final HashMap<String, Bitmap[]> EXPR = new HashMap<String, Bitmap[]>();       // s572: 친구마다 {웃음 칸, 눈 감음 칸}(자세 시트 원본 칸)
+    private final FriendCore.FaceLife life;
+    private final int fi;
+    private final Rect esrc = new Rect();
 
     private final String id;
     private final int fps;
@@ -45,6 +49,8 @@ final class FriendFace extends View {
         fps = D != null && D.fps > 0 ? D.fps : 14;
         still = stillFace;
         t0 = SystemClock.uptimeMillis() - (long) (Math.random() * 3000);       // 동그라미마다 동작이 조금씩 어긋나게
+        int k = -1; for (int j = 0; j < FriendCore.IDS.length; j++) if (FriendCore.IDS[j].equals(id)) k = j; fi = k;
+        life = new FriendCore.FaceLife((long) (Math.random() * Long.MAX_VALUE), fps);          // s572: 표정은 동그라미마다 따로 무작위
         setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_NO);
         load(c, id);
     }
@@ -75,7 +81,21 @@ final class FriendFace extends View {
                     if (sheet != null) sheet.recycle();
                 } catch (Throwable ignored) {
                 } finally { try { if (in != null) in.close(); } catch (Throwable ignored) { } }
-                synchronized (FRAMES) { FRAMES.put(id, out); LOADING.remove(id); }
+                Bitmap[] ex = null; InputStream in2 = null;                                          // s572: 표정 칸 두 개(원본 화질)
+                try {
+                    int fi = -1; for (int i = 0; i < FriendCore.IDS.length; i++) if (FriendCore.IDS[i].equals(id)) fi = i;
+                    if (fi >= 0 && fi < FriendCore.EXPR_CELL.length) {
+                        in2 = app.getAssets().open("chars3d/" + Chars.file(id + "_pose") + ".webp");
+                        Bitmap ps = BitmapFactory.decodeStream(in2, null, new BitmapFactory.Options());
+                        if (ps != null) {
+                            int cw = ps.getWidth() / 4, ch = ps.getHeight() / 2; ex = new Bitmap[2];
+                            for (int k = 0; k < 2; k++) { int cell = FriendCore.EXPR_CELL[fi][k]; ex[k] = Bitmap.createBitmap(ps, (cell % 4) * cw, (cell / 4) * ch, cw, ch); }
+                            ps.recycle();
+                        }
+                    }
+                } catch (Throwable ignored) { ex = null;
+                } finally { try { if (in2 != null) in2.close(); } catch (Throwable ignored) { } }
+                synchronized (FRAMES) { FRAMES.put(id, out); EXPR.put(id, ex); LOADING.remove(id); }
             }
         }, "friend-face").start();
     }
@@ -89,13 +109,27 @@ final class FriendFace extends View {
         clip.rewind(); clip.addOval(oval, Path.Direction.CW);
         c.save(); c.clipPath(clip);
         float s = Math.min(r - l, b - t), cx = (l + r) / 2f, cy = (t + b) / 2f;
-        Bitmap face = fs != null ? fs[FriendCore.idleFrame(life, fps)] : null;
+        Bitmap[] ex; synchronized (FRAMES) { ex = EXPR.get(id); }
+        double[] st = this.life.step(life);                                                     // s572: {걷기 칸, 표정, 비율, 세로 배율, 기울기}
+        int frame = (int) st[0];
+        Bitmap face = fs != null ? fs[frame] : null;
         if (face != null) {
-            float S = s * 1.08f, foot = cy + S / 2f, by = (float) FriendCore.breath(life);
-            c.scale(1f + (1f - by) * .5f, by, cx, foot);                       // 아래를 기준으로 아주 살짝 숨쉬기
+            float S = s * 1.08f, foot = cy + S / 2f, by = (float) st[3];
+            if (st[4] != 0) c.rotate((float) st[4], cx, foot);                                  // 웃는 동안 고개 갸웃
+            c.scale(1f + (1f - by) * .5f, by, cx, foot);                       // 아래를 기준으로 숨쉬기 · 표정이 바뀌는 순간 살짝 움찔
             dst.set(cx - S / 2f, cy - S / 2f, cx + S / 2f, cy + S / 2f);
             src.set(0, 0, face.getWidth(), face.getHeight());
             c.drawBitmap(face, src, dst, paint);
+            int e = (int) st[1];
+            if (e > 0 && ex != null && fi >= 0 && st[2] > 0) {                                     // 지금 걷기 칸에 맞춘 자리의 표정을 겹친다
+                Bitmap eb = ex[e - 1]; int[] a = FriendCore.EXPR_AT[fi][frame]; int o = (e - 1) * 3;
+                double sc = eb.getWidth() / 256.0; int half = (int) Math.round(a[o + 2] * sc / 2);
+                int ex0 = (int) Math.round(a[o] * sc), ey0 = (int) Math.round(a[o + 1] * sc);
+                esrc.set(Math.max(0, ex0 - half), Math.max(0, ey0 - half), Math.min(eb.getWidth(), ex0 + half), Math.min(eb.getHeight(), ey0 + half));
+                paint.setAlpha((int) Math.round(255 * Math.max(0, Math.min(1, st[2]))));
+                c.drawBitmap(eb, esrc, dst, paint);
+                paint.setAlpha(255);
+            }
         } else if (still != null) {
             dst.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f);
             src.set(0, 0, still.getWidth(), still.getHeight());
