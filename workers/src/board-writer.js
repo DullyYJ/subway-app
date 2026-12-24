@@ -241,6 +241,8 @@ var LEGACY_AI_NICKS = [
 // s555 (YJ 2026-12-23 "실시간 댓글은 이전 처럼 AI가 대화하되, 글 수량을 줄이는 거야"): 실시간소통(노선방 · 전체 · 반응)은 다시 예전 AI 이름 30개로 말한다.
 //   엔진(chat.js chtLineNick)이 (노선, 이름)마다 다른 아이디로 바꿔 보여 주고 'AI' 표시를 붙인다 → 같은 아이디가 여러 방에서 딴소리하지 않는다.
 //   길동무 친구 8명은 게시판 · 투표 · '길동무 친구와 대화하기'에서만 말한다.
+//   s563 (YJ 2026-12-24 "게시판 닉네임도 다시 복귀해줘"): 게시판 글 · 댓글도 다시 예전 닉네임 30개로 쓴다(캐릭터 규칙 FRIEND_RULE 은 빼고).
+//   길동무 친구 8명은 이제 투표 브리핑 · '길동무 친구와 대화하기' · 실시간소통을 돌아다니는 친구로만 나온다.
 var TALK_NICKS = LEGACY_AI_NICKS;
 function talkNick(n) { const t = String(n == null ? "" : n).trim(); return TALK_NICKS.indexOf(t) >= 0 ? t : rnd(TALK_NICKS); }
 function friendNick(n) { const t = String(n == null ? "" : n).trim(); return NICKS.indexOf(t) >= 0 ? t : rnd(NICKS); }
@@ -896,7 +898,7 @@ async function geminiPosts(env, n, recentTitles, kst, w, wcat, topics, hotWords)
     const tp = (topics && topics.length) ? topics.slice(0, n) : [];
     const topicTxt = tp.length ? "\n각 글의 소재(순서대로 하나씩, 반드시 이 소재로): " + tp.map(function(t, i) { return (i + 1) + ") " + t; }).join(" ") : "";
     const hotTxt = (hotWords && hotWords.length) ? "\n최근 너무 많이 쓴 단어(이번엔 쓰지 마): " + hotWords.join(", ") : "";
-    const prompt = "너는 한국 지하철\xB7버스로 출퇴근\xB7통학하는 사람들이 모인 온라인 커뮤니티 게시판에 글을 쓰는 여러 명의 평범한 이용자다.\n지금: " + slotLabel(kst) + (wtxt ? ", 날씨: " + wtxt : "") + ctxBlock(kst, w, wcat) + topicTxt + hotTxt + "\n서로 다른 사람이 쓴 것처럼, 짧은 게시글 " + n + "개를 새로 써라.\n규칙:\n1. 실제 커뮤니티 게시글투 — 제목은 15~40자, 본문은 2~4문장(줄바꿈은 \\n으로 구분), 반말\xB7편한 말투, 가끔 ㅋㅋ\xB7ㅠㅠ\xB7줄임말.\n2. 지하철\xB7버스\xB7통근\xB7통학뿐 아니라 카페\xB7음식\xB7운동\xB7취미\xB7날씨\xB7계절 등 생활 소재도 섞어라.\n3. 아래 '최근에 나온 글 제목'과 겹치는 주제\xB7표현\xB7문장 틀은 피하고 매번 새로운 각도로 써라. 특히 \"날씨 한마디 + 왠지 ○○ 땡긴다\" 같은 공식 금지, 글마다 문장 구조와 첫 단어를 다르게: " + avoid + "\n4. 날씨\xB7기온\xB7요일 언급은 꼭 필요할 때만, 전체 글의 1/5 이하로. 숫자 기온을 제목에 쓰지 마라.\n5. 정치\xB7선거\xB7혐오\xB7욕설\xB7실존인물 비방 금지. 역\xB7노선 이름은 자유롭게 지어내도 됨.\nJSON 배열만 출력: [{\"t\":\"제목\",\"b\":\"본문\"}]";
+    const prompt = "너는 한국 지하철\xB7버스로 출퇴근\xB7통학하는 사람들이 모인 온라인 커뮤니티 게시판에 글을 쓰는 여러 명의 평범한 이용자다.\n지금: " + slotLabel(kst) + (wtxt ? ", 날씨: " + wtxt : "") + ctxBlock(kst, w, wcat, true) + topicTxt + hotTxt + "\n서로 다른 사람이 쓴 것처럼, 짧은 게시글 " + n + "개를 새로 써라.\n규칙:\n1. 실제 커뮤니티 게시글투 — 제목은 15~40자, 본문은 2~4문장(줄바꿈은 \\n으로 구분), 반말\xB7편한 말투, 가끔 ㅋㅋ\xB7ㅠㅠ\xB7줄임말.\n2. 지하철\xB7버스\xB7통근\xB7통학뿐 아니라 카페\xB7음식\xB7운동\xB7취미\xB7날씨\xB7계절 등 생활 소재도 섞어라.\n3. 아래 '최근에 나온 글 제목'과 겹치는 주제\xB7표현\xB7문장 틀은 피하고 매번 새로운 각도로 써라. 특히 \"날씨 한마디 + 왠지 ○○ 땡긴다\" 같은 공식 금지, 글마다 문장 구조와 첫 단어를 다르게: " + avoid + "\n4. 날씨\xB7기온\xB7요일 언급은 꼭 필요할 때만, 전체 글의 1/5 이하로. 숫자 기온을 제목에 쓰지 마라.\n5. 정치\xB7선거\xB7혐오\xB7욕설\xB7실존인물 비방 금지. 역\xB7노선 이름은 자유롭게 지어내도 됨.\nJSON 배열만 출력: [{\"t\":\"제목\",\"b\":\"본문\"}]";
     const r = await gemFetch(env, 12e3, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1246,7 +1248,7 @@ async function generatePosts(env) {
       if (why2) { rejected.push(why2); continue; }
     }
     seen[norm(title)] = 1;
-    const nick = rnd(NICKS);
+    const nick = rnd(TALK_NICKS);   // s563 (YJ 2026-12-24 "게시판 닉네임도 다시 복귀해줘"): 게시판 글도 예전 닉네임 30개로
     const views = 0;   // s553: 캐릭터 글에 지어낸 조회수 · 좋아요를 붙이지 않는다(예전 15~350 · 0~14 무작위)
     const likes = 0;
     try {
@@ -1305,8 +1307,8 @@ async function geminiComments(env, posts, perPost, kst, w, wcat) {
   if (!env.GEMINI_KEY || !posts.length) return null;
   try {
     const list = posts.map(function(p) { return "[" + p.id + "] 제목: " + p.title + "\n본문: " + String(p.body || "").slice(0, 160).replace(/\n/g, " / "); }).join("\n\n");
-    const personas = NICKS.slice().sort(() => Math.random() - 0.5).slice(0, 12).join(", ");
-    const prompt = "한국 지하철\xB7버스 이용자 커뮤니티 게시판의 글에 달리는 댓글을 쓴다. 지금: " + slotLabel(kst) + ctxBlock(kst, w, wcat) + "\n아래 글마다 서로 다른 사람이 단 것처럼 댓글을 " + perPost + "개씩 써라.\n" + list + "\n규칙:\n1. 그 글의 내용에 직접 반응(공감\xB7되묻기\xB7농담\xB7경험담\xB7추천). 글 제목을 그대로 따라 쓰지 마라.\n2. 5~40자, 반말\xB7편한 말투, ㅋㅋ\xB7ㅠㅠ 가끔. 같은 문장 틀\xB7같은 첫 단어 반복 금지(특히 \"ㅇㅈ\", \"공감\", \"맞아요\"로만 시작하지 말 것).\n3. 닉네임은 이 중에서: " + personas + "\n4. 정치\xB7혐오\xB7욕설\xB7실존인물 비방 금지.\nJSON 배열만 출력: [{\"p\":글번호,\"n\":\"닉\",\"t\":\"댓글\"}]";
+    const personas = TALK_NICKS.slice().sort(() => Math.random() - 0.5).slice(0, 12).join(", ");   // s563: 게시판 댓글도 예전 닉네임
+    const prompt = "한국 지하철\xB7버스 이용자 커뮤니티 게시판의 글에 달리는 댓글을 쓴다. 지금: " + slotLabel(kst) + ctxBlock(kst, w, wcat, true) + "\n아래 글마다 서로 다른 사람이 단 것처럼 댓글을 " + perPost + "개씩 써라.\n" + list + "\n규칙:\n1. 그 글의 내용에 직접 반응(공감\xB7되묻기\xB7농담\xB7경험담\xB7추천). 글 제목을 그대로 따라 쓰지 마라.\n2. 5~40자, 반말\xB7편한 말투, ㅋㅋ\xB7ㅠㅠ 가끔. 같은 문장 틀\xB7같은 첫 단어 반복 금지(특히 \"ㅇㅈ\", \"공감\", \"맞아요\"로만 시작하지 말 것).\n3. 닉네임은 이 중에서: " + personas + "\n4. 정치\xB7혐오\xB7욕설\xB7실존인물 비방 금지.\nJSON 배열만 출력: [{\"p\":글번호,\"n\":\"닉\",\"t\":\"댓글\"}]";
     const r = await gemFetch(env, 12e3, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1324,7 +1326,7 @@ async function geminiComments(env, posts, perPost, kst, w, wcat) {
     if (!arr) return null;
     const ids = {};
     posts.forEach(function(p) { ids[p.id] = 1; });
-    return arr.filter((x) => x && x.p != null && ids[parseInt(x.p, 10)] && x.n && x.t).map((x) => ({ post_id: parseInt(x.p, 10), nick: friendNick(x.n), text: holFix(String(x.t).slice(0, 80).trim(), kst) })).filter((x) => !aiJunk(x.text) && !ctxReject(x.text, kst, w));
+    return arr.filter((x) => x && x.p != null && ids[parseInt(x.p, 10)] && x.n && x.t).map((x) => ({ post_id: parseInt(x.p, 10), nick: talkNick(x.n), text: holFix(String(x.t).slice(0, 80).trim(), kst) })).filter((x) => !aiJunk(x.text) && !ctxReject(x.text, kst, w));
   } catch (e) {
     return null;
   }
