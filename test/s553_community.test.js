@@ -44,7 +44,7 @@ ok(!/[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]/.test(JSON.stringify(am)), '
 // ── 엔진: 게시판 ──
 const bsrc = R('engine', 'board.js');
 ok(/function brdNick\(nick\) \{ return brdFriend\(nick\) \? String\(nick\)\.trim\(\) \+ ' · 길동무 친구' : nick; \}/.test(bsrc) && /nick: brdNick\(p\.nick\)/.test(bsrc) && /nick: brdNick\(c\.nick\)/.test(bsrc), '게시판 글 · 댓글: 캐릭터 이름 뒤에 길동무 친구');
-ok(/if \(!brdFriend\(p\.nick\)\) parts\.push\('👁 ' \+ p\.views\);/.test(bsrc), '캐릭터 글에는 조회수를 보이지 않는다');
+ok(/if \(!brdFriend\(p\.nick\) && !\(brdLegacy\(p\.nick\) && !\(p\.views > 0\)\)\) parts\.push\('👁 ' \+ p\.views\);/.test(bsrc), '캐릭터 글 · 예전 닉네임 서버 글(조회 0)에는 조회수를 보이지 않는다');
 
 // ── 서버(board-writer) ──
 const w = R('workers', 'src', 'board-writer.js');

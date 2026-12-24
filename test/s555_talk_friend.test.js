@@ -11,7 +11,7 @@ const R = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const w = R('workers', 'src', 'board-writer.js');
 const grab = (name) => { const i = w.indexOf('function ' + name + '('); const j = w.indexOf('\n}\n', i); return w.slice(i, j + 2); };
 ok(/var TALK_NICKS = LEGACY_AI_NICKS;/.test(w) && /nick: talkNick\(x\.n\)/.test(w) && /const personas = TALK_NICKS\.slice\(\)/.test(w) && /nick: rnd\(TALK_NICKS\)/.test(w), '실시간소통 · 반응은 예전 AI 이름 30개');
-ok((w.match(/ctxBlock\(kst, (?:w, wcat|rw, weatherCat\(rw\)|w, weatherCat\(w\)), true\)/g) || []).length === 4, '실시간소통 · 친구 프롬프트에는 캐릭터 규칙(FRIEND_RULE)을 넣지 않는다');
+ok((w.match(/ctxBlock\(kst, (?:w, wcat|rw, weatherCat\(rw\)|w, weatherCat\(w\)), true\)/g) || []).length === 6, '실시간소통 · 친구 · 게시판(s563) 프롬프트에는 캐릭터 규칙(FRIEND_RULE)을 넣지 않는다');
 const pv = {}; new Function('ctx', 'function isRestDay(k){var d=k.getUTCDay();return d===0||d===6;}' + grab('lineTalkPerHour') + 'ctx.f = lineTalkPerHour;')(pv);
 const at = (d, h) => new Date(Date.UTC(2026, 11, d, h, 10));
 ok(pv.f(at(23, 8)) === 100 && pv.f(at(23, 18)) === 100 && pv.f(at(23, 12)) === 60 && pv.f(at(23, 3)) === 2 && pv.f(at(26, 8)) === 40, '시간당 합계: 출퇴근 100 · 낮 60 · 새벽 2 · 주말 아침 40');
