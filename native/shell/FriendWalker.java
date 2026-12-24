@@ -20,6 +20,8 @@ import java.io.InputStream;
  *     이곳저곳 걸어 다닌다. 다음 갈 곳은 번호 k 로만 정해지고(point(k) · 난수 없음), 닿으면 잠깐 앉아 쉬었다(자세 시트 첫 칸) 다음 곳으로 간다.
  *   · 캐릭터를 누르면 친구 대화 화면(FriendActivity). 캐릭터 밖을 누르면 아래 화면이 그대로 받는다(이 뷰는 터치를 가져가지 않는다).
  *   · 화면에 안 보이거나 앱이 뒤로 가면 그리기를 멈춘다(ShellActivity 가 setRunning).
+ *   · s578 (YJ "길동무 패밀리에서 옷을 입은 캐릭터는 화면에 돌아다닐 때도 옷을 입혀줘"): 홈 장면과 같은 옷 입히기(SceneCore.WEAR_HOOK = FriendWear)로
+ *     걷기 · 앉기 칸 위에 그대로 입힌다. 두덩이 새 모자를 쓰면 안전모 없는 시트로. 입은 것이 없으면 예전 그대로.
  */
 final class FriendWalker extends View {
     private final float dp;
@@ -30,6 +32,8 @@ final class FriendWalker extends View {
     private long t0;
     private final Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG | Paint.ANTI_ALIAS_FLAG);
     private final Paint shadow = new Paint(Paint.ANTI_ALIAS_FLAG);
+    private final AndroidCv wcv = new AndroidCv(new Canvas());                 // s578: 옷 입히기 붓
+    private final SceneCore.Actor wa = new SceneCore.Actor();                 // s578: 옷 자리 계산에 넘길 친구(이름만)
     private final Rect src = new Rect();
     private final RectF dst = new RectF(), hit = new RectF();
     private Runnable onTap;
@@ -127,6 +131,8 @@ final class FriendWalker extends View {
         boolean left = tu < fu;
         boolean rest = resting && sit != null;
         Bitmap b = rest ? sit : walk;
+        final SceneCore.WearHook wh = SceneCore.WEAR_HOOK;                     // s578: 길동무 패밀리에서 꾸민 옷
+        if (wh != null && !rest) { SceneCv.Img nh = wh.nh(id, false); if (nh instanceof AndroidCv.AImg && ((AndroidCv.AImg) nh).bmp != null) b = ((AndroidCv.AImg) nh).bmp; }
         int cols = 4, rows = rest ? 2 : 4;
         int cw = b.getWidth() / cols, ch = b.getHeight() / rows;
         SceneModel.Spec D = SceneModel.D3.get(id); int fps = D != null && D.fps > 0 ? D.fps : 14;          // s566: 상자 안과 같은 친구별 걷기 빠르기
@@ -137,8 +143,14 @@ final class FriendWalker extends View {
         dst.set(x, foot - size, x + size, foot);
         hit.set(dst.left + size * 0.15f, dst.top + size * 0.2f, dst.right - size * 0.15f, dst.bottom);
         c.drawOval(x + size * 0.25f, foot - 6f * dp, x + size * 0.75f, foot + 1f * dp, shadow);
-        if (left) { c.save(); c.scale(-1f, 1f, dst.centerX(), dst.centerY()); c.drawBitmap(b, src, dst, paint); c.restore(); }
-        else c.drawBitmap(b, src, dst, paint);
+        c.save();
+        if (left) c.scale(-1f, 1f, dst.centerX(), dst.centerY());
+        c.drawBitmap(b, src, dst, paint);
+        if (wh != null) {                                                       // s578: 상자 안과 같은 자리 · 같은 크기로 옷을 입힌다(뒤집으면 함께 뒤집힌다)
+            wa.id = id; wa.intro = false; wa.heart = 0; wa.dir = left ? -1 : 1;
+            try { wcv.begin(c); wh.draw(wcv, wa, rest ? 1 : 0, idx, dst.left, dst.top, size / 256.0); } catch (Throwable ignored) { }
+        }
+        c.restore();
         postInvalidateOnAnimation();                                            // s566: 화면 박자마다(120Hz 화면이면 120번) — 끊기지 않게
     }
     private long walkMs(float au, float av, float bu, float bv, float spanX, float spanY) {
