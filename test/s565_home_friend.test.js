@@ -34,6 +34,10 @@ ok(/hiWalk = show; applyHi\(\);/.test(a) && /private void applyHi\(\) \{ winHiRa
 ok(/Chars\.file\(id\) \+ "\.webp"/.test(ff) && /FriendCore\.WALK_FACE\[fi\]/.test(ff) && /this\.life\.step\(life\)/.test(ff) && /fs\[frame\]/.test(ff), 's571 프로필: 상자와 같은 걷기 시트 16칸에서 얼굴만 잘라 끊김 없이 돌린다');
 ok(/fs\[\(frame \+ 1\) % 16\]/.test(ff) && /IDLE_SPEED = 1\.0;/.test(R('native', 'shell', 'FriendCore.java')) , 's576 프로필: 걷기 1배(친구 fps 그대로) · 다음 칸 겹침으로 끊김 없이');
 ok(/onAttachedToWindow[\s\S]{0,600}preferredRefreshRate = best/.test(ff), 's574 프로필 화면도 최대 주사율(120Hz)');
+{ const fs0 = require('fs'), dir = path.join(__dirname, '..', 'shell-android', 'app', 'src', 'main', 'assets', 'chars3d', 'face'); let all = true;
+  for (const id of ['bbosong', 'chaeng', 'dolsom', 'dudung', 'juksun', 'lovel', 'ppopu', 'sul']) for (const sfx of ['', '_e1', '_e2', '_e3', '_e4']) if (!fs0.existsSync(path.join(dir, id + sfx + '.webp'))) all = false;
+  ok(all, 's577 고화질 얼굴 시트: 8명 × (걷기 + 표정 4) = 40장'); }
+ok(/"chars3d\/face\/" \+ id \+ "\.webp"/.test(ff) && /BitmapRegionDecoder/.test(ff) && /if \(out == null\) try \{/.test(ff) && /else if \(e > 0 && ex != null/.test(ff), 's577 프로필: 고화질 시트 먼저 · 표정 칸은 미리 한 칸씩 · 없으면 예전 방식 그대로');
 ok(/FriendCore\.EXPR_AT\[fi\]\[frame\]/.test(ff) && /new FriendCore\.FaceLife\(/.test(ff) && /Chars\.file\(id \+ "_pose"\)/.test(ff), 's572 프로필: 무작위 표정(깜빡 · 웃음)을 지금 걷기 칸에 맞춘 자리에서 겹친다');
 ok(/postInvalidateOnAnimation\(\)/.test(ff) && /new BitmapFactory\.Options\(\)\);/.test(ff), '프로필: 화면 박자마다 · 원본 화질');
 // s568 (YJ "캐릭터들이 꾸며져 있으면 똑같이 반영하고 잡았다가 두는 모션도 박스 내부랑 똑같이")
