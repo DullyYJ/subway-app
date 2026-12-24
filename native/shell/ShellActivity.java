@@ -2659,6 +2659,7 @@ public class ShellActivity extends Activity {
                 vidPane = new VideoPane(this, store);
                 root.addView(vidPane, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 10));
             }
+            if (show && body.getHeight() <= 0) { main.postDelayed(new Runnable() { @Override public void run() { videoSync(); } }, 120L); show = false; }   // s581: 본문 자리가 아직 안 잡혔으면 잠깐 뒤 다시(위에 얇게 뜨지 않게)
             if (show && body.getHeight() > 0) {                                                       // 본문 칸 자리 그대로(칩 줄 아래 ~ 아래 탭 위)
                 int[] bl = new int[2], rl = new int[2]; body.getLocationInWindow(bl); root.getLocationInWindow(rl);
                 int topY = bl[1] - rl[1], h = body.getHeight();
