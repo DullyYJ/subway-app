@@ -51,7 +51,16 @@ t('매니페스트: 밖으로 열린 것은 ShellActivity 하나 · 백업 끔 �
   assert.ok(/android:name="\.ShareProvider"[\s\S]{0,120}android:exported="false"/.test(m));
 });
 t('앱 안에 웹뷰 · 자바스크립트 다리가 없다', () => {
-  for (const f of files) assert.ok(!/\bWebView\b|addJavascriptInterface/.test(rd(f)), f);
+  // s580: 길동무영상(VideoPane) 한 곳만 유튜브 공식 플레이어용 WebView 를 쓴다 — 자바스크립트 다리 없음 · 파일/콘텐츠 접근 끔 · 다른 주소로 못 넘어감(유튜브 앱 · 브라우저로 연다) · 앱이 만든 플레이어 화면 하나만 띄운다.
+  for (const f of files) {
+    const s = rd(f);
+    assert.ok(!/addJavascriptInterface/.test(s), f);
+    if (f === 'VideoPane.java') {
+      assert.ok(/setAllowFileAccess\(false\)/.test(s) && /setAllowContentAccess\(false\)/.test(s) && /shouldOverrideUrlLoading[\s\S]{0,200}isForMainFrame\(\)\) \{ open\(/.test(s) && (s.match(/loadDataWithBaseURL\(/g) || []).length === 1 && !/\.loadUrl\(/.test(s), 'VideoPane 웹뷰 잠금');
+      continue;
+    }
+    assert.ok(!/\bWebView\b/.test(s), f);
+  }
 });
 console.log(`\n${pass} passed, ${fail} failed`);
 process.exit(fail ? 1 : 0);
