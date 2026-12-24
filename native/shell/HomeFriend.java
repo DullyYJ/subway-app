@@ -260,12 +260,12 @@ final class HomeFriend extends View {
         double t = clock(); double dt = now == 0 ? 0 : Math.min(.1, t - now); now = t;
         step(dt);
         boolean show = st != S_IN && st != S_HELLO && walk != null;
-        if (show) draw(c);
+        if (show) drawFriend(c);
         boolean hot = st == S_HELD || st == S_FALL || st == S_POP || st == S_JUMPIN || st == S_DIVE;
         postInvalidateDelayed(hot ? 16L : show ? 33L : 250L);
     }
 
-    private void draw(Canvas c) {
+    private void drawFriend(Canvas c) {
         double[] r = st == S_FALL ? HomeFriendCore.react(landK, now - stT0, h0, dir) : null;
         float dx = r != null ? (float) r[0] * dp : 0f, lift = r != null ? (float) r[1] * dp : 0f, rot = r != null ? (float) r[2] : 0f;
         float sx = r != null ? (float) r[3] : 1f, sy = r != null ? (float) r[4] : 1f, clip = r != null ? (float) r[5] : 0f;
