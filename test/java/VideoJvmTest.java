@@ -24,6 +24,7 @@ public class VideoJvmTest {
         String h = VideoCore.html("TiLO8qANAas");
         ok(h.contains("videoId:want") && h.contains("want='TiLO8qANAas'") && h.contains("function go(v)") && h.contains("playsinline:1") && h.contains("https://www.youtube.com/iframe_api"), "재생 화면: 공식 플레이어 · 바꾸기 go · 화면 안에서 재생");
         ok(!VideoCore.html("x');alert(1)//").contains("alert"), "이상한 id 는 화면에 넣지 않는다");
+        ok(h.contains("origin:'https://com.dullyyj.subway'") && h.contains("widget_referrer:'https://com.dullyyj.subway'") && h.contains("strict-origin-when-cross-origin") && VideoCore.ORIGIN.equals("https://com.dullyyj.subway"), "s581 오류 152: 앱 아이디로 플레이어 주인 밝히기(origin · Referer)");
         ok(VideoCore.thumb("TiLO8qANAas").equals("https://i.ytimg.com/vi/TiLO8qANAas/hqdefault.jpg") && VideoCore.watch("TiLO8qANAas").equals("https://www.youtube.com/shorts/TiLO8qANAas"), "섬네일 · 유튜브 주소");
         ok(VideoCore.FEED.contains("channel_id=UCVrbCOm6ejmyWve4Wqn346g"), "길동무 채널");
         System.out.println(fail == 0 ? "ALL OK " + n : "FAILED " + fail + "/" + n);
