@@ -2450,15 +2450,8 @@ async function friendChat(req, env, cors) {
     if (!f) return J({ ok: false, error: "f" }, 400);
     if (!(dev.length >= 16 && dev.length <= 64)) return J({ ok: false, error: "dev" }, 400);
     if (!text) return J({ ok: false, error: "t" }, 400);
-    const day = Math.floor((Date.now() + 9 * 3600e3) / 864e5);
-    const dk = (await ownerHash("fr:" + dev)).slice(0, 24);
-    const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
-    if (!(await bumpLimit(env, "frip:" + ip, day, FR_IP_MAX))) return J({ ok: false, error: "rate limited", left: 0 }, 429);
-    if (!(await bumpLimit(env, "fr:" + dk, day, FR_DAY_MAX))) return J({ ok: false, error: "limit", left: 0 }, 429);
-    let used = FR_DAY_MAX;
-    try { const r = await env.DB.prepare("SELECT n FROM react_rl WHERE k=?1 AND hr=?2").bind("fr:" + dk, day).first(); used = (r && r.n) || 1; } catch (e) {}
-    const left = Math.max(0, FR_DAY_MAX - used);
-    if (containsBadWord(text)) return J({ ok: true, t: "음… 그런 말은 조금 속상해요. 다른 이야기 해 줄래요?", left: left });
+    // s564 (YJ 2026-12-24 "남은 대화 제한은 없애줘"): 기기 · IP 하루 횟수 제한을 없앴다(left 도 보내지 않는다). Gemini 한도면 FR_LIMIT_MSG.
+    if (containsBadWord(text)) return J({ ok: true, t: "음… 그런 말은 조금 속상해요. 다른 이야기 해 줄래요?" });
     const hist = (Array.isArray(b.h) ? b.h : []).slice(-12).map(function(x) {
       if (!Array.isArray(x)) return "";
       const who = x[0] === 1 || x[0] === true ? "상대" : f;
@@ -2474,8 +2467,8 @@ async function friendChat(req, env, cors) {
       FR_RULES + FR_CHAT_RULES + "\n\n지금까지 대화:\n" + (hist || "(처음)") + "\n상대: " + text + "\n\n" + f + "의 다음 말 한 번만 출력한다(이름 · 따옴표 없이).";
     let t = await frGen(env, prompt, { order: FR_GEM_LITE, tok: 600, max: 320, temp: 0.7 });
     if (t) t = t.replace(new RegExp("^" + f + "\\s*[:：]\\s*"), "");
-    if (!t) return J({ ok: true, t: FR_LIMIT_MSG, left: left, fb: 1, lim: 1 });
-    return J({ ok: true, t: t, left: left });
+    if (!t) return J({ ok: true, t: FR_LIMIT_MSG, fb: 1, lim: 1 });
+    return J({ ok: true, t: t });
   } catch (e) {
     return J({ ok: false, error: bwErr(e) }, 500);
   }
