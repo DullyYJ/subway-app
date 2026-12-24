@@ -2629,6 +2629,7 @@ public class ShellActivity extends Activity {
                     @Override public void openChat(String name) { FriendActivity.open(ShellActivity.this, name); }
                     @Override public void shake(float px) { body.setTranslationX(px); }
                     @Override public void hiRate(boolean on) { hiHome = on; applyHi(); }
+                    @Override public SceneCore.Host host() { return body.sceneHost(); }
                 });
                 root.addView(homeFr, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             }

@@ -89,6 +89,7 @@ public final class SceneCore {
         double pinX = Double.NaN, altSave, altStart, fy0, vy, airT, lookUntil, boost;
         boolean feetScale; double heart; String fearK = "";     // s354: feetScale — 늘어나는 몸이 발(공중이면 떠 있는 발)을 기준으로 커진다 · heart — 몸이 하트로 바뀐 정도(0~1) · fearK — 놀란 까닭(flee 문구)
         int sl; double slU, fade = 1;     // s415 뽀푸 별빛: sl 0 없음 · 1 감싸는 별빛(낙하) · 2 흩어짐 · 3 다시 모임 · 4 여운 / slU 진행(1·3·4 는 0~1, 2 는 0~1) / fade 몸 투명도
+        boolean flyPin;     // s568: 홈 화면 무대에서 상자와 오가는 포물선 비행 중(앱이 자리를 정한다 — 스스로 움직이지 않는다)
         int cell = -1; String sk, chain;     // cell: 전용 동작 시트(<id>_act 4×4) 칸, -1 이면 안 씀 · sk: 걷기 시트 대신 쓸 시트 열쇠(대나무 없는 죽순이 juksun_nb) · chain: 지금 동작이 끝나면 이어서 할 동작
     }
 
@@ -1388,7 +1389,8 @@ public final class SceneCore {
         // 꾹 누르기: 정해진 시간이 지나면 잡힌다
         if (PEND != null && t - PEND.t0 >= LONGPRESS) grab();
         try {
-            if ("train".equals(mode)) SceneTrain.step(this, dt);
+            if (bare) bareStep(dt);
+            else if ("train".equals(mode)) SceneTrain.step(this, dt);
             else if (!rideLike()) {
                 stepTraffic(dt);
                 if (L.wk.equals("rain") && R.next() < dt * 14) { Ripple rp = new Ripple(); rp.x = rnd(4, W - 4); rp.y = rnd(g.nearTop + 6, g.floor); rp.t0 = t; ripples.add(rp); if (ripples.size() > 14) ripples.remove(0); }
@@ -1480,6 +1482,7 @@ public final class SceneCore {
     /** 한 프레임을 그린다. c 의 바닥 변환은 '화면 픽셀' 그대로(여기서 장면 좌표로 확대한다). */
     static final int HOST_BG = 0xFF9FD0FF; static final double HOST_RADIUS = 11;
     public void render(SceneCv c) {
+        if (bare) { if (!running) return; c.save(); c.scale(dpr, dpr); try { paintBare(c, dtLast); dtLast = 0; } catch (RuntimeException e) { if (error == null) error = String.valueOf(e); } c.restore(); return; }
         if (!running || bg == null) return;
         c.save(); c.scale(dpr, dpr);
         // 웹에서는 호스트 div(.cong-scene)의 CSS 가 하던 일: 연파랑 바탕(#9fd0ff)과 둥근 모서리(12px − 테두리 1px). 네이티브는 캔버스가 직접 한다.
@@ -1608,6 +1611,87 @@ public final class SceneCore {
     }
     /** 지금 상자 안의 그 친구가 몇 명 보이는가(시험용). */
     public int debugCount(String id) { int n = 0; for (Actor a : actors) if (a.id.equals(id) && !a.dead && a.vis) n++; return n; }
+
+    // ═══ s568 (YJ 2026-12-24 "캐릭터들이 꾸며져 있으면 똑같이 반영하고 잡았다가 두는 모션도 박스 내부랑 똑같이 해 줘(둘숑이면 잡은 곳에서 올린 곳까지 … 하트 변신 등)") ═══
+    //   홈 화면 무대(bare): 홈 화면 전체를 '바닥'으로 쓰는 배경 없는 장면. 상자와 같은 SceneCore 코드 · 같은 시트 · 같은 옷(WEAR_HOOK) · 같은 꾹 눌러 잡기 · 같은 놓기 연출(releaseActor)을 그대로 쓴다.
+    //   배경 · 길 · 차 · 날씨는 그리지 않고 친구 · 소품 · 말풍선 · 반짝이만 그린다. 새 친구를 부르거나 내보내지 않는다(앱 HomeFriend 가 한 명만 넣고 뺀다).
+    public boolean bare;
+    /** 무대 크기(dp)와 바닥 범위(위 · 아래, dp). kk 는 상자의 배율(k) — 같은 크기로 보이게. 이미 돌고 있으면 친구는 그대로 두고 크기 · 엔진 대본(traits · look)만 바꾼다. */
+    public void startBare(SceneModel.Res r, double pwDp, double phDp, double density, double kk, double topDp, double bottomDp) {
+        if (r == null || pwDp < 8 || phDp < 8) return;
+        bare = true; laid = true; PW = pwDp; PH = phDp; dens = density; dark = false;
+        k = kk > 0 ? kk : 1; W = PW / k; H = PH / k; dpr = dens * k;
+        SceneArt.Geom gg = new SceneArt.Geom(); gg.W = W; gg.H = H; gg.ext = 0;
+        gg.nearTop = topDp / k - 4; gg.floor = Math.max(gg.nearTop + 44, bottomDp / k); gg.hy = gg.nearTop; gg.roadY0 = gg.nearTop; g = gg;
+        if (!running) { actors = new ArrayList<>(); traffic = new ArrayList<>(); pt = new ArrayList<>(); gfx = new ArrayList<>(); bams = new ArrayList<>(); ripples = new ArrayList<>(); hero = null; seq = null; ride = null; DRAG = null; PEND = null; }
+        res = r; LAST = r; L = SceneArt.paint(r.look); mode = "idle";
+        spawnAt = t + 1e9; nextCar = t + 1e9; fade = 1; tv = -1; xf = -1; pan = -1; prev = null; hello = null; stretch = 0; running = true; error = null;
+    }
+    void bareStep(double dt) {
+        for (int i = actors.size() - 1; i >= 0; i--) if (actors.get(i).dead) actors.remove(i);
+        for (int i = 0; i < actors.size(); i++) {
+            Actor a = actors.get(i); if (a.hidden) continue;
+            if (a.held) { heldStep(a, dt); continue; }
+            if (a.flyPin) { a.fr += dt * a.D.fps; continue; }
+            if (a.st.equals("hidden")) continue;
+            if (a.leaving) { a.leaving = false; a.life = 1e9; }
+            a.life = 1e9;
+            stepActor(a, dt);
+        }
+        if (DRAG != null && !actors.contains(DRAG.a)) dragReset();
+        stepBams(dt);
+    }
+    void paintBare(SceneCv c, double dt) {
+        double shA = t < shkEnd ? shkAmp * Math.pow((shkEnd - t) / shkDur, 1.6) : 0;
+        if (shA > .05) { c.save(); c.translate(Math.sin(t * 83) * shA, Math.cos(t * 71) * shA * .7); }
+        drawGfx(c, false); drawBams(c, false);
+        List<Actor> arr = new ArrayList<>(); for (Actor a : actors) if (a.vis) arr.add(a);
+        Collections.sort(arr, new Comparator<Actor>() { public int compare(Actor a, Actor b) { return Double.compare(a.held ? 9 : a.z, b.held ? 9 : b.z); } });
+        for (Actor a : arr) drawActor(c, a);
+        drawGfx(c, true); drawBams(c, true);
+        for (Actor a : arr) if (a.stk != null) {
+            double su = (t - a.stk.t0) / a.stk.dur;
+            if (su >= 1) a.stk = null; else drawSticker(c, a.x + a.dir * a.w * .12, zy(a.z) - TH * zs(a.z) * 1.12 - 12 - (!a.bub.isEmpty() ? 16 : 0) + Math.min(0, a.y), a.stk.k, su);
+        }
+        for (Actor a : arr) if (!a.bub.isEmpty()) { double y = zy(a.z) - TH * zs(a.z) - 6 + a.y, x = a.x + a.dir * a.w * .2; SceneArt.drawBubble(c, x, y, a.bub); }
+        drawParts(c, dt);
+        if (shA > .05) c.restore();
+        if (t - dkT < .12) drawDim(c);
+    }
+    Actor bareGet(String id) { for (Actor a : actors) if (a.id.equals(id) && !a.dead) return a; return null; }
+    /** 발 높이(dp) → 깊이(0~1). */
+    public double bareZ(double feetDp) { return clamp((feetDp / k - (g.nearTop + 4)) / Math.max(1, g.floor - g.nearTop - 4), 0, 1); }
+    /** 무대에 친구를 둔다(발 자리 dp). fly 이면 포물선 비행용으로 붙잡아 둔다(앱이 bareFly 로 옮긴다), 아니면 그 자리에서 폴짝. */
+    public boolean bareAdd(String id, double xdp, double feetDp, int dir, boolean fly) {
+        if (!bare || !running || !SceneModel.D3.containsKey(id)) return false;
+        Actor a = bareGet(id); if (a != null) actors.remove(a);
+        double z = bareZ(feetDp);
+        a = mkActor(id, clamp(xdp / k, 6, W - 6), z, dir < 0 ? -1 : 1); a.life = 1e9; a.born = t;
+        a.y = feetDp / k - zy(z);
+        if (fly) { a.flyPin = true; a.st = "walk"; a.tx = a.x; a.tz = a.z; }
+        else { a.y = 0; a.st = "hop"; a.t0 = t; a.until = t + .9; a.lastCyc = null; addPart("puff", a.x, zy(a.z) - 2, 4); }
+        actors.add(a); return true;
+    }
+    /** 포물선 비행 중인 친구를 발 자리(dp)로 옮긴다(깊이는 그대로 — 높이만 a.y 로). */
+    public void bareFly(String id, double xdp, double feetDp) {
+        Actor a = bareGet(id); if (a == null) return;
+        a.flyPin = true; a.x = xdp / k; a.y = feetDp / k - zy(a.z); a.tx = a.x;
+    }
+    /** 비행을 끝내고 그 자리에 내려앉는다(폴짝). */
+    public void bareLand(String id) {
+        Actor a = bareGet(id); if (a == null) return;
+        a.flyPin = false; a.y = 0; a.st = "hop"; a.t0 = t; a.until = t + .9; a.lastCyc = null; addPart("puff", a.x, zy(a.z) - 2, 4); tHaptic("land");
+    }
+    /** 지금 자리 {x dp, 발 dp, 칸 크기 dp, 방향, 바쁜가(1: 잡혔거나 떨어지는 중 · 동작 중)}. 없으면 null. */
+    public double[] bareInfo(String id) {
+        Actor a = bareGet(id); if (a == null) return null;
+        double zz = zs(a.z); boolean busy = a.held || a.st.equals("fall") || a.st.equals("act") || bigAct(a) || (DRAG != null && DRAG.a == a) || (PEND != null && PEND.a == a);
+        return new double[] { a.x * k, (zy(a.z) + a.y - a.alt * zz) * k, a.w * zz * k, a.dir, busy ? 1 : 0 };
+    }
+    public void bareRemove(String id) { Actor a = bareGet(id); if (a == null) return; if (DRAG != null && DRAG.a == a) DRAG = null; if (PEND != null && PEND.a == a) PEND = null; dropBams(a); actors.remove(a); }
+    public void bareSay(String id, String text, double sec) { Actor a = bareGet(id); if (a != null && !a.held && !a.flyPin) say(a, text, sec); }
+    /** 상자 장면의 배율(앱이 무대를 같은 크기로 만든다). */
+    public double scale() { return k; }
 
     // ═══ 시험용 ═══
     public boolean debugPlay(String id, String name, boolean solo) {

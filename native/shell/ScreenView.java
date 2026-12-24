@@ -1022,6 +1022,8 @@ public class ScreenView extends View {
     public float[] sceneBoxDp() { return sceneDrawn && scene != null && scene.isLoaded() && scene.isRunning() && !scene.isPaused() ? new float[] { sceneL, sceneT, sceneW, sceneH } : null; }
     /** s565: 홈 장면(없으면 null). */
     public SceneCore sceneCore() { return scene != null && scene.isLoaded() ? scene.core() : null; }
+    /** s568: 상자 장면의 시트 · 진동 창구 — 홈 화면 무대(HomeFriend)가 같은 시트로 그린다. */
+    public SceneCore.Host sceneHost() { return scene != null && scene.isLoaded() ? scene : null; }
     private final Path sceneClip = new Path();
     private final RectF sceneRect = new RectF();
 

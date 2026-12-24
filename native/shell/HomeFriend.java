@@ -42,6 +42,8 @@ final class HomeFriend extends View {
         void shake(float px);
         /** s566 (YJ "화면으로 나온 친구들의 움직임 프레임이 너무 끊겨 120프레임으로 해줘"): 나와 있는 동안 화면 주사율을 끝까지(120Hz) 올린다. */
         void hiRate(boolean on);
+        /** s568: 상자 장면의 시트 · 진동 창구(SceneDriver). 없으면 예전 방식(이 뷰가 직접 그린다). */
+        SceneCore.Host host();
     }
 
     static final int S_IN = 0, S_POP = 1, S_ROAM = 2, S_HOME = 3, S_JUMPIN = 4, S_HELD = 5, S_FALL = 6, S_DIVE = 7, S_HELLO = 8;
@@ -82,12 +84,92 @@ final class HomeFriend extends View {
     }
     String friendName() { return fi >= 0 ? FriendCore.NAMES[fi] : ""; }
     String friendId() { return id; }
-    void setArea(float top, float bottom) { areaTop = top; areaBottom = bottom; }
+    void setArea(float top, float bottom) { areaTop = top; areaBottom = bottom; if (staged && stage != null && stage.isRunning()) layStage(hooks.core()); }
+
+    // ───────── s568 (YJ "캐릭터들이 꾸며져 있으면 똑같이 반영하고 잡았다가 두는 모션도 박스 내부랑 똑같이"): 홈 화면 무대 ─────────
+    //   상자와 같은 SceneCore 를 배경 없이(bare) 홈 화면 전체 크기로 하나 더 띄워, 나온 친구를 그 안에서 움직인다.
+    //   그래서 옷(WEAR_HOOK) · 시트 · 걷기와 동작(엔진 traits.acts) · 꾹 눌러 잡기 · 놓기 연출(둘숑 풍선 · 하트 변신 · 뽀푸 지진 · 러블 세 바퀴 …) · 진동이 상자 안과 같다.
+    //   상자와 오갈 때의 포물선만 앱이 자리를 정해 준다(bareFly). 무대를 못 띄우면 예전처럼 이 뷰가 직접 그린다.
+    private SceneCore stage;
+    private final AndroidCv scv = new AndroidCv(new Canvas());
+    private boolean staged;
+    private boolean ensureStage(SceneCore core) {
+        SceneCore.Host h = hooks.host();
+        if (h == null || core == null || core.last() == null || getWidth() < 8 || getHeight() < 8) return false;
+        if (stage == null) { final Random r = new Random(); stage = new SceneCore(h, scv, new SceneUtil.Rng() { @Override public double next() { return r.nextDouble(); } }); }
+        layStage(core);
+        return stage.isRunning() && stage.bare;
+    }
+    private void layStage(SceneCore core) {
+        if (stage == null || core == null || core.last() == null) return;
+        try { stage.startBare(core.last(), getWidth() / dp, getHeight() / dp, dp, core.scale(), areaTop / dp, areaBottom / dp); } catch (RuntimeException ignored) { }
+    }
+    private void popOutStaged(float[] box) {
+        SceneCore core = hooks.core();
+        double[] r = core.popOut(id);
+        float bw = box[2] - box[0], bh = box[3] - box[1];
+        if (r != null) { ax0 = box[0] + (float) r[0] * dp; ay0 = box[1] + (float) r[1] * dp; dir = r[3] < 0 ? -1 : 1; }
+        else { ax0 = box[0] + bw * .5f; ay0 = box[1] + bh * .85f; dir = rnd.nextBoolean() ? 1 : -1; }
+        ax1 = clampX(ax0 + dir * (40f + rnd.nextFloat() * 60f) * dp);
+        ay1 = clampY(Math.max(box[3] + 40f * dp, areaTop + size));
+        peak = 130f * dp;
+        if (!stage.bareAdd(id, ax0 / dp, ay0 / dp, dir, true)) { core.popIn(id, (ax0 - box[0]) / dp); return; }
+        staged = true; st = S_POP; stT0 = now; haptic("release");
+    }
+    /** 무대의 친구를 상자로(또는 바로) 돌려보낸다. */
+    private void stagedBackIn() {
+        if (stage != null) stage.bareRemove(id);
+        staged = false; backIn(false);
+    }
+    private void stagedStep(double dt, float[] box, SceneCore core, boolean idle, boolean hello) {
+        if (stage == null || stage.error != null) { staged = false; if (stage != null) { stage.stop(); stage = null; } backIn(false); return; }       // 무대가 고장 나면 상자로 돌려보낸다
+        stage.update(dt);
+        double[] inf = stage.bareInfo(id);
+        if (inf == null && st != S_HELLO) { stagedBackIn(); return; }
+        boolean busy = inf != null && inf[4] > 0;
+        if (hello && (st == S_ROAM || st == S_POP) && !stage.isHeld()) {                       // 모두 모이는 인사 → 상자로 쏙
+            ax0 = (float) inf[0] * dp; ay0 = (float) inf[1] * dp;
+            if (box != null) { ax1 = (box[0] + box[2]) * .5f; ay1 = box[1] + (box[3] - box[1]) * .8f; } else { ax1 = ax0; ay1 = ay0; }
+            peak = 50f * dp; st = S_DIVE; stT0 = now; downOn = false; removeCallbacks(lp);
+        }
+        switch (st) {
+            case S_POP: {
+                double u = (now - stT0) / HomeFriendCore.POP_S;
+                double[] p = HomeFriendCore.arc(u, ax0, ay0, 1, ax1, ay1, 1, peak);
+                stage.bareFly(id, p[0] / dp, p[1] / dp);
+                if (u >= 1) { stage.bareLand(id); st = S_ROAM; homeAt = now + 28 + rnd.nextDouble() * 22; nextBub = now + 6; stage.bareSay(id, FriendCore.hi(fi), 3.2); }
+                break;
+            }
+            case S_ROAM:
+                if (!idle) { stagedBackIn(); break; }
+                if (now >= homeAt && !busy && !stage.isHeld() && !stage.isPending()) {
+                    if (box == null) { homeAt = now + 5; break; }
+                    float bw = box[2] - box[0], bh = box[3] - box[1];
+                    ax0 = (float) inf[0] * dp; ay0 = (float) inf[1] * dp;
+                    ax1 = Math.max(box[0] + bw * .12f, Math.min(box[2] - bw * .12f, ax0)); ay1 = box[1] + bh * .86f; peak = 90f * dp;
+                    st = S_JUMPIN; stT0 = now; haptic("flap"); break;
+                }
+                if (now >= nextBub && !busy && !stage.isHeld()) { List<String> ls = lines(); stage.bareSay(id, ls.get(rnd.nextInt(ls.size())), 3.4); nextBub = now + 9 + rnd.nextDouble() * 7; }
+                break;
+            case S_JUMPIN: case S_DIVE: {
+                double u = (now - stT0) / (st == S_DIVE ? HomeFriendCore.DIVE_S : HomeFriendCore.IN_S);
+                double[] p = HomeFriendCore.arc(u, ax0, ay0, 1, ax1, ay1, 1, peak);
+                stage.bareFly(id, p[0] / dp, p[1] / dp);
+                if (u >= 1) {
+                    x = ax1;
+                    if (st == S_DIVE) { stage.bareRemove(id); staged = false; st = S_HELLO; }       // 인사(startHello)가 상자 안에 다시 세운다
+                    else stagedBackIn();                                                          // 상자 안에 폴짝(popIn)
+                }
+                break;
+            }
+            default: break;
+        }
+    }
 
     /** 고른 친구. 바뀌면 나가 있던 친구는 상자로 돌려보내고 새 친구가 나중에 나온다. */
     void setFriend(final int i) {
         if (i < 0 || i >= FriendCore.IDS.length || i == fi) return;
-        if (isOut()) backIn(false);
+        if (staged) { if (stage != null) stage.bareRemove(id); staged = false; backIn(false); } else if (isOut()) backIn(false);
         fi = i; id = FriendCore.IDS[i];
         final String want = id; sheetId = want;
         new Thread(new Runnable() {
@@ -111,7 +193,7 @@ final class HomeFriend extends View {
     void setRunning(boolean on) {
         if (running == on) return;
         running = on;
-        if (!on) { if (isOut()) backIn(false); downOn = false; removeCallbacks(lp); hooks.shake(0f); if (hiOn) { hiOn = false; hooks.hiRate(false); } setVisibility(GONE); return; }
+        if (!on) { if (staged) { if (stage != null) { stage.cancel(); stage.bareRemove(id); } staged = false; backIn(false); } else if (isOut()) backIn(false); downOn = false; removeCallbacks(lp); hooks.shake(0f); if (hiOn) { hiOn = false; hooks.hiRate(false); } setVisibility(GONE); return; }
         setVisibility(VISIBLE);
         if (st == S_IN) nextOut = Math.max(nextOut, clock() + 2.5);
         postInvalidateOnAnimation();
@@ -202,11 +284,12 @@ final class HomeFriend extends View {
         float[] box = hooks.box(); SceneCore core = hooks.core();
         boolean idle = core != null && "idle".equals(core.mode());
         boolean hello = core != null && core.helloActive();
+        if (staged && st != S_IN && st != S_HELLO) { stagedStep(dt, box, core, idle, hello); return; }
         if (hello && isOut() && st != S_DIVE && st != S_HELD) dive(box);
         if (!bub.isEmpty() && now > bubUntil) bub = "";
         switch (st) {
             case S_IN:
-                if (walk != null && box != null && idle && !hello && now >= nextOut && core.outId() == null) popOut(box);
+                if (walk != null && box != null && idle && !hello && now >= nextOut && core.outId() == null) { if (ensureStage(core)) popOutStaged(box); else popOut(box); }
                 break;
             case S_POP: {
                 double u = (now - stT0) / HomeFriendCore.POP_S;
@@ -263,9 +346,9 @@ final class HomeFriend extends View {
         if (!running) return;
         double t = clock(); double dt = now == 0 ? 0 : Math.min(.1, t - now); now = t;
         step(dt);
-        boolean show = st != S_IN && st != S_HELLO && walk != null;
-        if (show) drawFriend(c);
-        boolean hot = st == S_HELD || st == S_FALL || st == S_POP || st == S_JUMPIN || st == S_DIVE;
+        boolean show = st != S_IN && st != S_HELLO && (walk != null || staged);
+        if (show) { if (staged && stage != null) { scv.begin(c); stage.render(scv); } else drawFriend(c); }
+        boolean hot = st == S_HELD || st == S_FALL || st == S_POP || st == S_JUMPIN || st == S_DIVE || (staged && stage != null && stage.interactive());
         // s566: 나와 있는 동안은 화면 박자마다(120Hz 화면이면 1초에 120번) 그린다 · 주사율도 끝까지 올린다(2초마다 다시 — 인사가 끝나며 내려가도 되살린다). 상자 안에 있으면 4번만.
         boolean wantHi = show || hot;
         if (wantHi != hiOn || (wantHi && now - hiAt > 2)) { hiOn = wantHi; hiAt = now; hooks.hiRate(wantHi); }
@@ -314,7 +397,29 @@ final class HomeFriend extends View {
 
     // ───────── 손가락 ─────────
     @Override public boolean onTouchEvent(MotionEvent e) {
-        if (!running || walk == null) return false;
+        if (!running) return false;
+        if (staged && stage != null) {                                                           // s568: 상자와 같은 손가락 처리(SceneCore.down/move/up — 꾹 .38초 잡기 · 놓기 연출)
+            float ex = e.getX() / dp, ey = e.getY() / dp;
+            switch (e.getActionMasked()) {
+                case MotionEvent.ACTION_DOWN:
+                    if (st != S_ROAM || !stage.down(ex, ey)) return false;                         // 친구 밖은 아래 홈 화면이 받는다
+                    downOn = true; moved = false; downX = e.getX(); downY = e.getY(); downT = clock();
+                    if (getParent() != null) getParent().requestDisallowInterceptTouchEvent(true);
+                    return true;
+                case MotionEvent.ACTION_MOVE:
+                    if (Math.hypot(e.getX() - downX, e.getY() - downY) > 10f * dp) moved = true;
+                    stage.move(ex, ey); return true;
+                case MotionEvent.ACTION_UP: {
+                    boolean held = stage.isHeld();
+                    stage.up();
+                    if (!held && downOn && !moved && clock() - downT < SceneCore.LONGPRESS) hooks.openChat(friendName());
+                    downOn = false; return true;
+                }
+                case MotionEvent.ACTION_CANCEL: stage.cancel(); downOn = false; return true;
+            }
+            return true;
+        }
+        if (walk == null) return false;
         switch (e.getActionMasked()) {
             case MotionEvent.ACTION_DOWN:
                 if (st != S_ROAM || !hit.contains(e.getX(), e.getY())) return false;      // 친구 밖은 아래 홈 화면이 받는다
