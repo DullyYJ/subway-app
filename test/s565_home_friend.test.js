@@ -1,0 +1,36 @@
+// s565 (YJ 2026-12-24 "홈 화면에서도 길동무 대화 상대로 선택되어 있는 친구만 애니메이션에서 나와서 홈 화면을 돌아다니고 말풍선으로 말을 걸고 놀다가
+//   다시 애니메이션으로 들어가 … 잡고 놓으면 같은 반응 · 밖으로 나온 친구는 박스 안에서 안 보이게 · 꾹 눌러 다 같이 모일 때는 박스로 들어갔다 다시 혼자 나와")
+const fs = require('fs'), os = require('os'), path = require('path'), { spawnSync } = require('child_process');
+let pass = 0, fail = 0;
+const ok = (c, m) => { if (c) pass++; else { fail++; console.log('  FAIL ' + m); } };
+const R = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
+const hf = R('native', 'shell', 'HomeFriend.java'), core = R('native', 'shell', 'SceneCore.java'), sv = R('native', 'shell', 'ScreenView.java'), a = R('native', 'shell', 'ShellActivity.java');
+// 상자(SceneCore)
+ok(/!cand\.equals\(outId\) && SceneModel\.D3\.containsKey\(cand\)/.test(core), '나가 있는 친구는 상자에 새로 나오지 않는다');
+ok(/public double\[\] popOut\(String id\)/.test(core) && /public boolean popIn\(String id, double xdp\)/.test(core), '상자에서 꺼내기 · 돌려놓기');
+ok(/if \(id\.equals\(outId\)\) \{ a\.x = sx; a\.st = "hop"; outId = null;/.test(core) && /h\.queueAt\.add\(380\.0\)/.test(core), '모두 모이는 인사: 나가 있던 친구를 제자리로 불러들인다');
+// 홈 화면 연결
+ok(/public float\[\] sceneBoxDp\(\)/.test(sv) && /public SceneCore sceneCore\(\)/.test(sv), 'ScreenView: 상자 자리 · 장면');
+ok(/"home"\.equals\(ShellCore\.currentTab\(store\)\)/.test(a) && /homeFr\.setFriend\(FriendCore\.pick\(store\.get\(FriendCore\.K_CUR, ""\)/.test(a), '홈에서만 · 고른 대화 상대 친구');
+ok(/if \(homeFr != null\) homeFr\.setRunning\(false\);/.test(a) && /friendWalkerSync\(\); homeFriendSync\(\);/.test(a), '앱이 뒤로 가면 상자로 돌려보내고 멈춤 · 탭이 바뀌면 다시 맞춘다');
+ok(/FriendActivity\.open\(ShellActivity\.this, name\)/.test(a) && /body\.setTranslationX\(px\)/.test(a), '누르면 친구 대화 · 뽀푸 착지는 홈 화면이 흔들린다');
+// 밖의 친구
+ok(/core\.popOut\(id\)/.test(hf) && /core\.popIn\(id,/.test(hf), '나올 때 상자에서 빼고 · 들어갈 때 상자에 넣는다');
+ok(/if \(hello && isOut\(\) && st != S_DIVE && st != S_HELD\) dive\(box\);/.test(hf) && /if \(!hello\) \{ st = S_IN; nextOut = now \+ 1\.5; \}/.test(hf), '인사가 시작되면 상자로 쏙 · 끝나면 혼자 다시 나온다');
+ok(/landK = T != null && T\.land != null \? T\.land : "";/.test(hf) && /HomeFriendCore\.react\(landK/.test(hf) && /haptic\(HomeFriendCore\.haptic\(landK\)\)/.test(hf), '놓으면 엔진이 정한 친구별 착지 연출 · 같은 진동');
+ok(/Math\.round\(SceneCore\.LONGPRESS \* 1000\)/.test(hf) && /haptic\("grab"\)/.test(hf), '상자와 같은 꾹 누름(.38초)으로 잡는다');
+ok(/T\.say\.values\(\)/.test(hf) && /FriendCore\.hi\(fi\)/.test(hf), '말풍선: 엔진이 준 친구 대사 · 첫인사');
+ok(/if \(st != S_ROAM \|\| !hit\.contains\(e\.getX\(\), e\.getY\(\)\)\) return false;/.test(hf), '친구 밖 손가락은 홈 화면이 받는다');
+ok(/boolean show = st != S_IN && st != S_HELLO && walk != null;/.test(hf), '상자 안에 있을 때는 밖에 그리지 않는다');
+ok(!/Toast/.test(hf), '아래 토스트 없음');
+// JVM: 착지 연출 계산
+const out = fs.mkdtempSync(path.join(os.tmpdir(), 'hf-'));
+const N = (n) => path.join(__dirname, '..', 'native', 'shell', n);
+let r = spawnSync('javac', ['-encoding', 'UTF-8', '-d', out, N('HomeFriendCore.java'), N('SceneHaptics.java'), path.join(__dirname, 'java', 'HomeFriendJvmTest.java')], { encoding: 'utf8', env: Object.assign({}, process.env, { JAVA_TOOL_OPTIONS: '' }) });
+ok(r.status === 0, 'HomeFriendJvmTest 컴파일 ' + (r.stderr || '').slice(0, 300));
+if (r.status === 0) {
+  r = spawnSync('java', ['-Dfile.encoding=UTF-8', '-Dstdout.encoding=UTF-8', '-cp', out, 'com.dullyyj.subway.HomeFriendJvmTest'], { encoding: 'utf8', env: Object.assign({}, process.env, { JAVA_TOOL_OPTIONS: '' }) });
+  ok(r.status === 0 && /ALL OK/.test(r.stdout), 'HomeFriendJvmTest ' + (r.stdout || '').split('\n').filter((l) => /^FAIL/.test(l)).join(' / '));
+}
+console.log(pass + ' 통과 / ' + fail + ' 실패');
+if (fail) process.exit(1);
