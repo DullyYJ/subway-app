@@ -2613,7 +2613,10 @@ public class ShellActivity extends Activity {
                 walker.setFriend(FriendCore.pick(store.get(FriendCore.K_CUR, ""), System.currentTimeMillis()));
                 float foot = root.getHeight();
                 if (tabs != null && tabs.getHeight() > 0) { int[] tl = new int[2], rl = new int[2]; tabs.getLocationInWindow(tl); root.getLocationInWindow(rl); foot = tl[1] - rl[1]; }
-                walker.setBand(foot - 74f * dpr);                                       // 입력줄(약 74dp) 바로 위
+                int[] rl0 = new int[2]; root.getLocationInWindow(rl0);
+                int sbh = 0; int sbr = getResources().getIdentifier("status_bar_height", "dimen", "android"); if (sbr > 0) sbh = getResources().getDimensionPixelSize(sbr);
+                float topPx = Math.max(0f, sbh - rl0[1]) + 64f * dpr;         // s562: 화면 전체 — 상태줄 아래 ~ 입력줄 위
+                walker.setArea(topPx, foot - 74f * dpr);                                 // 입력줄(약 74dp) 바로 위까지
             }
             walker.setRunning(show);
         } catch (Throwable ignored) { }

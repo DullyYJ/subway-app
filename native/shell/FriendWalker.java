@@ -15,8 +15,9 @@ import java.io.InputStream;
 /**
  * 실시간소통 화면 위를 돌아다니는 길동무 친구 (s561 · YJ 2026-12-24 "실시간 소통 화면에서 내가 고른 길동무 친구가 화면을 돌아다니게 해줘.
  * 길동무친구를 누르면 길동무친구 대화 화면이 나오는 거야").
- *   · 고른 친구(FriendCore.K_CUR · 없으면 날마다 돌아가며)의 걷기 시트(chars3d/<id>.webp, 4×4 = 16칸)로 입력줄 바로 위 띠를 걸어 다닌다.
- *     가다가 잠깐 앉아 쉬고(자세 시트 첫 칸) 방향을 바꾼다. 움직임은 시각으로만 정해진다(난수 없음).
+ *   · 고른 친구(FriendCore.K_CUR · 없으면 날마다 돌아가며)의 걷기 시트(chars3d/<id>.webp, 4×4 = 16칸)로 걸어 다닌다.
+ *   · s562 (YJ "아니 그냥 친구가 실시간소통 화면 전체를 돌아다니게 해줘"): 입력줄 위 띠가 아니라 화면 전체(위 상태줄 아래 ~ 입력줄 위)를
+ *     이곳저곳 걸어 다닌다. 다음 갈 곳은 번호 k 로만 정해지고(point(k) · 난수 없음), 닿으면 잠깐 앉아 쉬었다(자세 시트 첫 칸) 다음 곳으로 간다.
  *   · 캐릭터를 누르면 친구 대화 화면(FriendActivity). 캐릭터 밖을 누르면 아래 화면이 그대로 받는다(이 뷰는 터치를 가져가지 않는다).
  *   · 화면에 안 보이거나 앱이 뒤로 가면 그리기를 멈춘다(ShellActivity 가 setRunning).
  */
@@ -32,7 +33,12 @@ final class FriendWalker extends View {
     private final Rect src = new Rect();
     private final RectF dst = new RectF(), hit = new RectF();
     private Runnable onTap;
-    private float bandBottom;          // 캐릭터 발이 닿는 높이(뷰 안 y, px)
+    private float bandBottom;          // 발이 내려갈 수 있는 가장 아래(뷰 안 y, px) — 입력줄 바로 위
+    private float areaTop;             // 발이 올라갈 수 있는 가장 위(뷰 안 y, px)
+    // 지금 걷는 구간: from → to (0~1 비율), 걷기 끝 시각 · 쉬기 끝 시각(t0 기준 ms)
+    private int seg = -1;
+    private float fu, fv, tu, tv;
+    private long segStart, walkEnd, restEnd;
 
     FriendWalker(Context c) {
         super(c);
@@ -44,6 +50,8 @@ final class FriendWalker extends View {
     void setOnTap(Runnable r) { onTap = r; }
     /** 발 높이(이 뷰 위에서부터 px). 입력줄 바로 위. */
     void setBand(float bottomPx) { bandBottom = bottomPx; invalidate(); }
+    /** 돌아다닐 범위(발 높이 기준, 이 뷰 위에서부터 px): 위 ~ 아래. */
+    void setArea(float topPx, float bottomPx) { areaTop = topPx; bandBottom = bottomPx; invalidate(); }
     String friendName() { return fi >= 0 ? FriendCore.NAMES[fi] : ""; }
 
     /** 고른 친구가 바뀌었으면 시트를 다시 읽는다(뒤 스레드). */
@@ -55,7 +63,7 @@ final class FriendWalker extends View {
         new Thread(new Runnable() {
             @Override public void run() {
                 final Bitmap w = load(want), s = load(want + "_pose");
-                post(new Runnable() { @Override public void run() { if (want.equals(id)) { walk = w; sit = s; t0 = 0; invalidate(); } } });
+                post(new Runnable() { @Override public void run() { if (want.equals(id)) { walk = w; sit = s; t0 = 0; seg = -1; invalidate(); } } });
             }
         }, "fr-walker").start();
     }
@@ -74,42 +82,67 @@ final class FriendWalker extends View {
         if (running == on) return;
         running = on;
         setVisibility(on ? VISIBLE : GONE);
-        if (on) { t0 = 0; postInvalidateOnAnimation(); }
+        if (on) { t0 = 0; seg = -1; postInvalidateOnAnimation(); }
     }
 
-    // ── 움직임(시각으로만): 한 주기 = 걷기 → 앉아 쉬기 → 반대로 걷기 → 쉬기 ──
-    static final long WALK_MS = 7000L, REST_MS = 2600L, CYCLE = 2 * (WALK_MS + REST_MS);
-    /** u = 0~1 의 가로 위치 · dir = +1 오른쪽 / -1 왼쪽 · rest = 쉬는 중. */
-    static float[] pose(long ms) {
-        long t = ms % CYCLE;
-        if (t < WALK_MS) return new float[] { t / (float) WALK_MS, 1f, 0f };
-        if (t < WALK_MS + REST_MS) return new float[] { 1f, 1f, 1f };
-        long t2 = t - WALK_MS - REST_MS;
-        if (t2 < WALK_MS) return new float[] { 1f - t2 / (float) WALK_MS, -1f, 0f };
-        return new float[] { 0f, -1f, 1f };
+    // ── 움직임: 번호 k 마다 갈 곳(0~1 비율)이 정해져 있다(난수 없음). 걸어서 닿으면 잠깐 앉아 쉰다. ──
+    static final float SPEED_DP = 60f;            // 걷는 빠르기(dp/초)
+    /** k 번째 갈 곳 {u, v} (0~1). 바로 앞 곳과 너무 가깝지 않게 반대쪽으로 민다. */
+    static float[] point(int k) {
+        float u = frac(k * 0.6180339f + 0.13f), v = frac(k * 0.7548777f + 0.41f);
+        if (k > 0) {
+            float[] p = { frac((k - 1) * 0.6180339f + 0.13f), frac((k - 1) * 0.7548777f + 0.41f) };
+            if (Math.abs(u - p[0]) + Math.abs(v - p[1]) < 0.35f) { u = frac(u + 0.5f); }
+        }
+        return new float[] { u, v };
     }
+    /** k 번째 곳에서 쉬는 시간(ms): 1.2 · 2.1 · 3.0초가 돌아가며. */
+    static long restMs(int k) { return 1200L + (k % 3) * 900L; }
+    private static float frac(float x) { return x - (float) Math.floor(x); }
 
     @Override protected void onDraw(Canvas c) {
         if (!running || walk == null) return;
         long now = android.os.SystemClock.uptimeMillis();
         if (t0 == 0) t0 = now;
         long ms = now - t0;
-        float[] ps = pose(ms);
-        boolean rest = ps[2] > 0.5f && sit != null;
+        float size = 76f * dp, w = getWidth(), margin = 10f * dp;
+        float bottom = bandBottom > 0 ? bandBottom : getHeight();
+        float top = Math.min(bottom - size * 0.5f, Math.max(areaTop, size + margin));
+        float spanX = Math.max(1f, w - size - 2 * margin), spanY = Math.max(1f, bottom - top);
+        if (seg < 0) {                                         // 처음: 시각에 맞춰 시작 번호를 고르고 그 자리에서 출발
+            seg = (int) ((System.currentTimeMillis() / 20000L) % 1000L);
+            float[] p0 = point(seg); fu = p0[0]; fv = p0[1];
+            float[] p1 = point(seg + 1); tu = p1[0]; tv = p1[1];
+            segStart = ms; walkEnd = ms + walkMs(fu, fv, tu, tv, spanX, spanY); restEnd = walkEnd + restMs(seg + 1);
+        }
+        while (ms >= restEnd) {                                 // 쉬기가 끝나면 다음 곳으로
+            seg++;
+            fu = tu; fv = tv;
+            float[] p = point(seg + 1); tu = p[0]; tv = p[1];
+            segStart = restEnd; walkEnd = segStart + walkMs(fu, fv, tu, tv, spanX, spanY); restEnd = walkEnd + restMs(seg + 1);
+        }
+        boolean resting = ms >= walkEnd;
+        float f = resting ? 1f : (ms - segStart) / (float) Math.max(1L, walkEnd - segStart);
+        float u = fu + (tu - fu) * f, v = fv + (tv - fv) * f;
+        boolean left = tu < fu;
+        boolean rest = resting && sit != null;
         Bitmap b = rest ? sit : walk;
         int cols = 4, rows = rest ? 2 : 4;
         int cw = b.getWidth() / cols, ch = b.getHeight() / rows;
         int idx = rest ? 0 : (int) ((ms / 70L) % 16L);
         src.set((idx % cols) * cw, (idx / cols) * ch, (idx % cols) * cw + cw, (idx / cols) * ch + ch);
-        float size = 76f * dp, w = getWidth(), margin = 10f * dp;
-        float x = margin + ps[0] * Math.max(1f, w - size - 2 * margin);
-        float foot = bandBottom > 0 ? bandBottom : getHeight();
+        float x = margin + u * spanX;
+        float foot = top + v * spanY;
         dst.set(x, foot - size, x + size, foot);
         hit.set(dst.left + size * 0.15f, dst.top + size * 0.2f, dst.right - size * 0.15f, dst.bottom);
         c.drawOval(x + size * 0.25f, foot - 6f * dp, x + size * 0.75f, foot + 1f * dp, shadow);
-        if (ps[1] < 0) { c.save(); c.scale(-1f, 1f, dst.centerX(), dst.centerY()); c.drawBitmap(b, src, dst, paint); c.restore(); }
+        if (left) { c.save(); c.scale(-1f, 1f, dst.centerX(), dst.centerY()); c.drawBitmap(b, src, dst, paint); c.restore(); }
         else c.drawBitmap(b, src, dst, paint);
         postInvalidateDelayed(45L);
+    }
+    private long walkMs(float au, float av, float bu, float bv, float spanX, float spanY) {
+        double dx = (bu - au) * spanX, dy = (bv - av) * spanY;
+        return Math.max(1500L, (long) (Math.sqrt(dx * dx + dy * dy) / (SPEED_DP * dp) * 1000.0));
     }
 
     /** 캐릭터를 누를 때만 받는다 — 그 밖은 false 를 돌려 아래 화면이 받게 한다. */
