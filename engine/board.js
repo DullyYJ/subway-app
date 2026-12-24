@@ -116,12 +116,15 @@ function brdPid(p, used) {
 var BRD_FRIENDS = ['히푸', '챙', '둘숑', '두덩', '죽순', '러블', '뽀푸', '독슐'];
 function brdFriend(nick) { return BRD_FRIENDS.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
 function brdNick(nick) { return brdFriend(nick) ? String(nick).trim() + ' · 길동무 친구' : nick; }
+// s563 (YJ 2026-12-24 "게시판 닉네임도 다시 복귀해줘"): 서버 글은 다시 예전 닉네임으로 나온다 — 그 글엔 지어낸 조회수(0)를 보이지 않는다.
+var BRD_LEGACY = ['회식거절마스터', '지하철덕후', '지하철폐인', '대학원노예', '출근지옥러', '자취N년차', '삼성역출퇴근', '판교셔틀버스', '여의도금융맨', '구로공단아재', '성수동힙스터', '칼퇴요정', '월급루팡꿈나무', '환승의달인', '급행만타는사람', '막차의전설', '첫차타는사람', '9호선생존자', '점심메뉴고민중', '퇴사각재는중', '신입사원1일차', '부장님피하기달인', '재택희망자', '야근수당러버', '주말출근싫어', '불금기다림', '카페인수혈중', '다이어트내일부터', '운동간다말만', '집이최고야'];
+function brdLegacy(nick) { return BRD_LEGACY.indexOf(String(nick == null ? '' : nick).trim()) >= 0; }
 function brdPostNode(p, pid, f, now) {
   var hide = (!p.cat || p.cat === '잡담' || p.cat === '일상');      // 잡담·빈 분류는 딱지 숨김(게시판은 딱지 없이 제목만)
   var cnt = Math.max(p.srv, p.cmts.length);
   var parts = [];                                                 // 웹 .dc-post-meta: 닉네임 · (⏳ 전송 대기) · 시간 · 👁 조회 · 💬 댓글 — 점(·)은 앱이 border2 색으로 그린다
   if (p.pending) parts.push('⏳ 전송 대기');
-  parts.push(brdAgo(p.time, now)); if (!brdFriend(p.nick)) parts.push('👁 ' + p.views);
+  parts.push(brdAgo(p.time, now)); if (!brdFriend(p.nick) && !(brdLegacy(p.nick) && !(p.views > 0))) parts.push('👁 ' + p.views);
   var kids = [];
   var body = String(p.body || '').replace(/\n{2,}/g, '\n').trim();
   if (body) kids.push({ t: 'text', s: body, size: 13, lh: 1.8, pad: [0, 0, 0, 12] });
