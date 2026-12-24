@@ -26,12 +26,13 @@ ok(!/Toast/.test(hf), '아래 토스트 없음');
 // s566 (YJ "프사도 각 캐릭터들이 원 안에서 움직이게 · 화면으로 나온 친구들의 움직임 프레임이 너무 끊겨 120프레임으로")
 const ff = R('native', 'shell', 'FriendFace.java'), fa = R('native', 'shell', 'FriendActivity.java'), fw = R('native', 'shell', 'FriendWalker.java');
 ok((fa.match(/new FriendFace\(this, /g) || []).length === 2 && !/new ImageView/.test(fa), '친구 고르기 줄 · 말풍선 옆 프로필 모두 움직이는 얼굴');
-ok(/if \(isShown\(\) && getWindowVisibility\(\) == VISIBLE\) postInvalidateDelayed/.test(ff), '프로필: 안 보이면 다시 그리지 않는다');
+ok(/if \(isShown\(\) && getWindowVisibility\(\) == VISIBLE\) \{ if \(face != null\) postInvalidateOnAnimation\(\)/.test(ff), '프로필: 안 보이면 다시 그리지 않는다');
 ok(/if \(wantHi\) postInvalidateOnAnimation\(\); else postInvalidateDelayed\(250L\);/.test(hf) && /hooks\.hiRate\(wantHi\)/.test(hf) && /private void winHiRate\(boolean on\)/.test(a) && /public void hiRate\(boolean on\) \{ hiHome = on; applyHi\(\); \}/.test(a), '홈으로 나온 친구: 화면 박자마다 그리고 주사율을 끝까지(120Hz)');
 ok(/\(int\) \(\(now \* fps\(\)\) % 16\)/.test(hf) && /postInvalidateOnAnimation\(\);\s+\/\/ s566/.test(fw), '걷는 빠르기는 상자 안과 같은 친구별 fps · 실시간소통 친구도 화면 박자마다');
 // s567 (YJ "실시간 소통도 주사율 120프레임으로 올리고, 원 안에 있는 길동무 친구들은 얼굴을 보여 주되, 살아 있는 것처럼")
 ok(/hiWalk = show; applyHi\(\);/.test(a) && /private void applyHi\(\) \{ winHiRate\(hiHome \|\| hiWalk\); \}/.test(a) && /hiWalk = false; hiHome = false; applyHi\(\);/.test(a), '실시간소통 친구가 보이는 동안도 120Hz · 앱이 뒤로 가면 원래대로');
-ok(/FriendCore\.faceCrop\(px, cw, ch\)/.test(ff) && /FriendCore\.lifeAt\(/.test(ff) && /Chars\.file\(id \+ "_pose"\)/.test(ff), '프로필: 웃는 자세에서 얼굴만 잘라 · 숨쉬기 · 갸웃 · 두리번 · 폴짝');
+ok(/Chars\.file\(id\) \+ "\.webp"/.test(ff) && /FriendCore\.WALK_FACE\[fi\]/.test(ff) && /fs\[FriendCore\.idleFrame\(life, fps\)\]/.test(ff) && !/exprBlend|_pose/.test(ff), 's571 프로필: 상자와 같은 걷기 시트 16칸에서 얼굴만 잘라 끊김 없이 돌린다(자세 칸 바꿔 끼우기 없음)');
+ok(/postInvalidateOnAnimation\(\)/.test(ff) && /new BitmapFactory\.Options\(\)\);/.test(ff), '프로필: 화면 박자마다 · 원본 화질');
 // s568 (YJ "캐릭터들이 꾸며져 있으면 똑같이 반영하고 잡았다가 두는 모션도 박스 내부랑 똑같이")
 ok(/stage\.startBare\(core\.last\(\), getWidth\(\) \/ dp, getHeight\(\) \/ dp, dp, core\.scale\(\)/.test(hf) && /new SceneCore\(h, scv,/.test(hf), '홈 화면 무대: 상자와 같은 SceneCore · 같은 배율 · 같은 시트 창구');
 ok(/if \(st != S_ROAM \|\| !stage\.down\(ex, ey\)\) return false;/.test(hf) && /stage\.move\(ex, ey\)/.test(hf) && /stage\.up\(\);/.test(hf), '무대: 상자와 같은 손가락 처리(꾹 잡기 · 놓기 연출)');
