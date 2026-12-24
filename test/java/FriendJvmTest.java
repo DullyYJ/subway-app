@@ -120,6 +120,16 @@ public final class FriendJvmTest {
             }
             ok(seen[1] && seen[2] && seen[3] && seen[4], "s573 표정 4가지가 모두 나온다(웃음 · 눈 감음 · 입 벌려 웃음 · 찡긋)");
             ok(fracOk, "s573 다음 칸 겹침은 0~1 · 표정 동안은 멈춤");
+            // s577: 미리 본 표정(peek)이 실제로 시작한 표정 · 걷기 칸과 맞는다 → 고화질 칸을 미리 읽어 둘 수 있다
+            {
+                FriendCore.FaceLife pl = new FriendCore.FaceLife(5, 15); int hit = 0, tot = 0, pe0 = 0; int[] pk = null;
+                for (double t = 0; t < 240; t += 1 / 120.0) {
+                    int[] q = pl.peek(t); double[] v = pl.step(t); int e = (int) v[1];
+                    if (e != 0 && pe0 == 0 && pk != null) { tot++; if (pk[0] == e && pk[1] == (int) v[0]) hit++; }
+                    pe0 = e; pk = q;
+                }
+                ok(tot >= 20 && hit >= tot * 0.9, "s577 미리 본 표정 · 칸 적중 " + hit + "/" + tot);
+            }
             FriendCore.FaceLife fa1 = new FriendCore.FaceLife(9, 15), fa2 = new FriendCore.FaceLife(9, 15); boolean fsame = true;
             for (double t = 0; t < 30; t += .05) if (!Arrays.equals(fa1.step(t), fa2.step(t))) fsame = false;
             ok(fsame, "씨앗이 같으면 늘 같다(시험 가능)");
