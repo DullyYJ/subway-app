@@ -89,6 +89,7 @@ public final class SceneCore {
         double pinX = Double.NaN, altSave, altStart, fy0, vy, airT, lookUntil, boost;
         boolean feetScale; double heart; String fearK = "";     // s354: feetScale — 늘어나는 몸이 발(공중이면 떠 있는 발)을 기준으로 커진다 · heart — 몸이 하트로 바뀐 정도(0~1) · fearK — 놀란 까닭(flee 문구)
         int sl; double slU, fade = 1;     // s415 뽀푸 별빛: sl 0 없음 · 1 감싸는 별빛(낙하) · 2 흩어짐 · 3 다시 모임 · 4 여운 / slU 진행(1·3·4 는 0~1, 2 는 0~1) / fade 몸 투명도
+        boolean dropFx;     // s579: 놓은 뒤 연출 중(끝나야 앱이 다시 걷게 한다)
         boolean flyPin;     // s568: 홈 화면 무대에서 상자와 오가는 포물선 비행 중(앱이 자리를 정한다 — 스스로 움직이지 않는다)
         int cell = -1; String sk, chain;     // cell: 전용 동작 시트(<id>_act 4×4) 칸, -1 이면 안 씀 · sk: 걷기 시트 대신 쓸 시트 열쇠(대나무 없는 죽순이 juksun_nb) · chain: 지금 동작이 끝나면 이어서 할 동작
     }
@@ -476,7 +477,7 @@ public final class SceneCore {
         Pend P = PEND; PEND = null; if (P == null || P.a == null || P.a.dead || !actors.contains(P.a) || rideLike()) return;
         Actor a = P.a; double zc = zy(a.z);
         DRAG = new Drag(); DRAG.a = a; DRAG.fx = a.x; DRAG.fy = zc; DRAG.px = a.x; DRAG.py = zc;
-        a.prevSt = a.st; a.act = null; a.pr = null; a.cut = Double.NaN; a.stk = null; a.cell = -1; a.sk = null; a.chain = null; dropBams(a); a.sx = a.sy = 1; a.ox = 0; a.pvx = a.pvy = 0; a.afterEmerge = null; a.feetScale = false; a.heart = 0; a.sl = 0; a.fade = 1; a.held = true; a.st = "held"; a.altSave = Math.min(a.alt, 24); a.alt = 0; a.bub = ""; a.vis = true; a.vy = 0;
+        a.prevSt = a.st; a.act = null; a.pr = null; a.cut = Double.NaN; a.stk = null; a.cell = -1; a.sk = null; a.chain = null; dropBams(a); a.sx = a.sy = 1; a.ox = 0; a.pvx = a.pvy = 0; a.afterEmerge = null; a.feetScale = false; a.heart = 0; a.sl = 0; a.fade = 1; a.held = true; a.flyPin = false; a.pose = -1; a.st = "held"; a.altSave = Math.min(a.alt, 24); a.alt = 0; a.bub = ""; a.vis = true; a.vy = 0;
         tHaptic("grab"); try { host.held(); } catch (RuntimeException e) { /* 무시 */ }
         addPart("puff", a.x, zy(a.z) - 2, 3);
     }
@@ -499,7 +500,7 @@ public final class SceneCore {
     String landOf(Actor a) { SceneModel.Traits T = res != null ? res.traits.get(a.id) : null; return T != null ? T.land : ""; }
     void releaseActor(Actor a) {
         double h = HH(a), H0y = Math.max(0, -a.y), gg = 560;
-        a.held = false; a.pinned = true; a.pinX = a.x; a.lastBounce = false; a.landK = landOf(a); a.t0 = t; a.fy0 = a.y; a.vy = 0; a.sx = a.sy = 1;
+        a.held = false; a.dropFx = true; a.pinned = true; a.pinX = a.x; a.lastBounce = false; a.landK = landOf(a); a.t0 = t; a.fy0 = a.y; a.vy = 0; a.sx = a.sy = 1;
         a.feetScale = false; a.heart = 0; a.sl = 0; a.fade = 1;
         tHaptic("release"); hotUntil = t + hotFor(a.landK);
         // s354 (YJ: 떨어뜨릴 때 친구마다 다른 연출): 엔진의 land 값이 연출 갈래를 정한다 — cotton 둘숑(풍선) · pose 뽀푸(지진 착지) · dig 두덩(땅속 이동) · flip 러블(3회전) · fly 독슐(친구 납치 비행) · puddle 챙챙(꼬리 헬리콥터) · tumble 쮸르 · hose 베비히포
@@ -1632,7 +1633,7 @@ public final class SceneCore {
         for (int i = 0; i < actors.size(); i++) {
             Actor a = actors.get(i); if (a.hidden) continue;
             if (a.held) { heldStep(a, dt); continue; }
-            if (a.flyPin) { a.fr += dt * a.D.fps; continue; }
+            if (a.flyPin) { if (a.pose < 0) a.fr += dt * a.D.fps; if (!a.bub.isEmpty() && t > a.bubUntil) a.bub = ""; continue; }      // s579: 앱이 걷게 하는 동안도 말풍선은 제때 사라진다
             if (a.st.equals("hidden")) continue;
             if (a.leaving) { a.leaving = false; a.life = 1e9; }
             a.life = 1e9;
@@ -1675,8 +1676,33 @@ public final class SceneCore {
     /** 포물선 비행 중인 친구를 발 자리(dp)로 옮긴다(깊이는 그대로 — 높이만 a.y 로). */
     public void bareFly(String id, double xdp, double feetDp) {
         Actor a = bareGet(id); if (a == null) return;
-        a.flyPin = true; a.x = xdp / k; a.y = feetDp / k - zy(a.z); a.tx = a.x;
+        a.flyPin = true; a.pose = -1; a.x = xdp / k; a.y = feetDp / k - zy(a.z); a.tx = a.x;
     }
+    // s579 (YJ "홈에서 캐릭터가 나오면 실시간소통처럼 화면에 돌아다니게 해줘. 홈의 애니메이션을 쓰지 말고 밖으로 나온 친구는 개별 액션"):
+    //   나온 친구는 무대 AI(장면 동작) 대신 앱(HomeFriend)이 정한 길로 홈 화면 전체를 걷고 쉰다 — 실시간소통 친구와 같은 걸음.
+    //   크기는 한 깊이(z)로 맞춰 어디서나 같고, 잡기 · 놓기 반응(옷 · 하트 변신 …)은 그대로 무대가 맡는다.
+    /** 앱이 정한 자리(발 dp)에 걷거나(rest=false) 앉아 쉰다(자세 시트 첫 칸). z 쪽으로 크기를 부드럽게 맞춘다. */
+    public void bareWalk(String id, double xdp, double feetDp, int dir, boolean rest, double z) {
+        Actor a = bareGet(id); if (a == null || a.held) return;
+        if (!a.flyPin) { if (a.act != null) dropBams(a); a.pr = null; a.cut = Double.NaN; a.sx = a.sy = 1; a.ox = 0; a.pvx = a.pvy = 0; a.ang = 0; a.stk = null; a.feetScale = false; a.heart = 0; a.sl = 0; a.fade = 1; a.alt = 0; a.cell = -1; a.sk = null; a.chain = null; }   // 무대 AI 동작을 접고(남은 소품 · 변형 정리)
+        a.flyPin = true; a.pinned = false; a.st = "walk"; a.act = null; a.onArrive = null;
+        if (!Double.isNaN(z)) a.z += (z - a.z) * .08;
+        a.x = xdp / k; a.y = feetDp / k - zy(a.z); a.tx = a.x; a.tz = a.z; a.dir = dir < 0 ? -1 : 1; a.pose = rest ? 0 : -1;
+    }
+    /** 앱이 다시 길을 정해도 되나(잡힘 · 떨어짐 · 놓기 반응 · 폴짝이 다 끝났나). */
+    public boolean bareCalm(String id) {
+        Actor a = bareGet(id); if (a == null) return false;
+        if (a.flyPin) return true;
+        if (a.held || a.st.equals("fall") || a.st.equals("hop") || a.st.equals("emerge") || a.st.equals("held") || (DRAG != null && DRAG.a == a) || (PEND != null && PEND.a == a)) return false;
+        if (a.dropFx) {                                                                          // 놓은 뒤 연출(하트 변신 · 하늘 한 바퀴 …)은 끝까지 본다
+            boolean plain = (a.st.equals("walk") || a.st.equals("stand") || a.st.equals("rest")) && a.act == null && !bigAct(a) && a.heart <= 0 && a.sl == 0 && a.fade >= 1 && a.alt <= 0.5;
+            if (plain) a.dropFx = false;
+            return plain;
+        }
+        return true;                                                                              // 무대 AI 가 스스로 고른 걷기 · 동작은 앱 걸음이 바로 대신한다
+    }
+    /** 지금 깊이(0~1) — 앱이 걷는 크기를 정할 때. */
+    public double bareDepth(String id) { Actor a = bareGet(id); return a == null ? Double.NaN : a.z; }
     /** 비행을 끝내고 그 자리에 내려앉는다(폴짝). */
     public void bareLand(String id) {
         Actor a = bareGet(id); if (a == null) return;
@@ -1689,7 +1715,7 @@ public final class SceneCore {
         return new double[] { a.x * k, (zy(a.z) + a.y - a.alt * zz) * k, a.w * zz * k, a.dir, busy ? 1 : 0 };
     }
     public void bareRemove(String id) { Actor a = bareGet(id); if (a == null) return; if (DRAG != null && DRAG.a == a) DRAG = null; if (PEND != null && PEND.a == a) PEND = null; dropBams(a); actors.remove(a); }
-    public void bareSay(String id, String text, double sec) { Actor a = bareGet(id); if (a != null && !a.held && !a.flyPin) say(a, text, sec); }
+    public void bareSay(String id, String text, double sec) { Actor a = bareGet(id); if (a != null && !a.held) say(a, text, sec); }
     /** 상자 장면의 배율(앱이 무대를 같은 크기로 만든다). */
     public double scale() { return k; }
 

@@ -121,6 +121,38 @@ final class HomeFriend extends View {
         if (stage != null) stage.bareRemove(id);
         staged = false; backIn(false);
     }
+    // ───────── s579 (YJ "홈에서 캐릭터가 나오면 실시간소통처럼 화면에 돌아다니게 해줘. 홈의 애니메이션을 쓰지 말고 밖으로 나온 친구는 개별 액션") ─────────
+    //   나온 친구는 무대 AI(상자 장면의 걷기 · 동작)를 쓰지 않는다. 실시간소통 친구(FriendWalker)와 같은 방법으로 홈 화면 전체에서
+    //   다음 갈 곳(FriendWalker.point)으로 걸어가 잠깐 앉아 쉬고(자세 시트 첫 칸) 또 다른 곳으로 간다. 잡기 · 놓기 반응이 끝나면 그 자리에서 다시 걷는다.
+    private boolean pinned;
+    private int wseg = -1;
+    private float wfx, wfy, wtx, wty;
+    private double wStart, wEnd, wRestEnd, walkZ = Double.NaN;
+    private void nextLeg(float x0, float y0) {
+        if (wseg < 0) wseg = (int) ((System.currentTimeMillis() / 20000L) % 1000L);
+        wseg++;
+        float[] p = FriendWalker.point(wseg);
+        float m = size * .6f, top = areaTop + size, bot = Math.max(top + 1f, areaBottom);
+        wfx = x0; wfy = y0;
+        wtx = clampX(m + p[0] * Math.max(1f, getWidth() - 2 * m)); wty = clampY(top + p[1] * (bot - top));
+        double d = Math.hypot(wtx - wfx, wty - wfy) / (FriendWalker.SPEED_DP * dp);
+        wStart = now; wEnd = now + Math.max(1.5, d); wRestEnd = wEnd + FriendWalker.restMs(wseg) / 1000.0;
+    }
+    private void roamWalk(double[] inf) {
+        if (inf == null) return;
+        if (stage.isHeld() || stage.isPending()) { pinned = false; return; }
+        if (!pinned) {
+            if (!stage.bareCalm(id)) return;                                                     // 놓기 반응 · 폴짝이 끝날 때까지는 무대가 맡는다
+            if (Double.isNaN(walkZ)) walkZ = stage.bareDepth(id);
+            pinned = true; nextLeg((float) inf[0] * dp, (float) inf[1] * dp);
+        }
+        if (now >= wRestEnd) nextLeg(wtx, wty);
+        boolean rest = now >= wEnd;
+        double f = rest ? 1 : (now - wStart) / Math.max(.001, wEnd - wStart);
+        float px = (float) (wfx + (wtx - wfx) * f), py = (float) (wfy + (wty - wfy) * f);
+        if (Math.abs(wtx - wfx) > 2f) dir = wtx < wfx ? -1 : 1;
+        stage.bareWalk(id, px / dp, py / dp, dir, rest, walkZ);
+    }
     private void stagedStep(double dt, float[] box, SceneCore core, boolean idle, boolean hello) {
         if (stage == null || stage.error != null) { staged = false; if (stage != null) { stage.stop(); stage = null; } backIn(false); return; }       // 무대가 고장 나면 상자로 돌려보낸다
         stage.update(dt);
@@ -137,12 +169,13 @@ final class HomeFriend extends View {
                 double u = (now - stT0) / HomeFriendCore.POP_S;
                 double[] p = HomeFriendCore.arc(u, ax0, ay0, 1, ax1, ay1, 1, peak);
                 stage.bareFly(id, p[0] / dp, p[1] / dp);
-                if (u >= 1) { stage.bareLand(id); st = S_ROAM; homeAt = now + 28 + rnd.nextDouble() * 22; nextBub = now + 6; stage.bareSay(id, FriendCore.hi(fi), 3.2); }
+                if (u >= 1) { stage.bareLand(id); st = S_ROAM; pinned = false; walkZ = Double.NaN; homeAt = now + 40 + rnd.nextDouble() * 30; nextBub = now + 6; stage.bareSay(id, FriendCore.hi(fi), 3.2); }
                 break;
             }
             case S_ROAM:
                 if (!idle) { stagedBackIn(); break; }
-                if (now >= homeAt && !busy && !stage.isHeld() && !stage.isPending()) {
+                roamWalk(inf);                                                                     // s579: 실시간소통 친구처럼 홈 화면 전체를 걷고 쉰다(무대 AI 대신)
+                if (now >= homeAt && !busy && !stage.isHeld() && !stage.isPending() && (!pinned || now >= wEnd)) {
                     if (box == null) { homeAt = now + 5; break; }
                     float bw = box[2] - box[0], bh = box[3] - box[1];
                     ax0 = (float) inf[0] * dp; ay0 = (float) inf[1] * dp;
@@ -289,6 +322,7 @@ final class HomeFriend extends View {
         if (!bub.isEmpty() && now > bubUntil) bub = "";
         switch (st) {
             case S_IN:
+                if (core != null && core.outId() != null && !hello && idle) core.popIn(core.outId(), box != null ? (box[2] - box[0]) * .5f / dp : 120);   // s579: 상자 안에 있는데 '나가 있음'이 남아 있으면(인사 자리가 모자랐던 때 등) 상자로 되돌린다 — 고른 친구가 아무 데도 안 보이던 버그
                 if (walk != null && box != null && idle && !hello && now >= nextOut && core.outId() == null) { if (ensureStage(core)) popOutStaged(box); else popOut(box); }
                 break;
             case S_POP: {
