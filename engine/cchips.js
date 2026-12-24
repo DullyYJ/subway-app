@@ -8,7 +8,7 @@
 //
 // 입력  cchipsScreen({ cap }, facts)
 //        cap   = 앱이 그릴 수 있는 화면 규격 수준(6 이상이어야 만든다)
-//        facts = { mode: 'chat'|'board'|'news'|'set' }  (모르는 값은 게시판)
+//        facts = { mode: 'chat'|'board'|'news'|'set'|'vid', fr?, vid? }  (모르는 값은 게시판 · 'vid' 는 f.vid 일 때만)
 // 출력  { ok, v:1, screen:'cchips', cover:'tab', head:[chips], body:[], info:{mode} }
 //        chips.items = [{label, on, c?, act:{a:'call', v:'cc.<칸>'}}] — 칸 순서 = 아래 CCHIPS_LIST
 // 맨 아래 module.exports 는 시험(Node)용이고 Worker 에서는 함수 선언만 쓰인다.
@@ -27,17 +27,24 @@ function cchipsHash(s) {                              // djb2 — 같은 화면�
   for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
+// s580 (YJ 2026-12-24 "뉴스와 설정 사이에 길동무영상이라고 만들어서 유투브 영상도 스와이프로 골라서 재생할 수 있게"):
+//   앱이 영상 화면을 가졌다고 알리면(f.vid) 뉴스와 설정 사이에 '길동무영상' 칩을 넣는다. 옛 앱은 f.vid 를 보내지 않아 칩이 안 보인다(눌러도 못 여는 칩을 주지 않는다).
+var CCHIPS_VID = { id: 'vid', label: '길동무영상' };
 function cchipsFacts(f) {
   f = (f && typeof f === 'object') ? f : {};
+  var vid = f.vid === 1 || f.vid === true;
   var mode = 'board';
   for (var i = 0; i < CCHIPS_LIST.length; i++) if (CCHIPS_LIST[i].id === f.mode) mode = f.mode;
-  return { mode: mode, fr: f.fr === 1 || f.fr === true };
+  if (vid && f.mode === 'vid') mode = 'vid';
+  return { mode: mode, fr: f.fr === 1 || f.fr === true, vid: vid };
 }
 function cchipsScreen(inp, factsIn) {
   inp = inp || {};
   if (!(Number(inp.cap) >= 6)) return { ok: false, error: 'cap' };
   var f = cchipsFacts(factsIn);
-  var items = CCHIPS_LIST.map(function (c) {
+  var list = CCHIPS_LIST.slice();
+  if (f.vid) { var ni = -1; for (var k = 0; k < list.length; k++) if (list[k].id === 'news') ni = k; list.splice(ni + 1, 0, CCHIPS_VID); }
+  var items = list.map(function (c) {
     var it = { label: c.label, on: c.id === f.mode, act: { a: 'call', v: 'cc.' + c.id } };
     if (c.c) it.c = c.c;
     return it;
@@ -58,7 +65,8 @@ function cchipsScreens(inp, factsIn, altsIn) {
   if (!out || !out.ok) return out;
   if (altsIn === 'chips') {
     altsIn = {};
-    CCHIPS_LIST.forEach(function (c) { altsIn[c.id] = { mode: c.id }; });
+    var fv = cchipsFacts(factsIn);
+    CCHIPS_LIST.concat(fv.vid ? [CCHIPS_VID] : []).forEach(function (c) { altsIn[c.id] = { mode: c.id, fr: fv.fr, vid: fv.vid }; });
   }
   if (altsIn && typeof altsIn === 'object' && !Array.isArray(altsIn)) {
     var ks = Object.keys(altsIn).slice(0, 10), alts = {};
