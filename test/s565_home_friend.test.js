@@ -41,6 +41,7 @@ ok(/"chars3d\/face\/" \+ id \+ "\.webp"/.test(ff) && /BitmapRegionDecoder/.test(
 { const hf2 = R('native', 'shell', 'HomeFriend.java');
   ok(/roamWalk\(inf\)/.test(hf2) && /FriendWalker\.point\(wseg\)/.test(hf2) && /stage\.bareWalk\(id, px \/ dp, py \/ dp, dir, rest, walkZ\)/.test(hf2) && /stage\.bareCalm\(id\)/.test(hf2), 's579 홈으로 나온 친구는 무대 AI 대신 실시간소통 친구처럼 홈 화면 전체를 걷고 쉰다(잡기 · 놓기 연출은 무대가)');
   ok(/core\.outId\(\) != null && !hello && idle\) core\.popIn\(core\.outId\(\)/.test(hf2), 's579 상자 안에 있는데 나가 있음 표시가 남으면 되돌린다(고른 친구가 아무 데도 안 보이던 버그)'); }
+ok(/static final boolean HOME_FRIEND_OUT = false;/.test(R('native', 'shell', 'ShellActivity.java')) && /boolean show = HOME_FRIEND_OUT && resumed/.test(R('native', 'shell', 'ShellActivity.java')), 's581 홈 화면에서는 친구가 상자 밖으로 나오지 않는다(코드는 그대로 — 켜면 다시)');
 ok(/FriendCore\.EXPR_AT\[fi\]\[frame\]/.test(ff) && /new FriendCore\.FaceLife\(/.test(ff) && /Chars\.file\(id \+ "_pose"\)/.test(ff), 's572 프로필: 무작위 표정(깜빡 · 웃음)을 지금 걷기 칸에 맞춘 자리에서 겹친다');
 ok(/postInvalidateOnAnimation\(\)/.test(ff) && /new BitmapFactory\.Options\(\)\);/.test(ff), '프로필: 화면 박자마다 · 원본 화질');
 // s568 (YJ "캐릭터들이 꾸며져 있으면 똑같이 반영하고 잡았다가 두는 모션도 박스 내부랑 똑같이")

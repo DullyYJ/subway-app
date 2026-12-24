@@ -374,7 +374,7 @@ function findAndroidJar() {
     const y = fs.readFileSync(path.join(ROOT, '.github', 'workflows', 'build-shell.yml'), 'utf8');
     assert.ok(/shell_native\.test\.js/.test(y) && /assembleRelease/.test(y) && /assembleDebug/.test(y) && /Bundle Noto Sans KR/.test(y), '워크플로');
     // s580: 길동무영상(VideoPane) 만 유튜브 공식 플레이어를 띄우려고 WebView 하나를 쓴다(앱 화면은 여전히 순수 네이티브 — 웹 앱 껍데기가 아니다).
-    for (const x of walk(path.join(ROOT, 'native', 'shell'), '.java')) { if (path.basename(x) === 'VideoPane.java') { const v = fs.readFileSync(x, 'utf8'); assert.ok(!/capacitor|BridgeActivity|webDir|addJavascriptInterface|loadUrl\(/i.test(v) && (v.match(/loadDataWithBaseURL\(/g) || []).length === 1 && /loadDataWithBaseURL\("https:\/\/www\.youtube\.com", VideoCore\.html\(/.test(v), '영상 칸 WebView 는 유튜브 플레이어 한 장만'); } }
+    for (const x of walk(path.join(ROOT, 'native', 'shell'), '.java')) { if (path.basename(x) === 'VideoPane.java') { const v = fs.readFileSync(x, 'utf8'); assert.ok(!/capacitor|BridgeActivity|webDir|addJavascriptInterface|loadUrl\(/i.test(v) && (v.match(/loadDataWithBaseURL\(/g) || []).length === 1 && /loadDataWithBaseURL\(VideoCore\.ORIGIN \+ "\/", VideoCore\.html\(/.test(v), '영상 칸 WebView 는 유튜브 플레이어 한 장만'); } }
     for (const f of [g, m, y].concat(walk(path.join(ROOT, 'native', 'shell'), '.java').filter(x => path.basename(x) !== 'VideoPane.java').map(x => fs.readFileSync(x, 'utf8')))) assert.ok(!/capacitor|WebView|BridgeActivity|webDir/i.test(f), '웹 흔적');
     assert.ok(!fs.existsSync(path.join(ROOT, 'www')), 'www 폴더가 없어야 한다(웹 기준본은 ios-reference/)');
   });

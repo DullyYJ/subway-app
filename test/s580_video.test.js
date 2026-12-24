@@ -12,7 +12,7 @@ const E = require('../engine/cchips.js');
 const sc = R('native', 'shell', 'ShellCore.java'), sa = R('native', 'shell', 'ShellActivity.java'), vp = R('native', 'shell', 'VideoPane.java');
 ok(/MODES = \{ "chat", "board", "news", "vid", "set" \}/.test(sc) && /\\"vid\\":1/.test(sc) && /"vid"\.equals\(m\) \? S_VID/.test(sc), '앱: 방식 vid · 칩 줄 요청에 vid · 칸 S_VID');
 ok(/ShellCore\.S_VID\.equals\(screen\)/.test(sa) && /vidPane\.setRunning\(show\)/.test(sa) && /if \(vidPane != null\) vidPane\.setRunning\(false\)/.test(sa), '앱: 본문 위에 VideoPane · 앱이 뒤로 가면 멈춤');
-ok(/onInterceptTouchEvent/.test(vp) && /VideoCore\.settle/.test(vp) && /loadDataWithBaseURL\("https:\/\/www\.youtube\.com"/.test(vp) && /setMediaPlaybackRequiresUserGesture\(false\)/.test(vp) && /VideoCore\.watch/.test(vp), '화면: 위아래로 넘기기 · 유튜브 공식 플레이어로 바로 재생 · 유튜브에서 보기');
+ok(/onInterceptTouchEvent/.test(vp) && /VideoCore\.settle/.test(vp) && /loadDataWithBaseURL\(VideoCore\.ORIGIN \+ "\/"/.test(vp) && /setMediaPlaybackRequiresUserGesture\(false\)/.test(vp) && /VideoCore\.watch/.test(vp), '화면: 위아래로 넘기기 · 유튜브 공식 플레이어로 바로 재생 · 유튜브에서 보기');
 {
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'vid-'));
   let r = spawnSync('javac', ['-encoding', 'UTF-8', '-d', out, path.join(__dirname, '..', 'native', 'shell', 'VideoCore.java'), path.join(__dirname, 'java', 'VideoJvmTest.java')], { encoding: 'utf8' });
