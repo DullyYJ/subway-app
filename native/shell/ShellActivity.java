@@ -536,7 +536,7 @@ public class ShellActivity extends Activity {
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
     @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); main.removeCallbacks(walkerTick); main.postDelayed(walkerTick, 300L); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); frontScreen = slots.length > 0 ? slots[slots.length - 1] : ""; RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
-    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); main.removeCallbacks(walkerTick); if (walker != null) walker.setRunning(false); if (homeFr != null) homeFr.setRunning(false); frontScreen = ""; super.onPause(); }
+    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); main.removeCallbacks(walkerTick); if (walker != null) walker.setRunning(false); if (homeFr != null) homeFr.setRunning(false); hiWalk = false; hiHome = false; applyHi(); frontScreen = ""; super.onPause(); }
 
     private View sbStripV;
     private Object backCb;
@@ -2600,6 +2600,9 @@ public class ShellActivity extends Activity {
     // s565 (YJ 2026-12-24 "홈 화면에서도 길동무 대화 상대로 선택되어 있는 친구만 애니메이션에서 나와서 홈 화면을 돌아다니고 …"): 홈 장면 상자에서 나와 돌아다니는 친구(HomeFriend).
     private HomeFriend homeFr;
     /** s566: 창의 화면 주사율 — on 이면 기기가 되는 가장 높은 값(120Hz 등), off 면 기본(시스템이 정함). */
+    private boolean hiHome, hiWalk;
+    /** s567 (YJ "실시간 소통도 주사율 120프레임으로 올리고"): 홈으로 나온 친구 · 실시간소통을 돌아다니는 친구 중 하나라도 보이면 최대 주사율. */
+    private void applyHi() { winHiRate(hiHome || hiWalk); }
     private void winHiRate(boolean on) {
         try {
             android.view.WindowManager.LayoutParams lp = getWindow().getAttributes(); float best = 0f;
@@ -2625,7 +2628,7 @@ public class ShellActivity extends Activity {
                     @Override public SceneCore core() { return body.sceneCore(); }
                     @Override public void openChat(String name) { FriendActivity.open(ShellActivity.this, name); }
                     @Override public void shake(float px) { body.setTranslationX(px); }
-                    @Override public void hiRate(boolean on) { winHiRate(on); }
+                    @Override public void hiRate(boolean on) { hiHome = on; applyHi(); }
                 });
                 root.addView(homeFr, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             }
@@ -2661,6 +2664,7 @@ public class ShellActivity extends Activity {
                 walker.setArea(topPx, foot - 74f * dpr);                                 // 입력줄(약 74dp) 바로 위까지
             }
             walker.setRunning(show);
+            hiWalk = show; applyHi();                                               // s567: 실시간소통 친구가 보이는 동안 120Hz(1.5초마다 다시 — 인사가 끝나며 내려가도 되살린다)
         } catch (Throwable ignored) { }
     }
     private static String pollId(String json) {

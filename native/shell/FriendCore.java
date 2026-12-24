@@ -70,6 +70,35 @@ public final class FriendCore {
         for (int i = 0; i < NAMES.length; i++) if (NAMES[i].equals(t)) return i;
         return -1;
     }
+    // ── s567 (YJ "원 안에 있는 길동무 친구들은 얼굴을 보여 주되, 살아 있는 것처럼 해 줘"): 프로필 얼굴 자르기 · 살아 있는 움직임(FriendFace 가 그린다) ──
+    /** 웃는 자세 칸(ARGB 픽셀 w×h)에서 얼굴 자리를 정사각형으로 고른다: {x, y, 변}. 그림이 있는 자리의 위쪽 — 머리 — 를 가운데에 둔다. */
+    public static int[] faceCrop(int[] px, int w, int h) {
+        int x0 = w, x1 = -1, y0 = h, y1 = -1;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) if (((px[y * w + x] >>> 24) & 255) > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+        if (x1 < 0) { int sd = Math.min(w, h); return new int[] { (w - sd) / 2, (h - sd) / 2, sd }; }
+        int bw = x1 - x0 + 1, bh = y1 - y0 + 1;
+        int side = (int) Math.round(Math.max(bh * .6, Math.min(bw, bh) * .7));
+        side = Math.max(8, Math.min(side, Math.min(w, h)));
+        long sx = 0, n = 0; int yEnd = Math.min(h, y0 + (int) (side * .8));
+        for (int y = y0; y < yEnd; y++) for (int x = x0; x <= x1; x++) if (((px[y * w + x] >>> 24) & 255) > 40) { sx += x; n++; }
+        double cx = n > 0 ? (double) sx / n : (x0 + x1) / 2.0;
+        int x = (int) Math.round(cx - side / 2.0), y = (int) Math.round(y0 - side * .06);
+        x = Math.max(0, Math.min(w - side, x)); y = Math.max(0, Math.min(h - side, y));
+        return new int[] { x, y, side };
+    }
+    /** 살아 있는 움직임(t 초): {dx, dy(크기에 대한 비율, 위로 −), 기울기(도), 가로 배율, 세로 배율}. 숨쉬기 · 고개 갸웃 · 가끔 두리번 · 가끔 폴짝. */
+    public static double[] lifeAt(double t) {
+        double b = Math.sin(2 * Math.PI * t / 2.8);
+        double sx = 1 - .015 * b, sy = 1 + .03 * b;
+        double rot = 4 * Math.sin(2 * Math.PI * t / 5.3);
+        double dx = 0, dy = 0;
+        double p = t - Math.floor(t / 7.0) * 7.0;
+        if (p >= 3.5 && p < 5.0) dx = .05 * Math.sin(Math.PI * (p - 3.5) / 1.5) * (((long) Math.floor(t / 7.0)) % 2 == 0 ? 1 : -1);
+        double q = t - Math.floor(t / 9.3) * 9.3;
+        if (q < .5) dy = -.12 * Math.sin(Math.PI * q / .5);
+        else if (q < .75) { double v = Math.sin(Math.PI * (q - .5) / .25); sy *= 1 - .06 * v; sx *= 1 + .045 * v; }
+        return new double[] { dx, dy, rot, sx, sy };
+    }
     public static String hi(int i) { return i >= 0 && i < HI.length ? HI[i] : HI[0]; }
     /** 지금 고른 친구(저장값) — 없으면 날마다 돌아가며. */
     public static int pick(String saved, long nowMs) {
