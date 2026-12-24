@@ -2358,10 +2358,10 @@ __name(friendHot, "friendHot");
 function frClean(t, max) { return String(t || "").replace(/[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]|\uFE0F/g, "").replace(/^\s*["'\u201c]|["'\u201d]\s*$/g, "").replace(/\s+\n/g, "\n").trim().slice(0, max || 160); }
 // s562 (YJ 2026-12-24 "\ub0b4\uac00 \ud558\ub294 \ub9d0\uc5d0 \ub2f5\ubcc0\ub3c4 \ud558\uac8c \ud574\uc918 \u2026 \uc7ac\ubbf8\ub098\uc774\ub294 \uac00\uc7a5 \ub0ae\uc740 \ubaa8\ub378\uc744 \uc0ac\uc6a9\ud574. \uc0ac\uc6a9\ub7c9 \uc548\ub118\uce58\uac8c"):
 //   1:1 \ub300\ud654 \ub2f5\uc740 Gemini \uac00\uc7a5 \ub0ae\uc740 \ubaa8\ub378(flash-lite)\ub9cc \uc4f4\ub2e4 \u2014 \uc704 \ubaa8\ub378(2.5-flash \u00b7 2.0-flash \u00b7 \ucc3e\uc544\ub0b8 \ucd94\uac00 \ubaa8\ub378)\uc740 \ubd80\ub974\uc9c0 \uc54a\ub294\ub2e4(strict).
-//   \ud558\ub8e8(KST) \ub300\ud654\uc6a9 Gemini \ud638\ucd9c\uc740 FR_GEMINI_DAY \ubc88\uae4c\uc9c0. \ub118\uac70\ub098 \ud55c\ub3c4(429)\uba74 \ucffc\ud130\uac00 \ub530\ub85c\uc778 Gemma \ub85c \ub118\uc5b4\uac00 \uc0ac\uc6a9\ub7c9\uc774 \ub118\uce58\uc9c0 \uc54a\ub294\ub2e4.
+//   \uc11c\ubc84 \ucabd \ud558\ub8e8 \ud638\ucd9c \uc0c1\ud55c\uc740 \ub450\uc9c0 \uc54a\ub294\ub2e4(YJ "\ud55c\ub3c4\ub97c 300\uc73c\ub85c \ub9c9\uc9c0\ub9c8 \uadf8\ub0e5 \ub0c5\ub46c"). \uad6c\uae00 \ud55c\ub3c4(429)\uba74 Gemma \ub85c \ub118\uc5b4\uac00\uace0,
+//   \uadf8\ub798\ub3c4 \ub2f5\uc774 \uc548 \uc624\uba74 \uc9c0\uc5b4\ub0b8 \ub9d0 \ub300\uc2e0 "\ud55c\ub3c4\uac00 \ub05d\ub0ac\ub2e4"\uace0\ub9cc \uc54c\ub9b0\ub2e4(YJ "\ub2f5\uc774 \uc548\uc624\uba74 \ud55c\ub3c4\uac00 \ub05d\ub0ac\ub2e4\uace0\ub9cc \uc54c\ub824\uc918").
 var FR_GEM_LITE = ["gemini-flash-lite-latest", "gemini-2.5-flash-lite", "gemma-3-27b-it", "gemma-3-12b-it"];
-var FR_GEM_ONLY = ["gemma-3-27b-it", "gemma-3-12b-it"];
-var FR_GEMINI_DAY = 300;
+var FR_LIMIT_MSG = "\uc624\ub298 \ub300\ud654 \ud55c\ub3c4\uac00 \ub05d\ub0ac\uc5b4\uc694. \ub0b4\uc77c \ub2e4\uc2dc \uc774\uc57c\uae30\ud574\uc694.";
 async function frGen(env, prompt, opt) {
   if (!env.GEMINI_KEY) return "";
   opt = opt || {};
@@ -2470,10 +2470,9 @@ async function friendChat(req, env, cors) {
       (rwx ? "\n[\uc0ac\uc2e4] " + rwx : "") +
       (hot.length ? "\n[\uc624\ub298 \ub9ce\uc774 \ubcf4\ub294 \uc18c\uc2dd \u2014 \uc0ac\uc2e4\uc774\ub2e4. \uc774 \ubaa9\ub85d\uc5d0 \uc788\ub294 \uac83\ub9cc \ub9d0\ud558\uace0 \ub367\ubd99\uc774\uc9c0 \ub9c8\ub77c]\n- " + hot.join("\n- ") : "") +
       FR_RULES + FR_CHAT_RULES + "\n\n\uc9c0\uae08\uae4c\uc9c0 \ub300\ud654:\n" + (hist || "(\ucc98\uc74c)") + "\n\uc0c1\ub300: " + text + "\n\n" + f + "\uc758 \ub2e4\uc74c \ub9d0 \ud55c \ubc88\ub9cc \ucd9c\ub825\ud55c\ub2e4(\uc774\ub984 \u00b7 \ub530\uc634\ud45c \uc5c6\uc774).";
-    const liteOk = await bumpLimit(env, "frgem", day, FR_GEMINI_DAY);
-    let t = await frGen(env, prompt, { order: liteOk ? FR_GEM_LITE : FR_GEM_ONLY, tok: 600, max: 320, temp: 0.7 });
+    let t = await frGen(env, prompt, { order: FR_GEM_LITE, tok: 600, max: 320, temp: 0.7 });
     if (t) t = t.replace(new RegExp("^" + f + "\\s*[:\uff1a]\\s*"), "");
-    if (!t) return J({ ok: true, t: FR_FALLBACK[f], left: left, fb: 1 });
+    if (!t) return J({ ok: true, t: FR_LIMIT_MSG, left: left, fb: 1, lim: 1 });
     return J({ ok: true, t: t, left: left });
   } catch (e) {
     return J({ ok: false, error: bwErr(e) }, 500);
