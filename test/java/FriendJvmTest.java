@@ -95,25 +95,31 @@ public final class FriendJvmTest {
             ok(seq && all.size() == 16, "16칸을 하나도 건너뛰지 않고 차례로(120Hz 기준)");
             ok(Math.abs(FriendCore.breath(0.65) - 1) <= .0121 && FriendCore.breath(0) == 1, "숨쉬기는 아주 작게(±1.2%)");
         }
-        // s572 무작위 표정: 표는 8명 × 16칸 · 칸 안 · 걷기는 건너뜀 없이 · 표정 비율은 매끄럽게 · 깜빡과 웃음이 모두 · 간격은 2.2~6.7초(두 번 깜빡 제외)
+        // s572/s573 무작위 표정: 표는 8명 × 16칸 × 4표정 · 칸 안 · 걷기는 건너뜀 없이 · 표정 비율은 매끄럽게 · 4가지 모두 · 간격은 3~7.5초(+표정 길이, 두 번 깜빡 제외)
         {
             boolean tbl = FriendCore.EXPR_AT.length == 8 && FriendCore.EXPR_CELL.length == 8;
-            for (int[][] fr : FriendCore.EXPR_AT) { if (fr.length != 16) tbl = false; for (int[] q : fr) for (int o = 0; o < 6; o += 3) if (q[o] - q[o + 2] / 2 < -1 || q[o] + q[o + 2] / 2 > 257 || q[o + 1] - q[o + 2] / 2 < -1 || q[o + 1] + q[o + 2] / 2 > 257) tbl = false; }
-            ok(tbl, "표정 자리 표: 8명 × 걷기 16칸 · 모두 칸 안");
+            for (int[] c : FriendCore.EXPR_CELL) if (c.length != 4) tbl = false;
+            for (int[][] fr : FriendCore.EXPR_AT) for (int[] q : fr) if (q.length != 12) tbl = false;
+            for (int[][] fr : FriendCore.EXPR_AT) { if (fr.length != 16) tbl = false; for (int[] q : fr) for (int o = 0; o < q.length; o += 3) if (q[o] - q[o + 2] / 2 < -1 || q[o] + q[o + 2] / 2 > 257 || q[o + 1] - q[o + 2] / 2 < -1 || q[o + 1] + q[o + 2] / 2 > 257) tbl = false; }
+            ok(tbl, "표정 자리 표: 8명 × 걷기 16칸 × 표정 4가지 · 모두 칸 안");
+            boolean[] seen = new boolean[5]; boolean fracOk = true;
             for (long seed : new long[]{1, 7, 42}) {
                 FriendCore.FaceLife fl = new FriendCore.FaceLife(seed, 15);
                 int blinks = 0, smiles = 0, pe = 0; double pm = 0, pf = -1, lastStart = -1, minGap = 99, maxGap = 0; boolean smooth = true, seqOk = true;
                 for (double t = 0; t < 180; t += 1 / 120.0) {
                     double[] v = fl.step(t); int e = (int) v[1];
-                    if (e != 0 && pe == 0) { if (e == 2) blinks++; else smiles++; if (lastStart >= 0) { double g = t - lastStart; if (g > .5) { minGap = Math.min(minGap, g); maxGap = Math.max(maxGap, g); } } lastStart = t; }
-                    if (Math.abs(v[2] - pm) > (1 / 120.0) / .06 + 1e-9) smooth = false;
+                    if (e != 0 && pe == 0) { seen[e] = true; if (e == 2) blinks++; else smiles++; if (lastStart >= 0) { double g = t - lastStart; if (g > .9) { minGap = Math.min(minGap, g); maxGap = Math.max(maxGap, g); } } lastStart = t; }
+                    if (Math.abs(v[2] - pm) > 1.5 * (1 / 120.0) / .09 + 1e-9) smooth = false;
+                    if (v[5] < 0 || v[5] >= 1 || (e != 0 && v[5] != 0)) fracOk = false;
                     if (pf >= 0 && v[0] != pf && v[0] != (pf + 1) % 16) seqOk = false;
                     pe = e; pm = v[2]; pf = v[0];
                 }
-                ok(blinks >= 10 && smiles >= 5, "씨앗 " + seed + ": 깜빡 " + blinks + " · 웃음 " + smiles + "번(무작위로 섞여서)");
+                ok(blinks >= 8 && smiles >= 6, "씨앗 " + seed + ": 깜빡 " + blinks + " · 웃음 " + smiles + "번(무작위로 섞여서)");
                 ok(smooth && seqOk, "씨앗 " + seed + ": 표정은 겹쳐 바뀌고 · 걷기는 건너뜀 없이");
-                ok(minGap >= 2.2 && maxGap <= 9.5, "씨앗 " + seed + ": 표정 간격 " + String.format("%.1f~%.1f", minGap, maxGap) + "초");
+                ok(minGap >= 3.0 && maxGap <= 12.5, "씨앗 " + seed + ": 표정 간격 " + String.format("%.1f~%.1f", minGap, maxGap) + "초");
             }
+            ok(seen[1] && seen[2] && seen[3] && seen[4], "s573 표정 4가지가 모두 나온다(웃음 · 눈 감음 · 입 벌려 웃음 · 찡긋)");
+            ok(fracOk, "s573 다음 칸 겹침은 0~1 · 표정 동안은 멈춤");
             FriendCore.FaceLife fa1 = new FriendCore.FaceLife(9, 15), fa2 = new FriendCore.FaceLife(9, 15); boolean fsame = true;
             for (double t = 0; t < 30; t += .05) if (!Arrays.equals(fa1.step(t), fa2.step(t))) fsame = false;
             ok(fsame, "씨앗이 같으면 늘 같다(시험 가능)");
