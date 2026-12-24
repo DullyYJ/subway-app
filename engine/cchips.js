@@ -14,6 +14,7 @@
 // 맨 아래 module.exports 는 시험(Node)용이고 Worker 에서는 함수 선언만 쓰인다.
 'use strict';
 var CCHIPS_SCREEN_V = 2;
+var CCHIPS_FR_SHOW = false;
 // 글자는 웹 #filterRow 와 같다(이모지 포함 — YJ: 웹과 100% 같게). 시험이 웹과 대조한다.
 var CCHIPS_LIST = [
   { id: 'chat', label: '🔴실시간소통' },
@@ -43,7 +44,8 @@ function cchipsScreen(inp, factsIn) {
   });
   // s555 (YJ 2026-12-23 "커뮤니티 탭에 길동무 친구와 대화하기를 따로"): 앱이 친구 대화 화면을 가졌다고 알리면(f.fr) 실시간소통 바로 뒤에 칩을 넣는다.
   //   누르면 앱이 따로 대화 화면을 연다(커뮤니티 칸은 바뀌지 않는다 → on 없음). 옛 앱은 f.fr 을 보내지 않아 칩이 안 보인다.
-  if (f.fr) items.splice(1, 0, { label: '길동무 친구', on: false, act: { a: 'call', v: 'cc.friend' } });
+  // s561 (YJ 2026-12-24 "커뮤니티탭에 길동무 친구 탭을 지워줘(숨김)"): 칩은 숨긴다 — 친구는 실시간소통 화면을 돌아다니고, 누르면 대화 화면(앱 FriendWalker). 다시 보이려면 CCHIPS_FR_SHOW = true.
+  if (f.fr && CCHIPS_FR_SHOW) items.splice(1, 0, { label: '길동무 친구', on: false, act: { a: 'call', v: 'cc.friend' } });
   var head = [{ t: 'chips', pad: [14, 12, 14, 6], gap: 6, h: 27, fs: 11, px: 13, onc: 'gold', onfg: '#ffffff', offf: 'card2', offb: 'border', offt: 'sub', items: items }];       // 웹 .chip: 27px · 11px 굵게 · 바탕 card2 · 테두리 border · 글자 sub
   var out = { ok: true, v: 1, screen: 'cchips', cover: 'tab', head: head, body: [], info: { mode: f.mode } };
   out.rev = 'q' + CCHIPS_SCREEN_V + ':' + cchipsHash(JSON.stringify(head));
