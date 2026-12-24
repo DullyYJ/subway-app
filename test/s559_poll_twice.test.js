@@ -22,7 +22,7 @@ ok(!has(Object.assign({ open: true, mine: 1 }, base)), '고르면 카드가 사�
 ok(!has(Object.assign({ open: false, mine: -1 }, base)), '투표 시간이 지나면 카드 없음');
 // 앱
 const a = R('native', 'shell', 'ShellActivity.java'), pn = R('native', 'shell', 'PollNotify.java'), man = R('shell-android', 'app', 'src', 'main', 'AndroidManifest.xml');
-ok(/id\.equals\(store\.get\(PollNotify\.K_SEEN, ""\)\)\) ChatCore\.pollJson = "";/.test(a) && /chatVisible\(\)\) pollShownId = id;/.test(a) && /private void pollSeenCommit\(\)/.test(a) && /pollSeenCommit\(\); frontScreen = ""; super\.onPause\(\); \}/.test(a), '처음 커뮤니티를 열 때만(떠나면 봤음)');
+ok(/id\.equals\(store\.get\(PollNotify\.K_SEEN, ""\)\)\) ChatCore\.pollJson = "";/.test(a) && /chatVisible\(\)\) pollShownId = id;/.test(a) && /private void pollSeenCommit\(\)/.test(a) && /pollSeenCommit\(\);[^\n]*frontScreen = ""; super\.onPause\(\); \}/.test(a), '처음 커뮤니티를 열 때만(떠나면 봤음)');
 ok(/PollNotify\.schedule\(ShellActivity\.this, pid, pollLong\(r\.body, "resultAt"\)\)/.test(a) && /store\.put\(PollNotify\.K_MINE \+ pid, String\.valueOf\(fi\)\)/.test(a), '고르면 결과 시각에 알람 · 내 표 기억');
 ok(/"\/poll\/result\?id="/.test(pn) && /ShareArt\.poll\(cardMap\(card, mine\)/.test(pn) && /BigPictureStyle\(\)\.bigPicture\(art\)/.test(pn) && /putExtra\("bw_open", "chat"\)/.test(pn), '알림: 친구 브리핑 + 결과 그래프 · 누르면 전체 방');
 ok(/if \(o == null\) return;/.test(pn), '결과를 못 받으면 조용히');

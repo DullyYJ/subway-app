@@ -42,7 +42,7 @@ ok(!ms[2].badge && ms[2].nick === '졸린펭귄27', '사람 말은 표시 없음
 ok(/var CHT_AI_BADGE = 'AI', CHT_AI_COLOR = '#8E8E93', CHT_AI_SHOW = false;/.test(require('fs').readFileSync(require('path').join(__dirname,'..','engine','chat.js'),'utf8')), 's560: AI 표시 끔(켜기는 CHT_AI_SHOW)');
 const cc = require('../engine/cchips.js');
 const ch1 = cc.cchipsScreen({ cap: 9 }, { mode: 'board', fr: 1 }).head[0].items, ch0 = cc.cchipsScreen({ cap: 9 }, { mode: 'board' }).head[0].items;
-ok(ch1.length === 5 && ch1[1].label === '길동무 친구' && ch1[1].act.v === 'cc.friend' && !ch1[1].on && ch0.length === 4, '칩: 새 앱(fr)만 [길동무 친구] · 옛 앱은 그대로');
+ok(ch1.length === 4 && ch0.length === 4 && /var CCHIPS_FR_SHOW = false;/.test(R('engine', 'cchips.js')), '칩: s561 [길동무 친구] 숨김(친구는 실시간소통을 돌아다닌다)');
 
 // ── 앱 ──
 const N = (f) => path.join(__dirname, '..', 'native', 'shell', f);
