@@ -467,7 +467,7 @@ public class ShellJvmTest {
         s4.put("shop_cat", "식사 & 간식");
         ok(ShellCore.request("shop", s4, new String[0]).url.endsWith("&cat=%EC%8B%9D%EC%82%AC+%26+%EA%B0%84%EC%8B%9D"), "쇼핑 분류 인코딩");
         rq = ShellCore.request("cchips", s4, null);
-        ok("POST".equals(rq.method) && rq.body.equals("{\"cap\":29,\"f\":{\"mode\":\"news\",\"fr\":1}}"), "칩 줄 요청(s555 fr): " + rq.body);
+        ok("POST".equals(rq.method) && rq.body.equals("{\"cap\":29,\"f\":{\"mode\":\"news\",\"fr\":1,\"vid\":1}}"), "칩 줄 요청(s555 fr · s580 vid): " + rq.body);
         ok(ShellCore.feedUrls("news").length == 2 && ShellCore.netOk(ShellCore.feedUrls("news")[0]) && ShellCore.netOk(ShellCore.feedUrls("news")[1]), "뉴스 원자료 주소는 허용 목록 안");
         ok(ShellCore.feedUrls("shop").length == 0 && ShellCore.request("pending", s4, null) == null, "원자료 없는 화면 · 모르는 화면은 요청 없음");
 
