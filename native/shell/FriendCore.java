@@ -108,6 +108,38 @@ public final class FriendCore {
         if ((p >= 6.3 && p < 6.45) || (p >= 6.6 && p < 6.75)) return 2;
         return 0;
     }
+    // s570 (YJ "살짝씩 움직이면서 표정이 변해야 해. 그래야 살아 있는 것처럼 느끼지"): 표정은 뚝 바뀌지 않고 겹쳐 바뀌고(깜빡임 .06초 · 웃음 .22초),
+    //   표정에 맞춰 몸도 살짝 반응한다 — 웃을 때 들썩이며 키득키득(좌우로 흔들) · 졸 때 고개를 꾸벅 · 깜빡일 때 아주 살짝 움찔.
+    /** 표정 겹치기: {앞 표정, 뒤 표정, 뒤 표정의 비율 0~1}. */
+    public static double[] exprBlend(double t) {
+        int now = exprAt(t);
+        double fade = .22, back = t - fade;
+        int prev = exprAt(back);
+        if (prev == now) { int p2 = exprAt(t - .06); if (p2 == now) return new double[] { now, now, 1 }; prev = p2; fade = .06; back = t - fade; }
+        if (prev != 1 && now != 1) { fade = .06; back = t - fade; prev = exprAt(back); if (prev == now) return new double[] { now, now, 1 }; }
+        double lo = back, hi = t;                                                       // 바뀐 때를 찾는다
+        for (int i = 0; i < 12; i++) { double mid = (lo + hi) / 2; if (exprAt(mid) == now) hi = mid; else lo = mid; }
+        double w = Math.max(0, Math.min(1, (t - hi) / fade));
+        return new double[] { exprAt(lo), now, w };
+    }
+    /** 살아 있는 움직임 + 표정 반응(t 초): lifeAt 에 웃음 들썩 · 졸음 꾸벅 · 깜빡 움찔을 더한다. */
+    public static double[] alive(double t) {
+        double[] v = lifeAt(t);
+        double p = t - Math.floor(t / 8.0) * 8.0; long c = (long) Math.floor(t / 8.0);
+        double s0 = c % 3 == 2 ? 4.8 : 3.6, s1 = 5.2;
+        if (p >= s0 - .15 && p < s1 + .25) {                                             // 웃음: 살짝 들썩 · 키득키득
+            double u = (p - (s0 - .15)) / (s1 + .25 - (s0 - .15)), env = Math.sin(Math.PI * u);
+            v[1] -= .035 * env; v[4] *= 1 + .025 * env; v[2] += 3.5 * Math.sin(2 * Math.PI * 2.2 * (p - s0)) * env;
+        }
+        if (c % 3 == 2 && p >= 3.45 && p < 4.95) {                                        // 졸음: 고개를 꾸벅
+            double u = (p - 3.45) / 1.5, env = Math.sin(Math.PI * u);
+            v[1] += .03 * env; v[2] -= 5 * env;
+        }
+        for (double b : new double[] { 1.2, 6.3, 6.6 }) {                                  // 깜빡: 아주 살짝 움찔
+            if (p >= b - .05 && p < b + .25) { double u = (p - (b - .05)) / .3; v[1] += .008 * Math.sin(Math.PI * u); }
+        }
+        return v;
+    }
     /** 살아 있는 움직임(t 초): {dx, dy(크기에 대한 비율, 위로 −), 기울기(도), 가로 배율, 세로 배율}. 숨쉬기 · 고개 갸웃 · 가끔 두리번 · 가끔 폴짝. */
     public static double[] lifeAt(double t) {
         double b = Math.sin(2 * Math.PI * t / 2.8);

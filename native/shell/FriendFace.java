@@ -86,27 +86,29 @@ final class FriendFace extends View {
         if (r <= l || b <= t) return;
         Bitmap[] fs; synchronized (FACE) { fs = FACE.get(id); }
         double life = (SystemClock.uptimeMillis() - t0) / 1000.0;
-        Bitmap face = fs != null ? fs[Math.max(0, Math.min(2, FriendCore.exprAt(life)))] : null;           // s569: 눈 뜨고 · 웃고 · 눈 감고
+        double[] bl = FriendCore.exprBlend(life);                                                            // s570: 표정은 겹쳐 바뀐다
+        Bitmap face = fs != null ? fs[Math.max(0, Math.min(2, (int) bl[1]))] : null, face0 = fs != null ? fs[Math.max(0, Math.min(2, (int) bl[0]))] : null;
         oval.set(0, 0, getWidth(), getHeight());
         clip.rewind(); clip.addOval(oval, Path.Direction.CW);
         c.save(); c.clipPath(clip);
         float s = Math.min(r - l, b - t), cx = (l + r) / 2f, cy = (t + b) / 2f;
         if (face != null) {
-            double[] lf = FriendCore.lifeAt(life);      // {dx, dy, rot, sx, sy} — 크기에 대한 비율 · 도
+            double[] lf = FriendCore.alive(life);                                                            // s570: 숨쉬기 · 갸웃 · 표정에 맞춘 들썩 · 꾸벅      // {dx, dy, rot, sx, sy} — 크기에 대한 비율 · 도
             float S = s * 1.06f, foot = cy + S / 2f;
             c.translate((float) lf[0] * s, (float) lf[1] * s);
             c.rotate((float) lf[2], cx, foot);
             c.scale((float) lf[3], (float) lf[4], cx, foot);
             dst.set(cx - S / 2f, cy - S / 2f + s * .04f, cx + S / 2f, cy + S / 2f + s * .04f);
-            src.set(0, 0, face.getWidth(), face.getHeight());
-            c.drawBitmap(face, src, dst, paint);
+            int w = (int) Math.round(bl[2] * 255);
+            if (w < 255 && face0 != null && face0 != face) { paint.setAlpha(255); src.set(0, 0, face0.getWidth(), face0.getHeight()); c.drawBitmap(face0, src, dst, paint); }
+            paint.setAlpha(Math.max(0, Math.min(255, w))); src.set(0, 0, face.getWidth(), face.getHeight()); c.drawBitmap(face, src, dst, paint); paint.setAlpha(255);
         } else if (still != null) {
             dst.set(cx - s / 2f, cy - s / 2f, cx + s / 2f, cy + s / 2f);
             src.set(0, 0, still.getWidth(), still.getHeight());
             c.drawBitmap(still, src, dst, paint);
         }
         c.restore();
-        if (isShown() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(face != null ? 33L : 120L);
+        if (isShown() && getWindowVisibility() == VISIBLE) postInvalidateDelayed(face != null ? 16L : 120L);
     }
     @Override protected void onWindowVisibilityChanged(int v) { super.onWindowVisibilityChanged(v); if (v == VISIBLE) invalidate(); }
 }
