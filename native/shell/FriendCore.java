@@ -99,6 +99,25 @@ public final class FriendCore {
             { { 0, 145, 125, 140 }, { 2, 163, 102, 140 }, { 5, 163, 110, 140 } },   // ppopu
             { { 0, 148, 155, 112 }, { 3, 158, 160, 112 }, { 1, 158, 160, 112 } }   // sul
     };
+    // s571 (YJ "독슐 등 다 부자연스러워. 그래픽 좋게 하고 자연스럽게 게임 캐릭터가 움직이듯이 끊김 없이 해 줘"):
+    //   서로 다른 자세 칸을 바꿔 끼우면(눈 뜸 · 웃음 · 눈 감음) 머리 각도 · 몸이 매번 달라 튀어 보였다. 이제는 상자 안과 같은 걷기 시트(<id>.webp, 4×4 = 16칸)를
+    //   원본 화질로 읽어 얼굴 자리만 잘라, 끊김 없이 이어지는 16칸 동작(날갯짓 · 털 들썩 · 고개 끄덕)을 그대로 돌린다 — 게임 캐릭터의 대기 동작처럼.
+    //   얼굴 자리 {가운데 x, 가운데 y, 변}(걷기 칸 256px 기준) · 순서는 IDS 와 같다. 빠르기는 상자 안 fps 의 0.7배(제자리에서 차분하게).
+    public static final int[][] WALK_FACE = {
+            { 128, 105, 140 },   // bbosong 히푸
+            { 155, 130, 150 },   // chaeng 챙
+            { 165, 110, 140 },   // dolsom 둘숑
+            { 128, 95, 130 },    // dudung 두덩
+            { 130, 108, 130 },   // juksun 죽순
+            { 165, 115, 155 },   // lovel 러블
+            { 170, 125, 130 },   // ppopu 뽀푸
+            { 160, 112, 118 }    // sul 독슐
+    };
+    public static final double IDLE_SPEED = .7;
+    /** t 초에 보일 걷기 칸(0~15) — 친구 fps × 0.7 로 끊김 없이 돈다. */
+    public static int idleFrame(double t, int fps) { long f = (long) Math.floor(t * Math.max(1, fps) * IDLE_SPEED); return (int) (((f % 16) + 16) % 16); }
+    /** 아주 작은 숨쉬기(세로 배율) — 칸 동작 위에 살짝만. */
+    public static double breath(double t) { return 1 + .012 * Math.sin(2 * Math.PI * t / 2.6); }
     /** t 초의 표정: 0 눈 뜸 · 1 웃음 · 2 눈 감음. 8초마다 — 눈을 뜨고 있다가 깜빡(0.15초) · 웃고 · 두 번 깜빡. 세 번째 8초마다 웃기 전에 잠깐 졸듯 눈을 감는다. */
     public static int exprAt(double t) {
         double p = t - Math.floor(t / 8.0) * 8.0; long c = (long) Math.floor(t / 8.0);
