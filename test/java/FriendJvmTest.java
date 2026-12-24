@@ -31,6 +31,15 @@ public final class FriendJvmTest {
         ok(b.startsWith("{\"dev\":\"abcdef0123456789\",\"f\":\"챙\",\"h\":[[1,\"말8\\\"따옴\"]") && b.endsWith(",\"t\":\"안녕\\n하세요\"}"), "보낼 본문: 최근 12줄 · 따옴표 이스케이프");
         ok(FriendCore.helloPath("두덩", "am").equals("/friend/hello?f=%EB%91%90%EB%8D%A9&slot=am"), "인사 주소");
         ok(FriendCore.NAMES.length == 8 && FriendCore.IDS.length == 8 && FriendCore.ABOUT.length == 8, "8명");
+        // s561 친구마다 테마
+        boolean distinct = true;
+        for (int i = 0; i < 8; i++) for (int j = i + 1; j < 8; j++) if (FriendCore.THEME[i][2] == FriendCore.THEME[j][2]) distinct = false;
+        ok(FriendCore.THEME.length == 8 && FriendCore.DECO.length == 8 && distinct, "친구마다 다른 강조색 · 무늬");
+        float[][] a1 = FriendCore.decoSpots(3, 16), a2 = FriendCore.decoSpots(3, 16), b1 = FriendCore.decoSpots(4, 16);
+        boolean same = true, inside = true, diff = false;
+        for (int k = 0; k < 16; k++) { for (int q = 0; q < 4; q++) if (a1[k][q] != a2[k][q]) same = false; if (a1[k][0] < 0 || a1[k][0] > 1 || a1[k][1] < 0 || a1[k][1] > 1.05f) inside = false; if (a1[k][0] != b1[k][0]) diff = true; }
+        ok(same && inside && diff, "무늬 자리: 늘 같은 자리 · 화면 안 · 친구마다 다름");
+        ok(FriendCore.theme(-1) == FriendCore.THEME[0] && FriendCore.theme(99) == FriendCore.THEME[0], "테마 범위 밖은 첫 친구");
         System.out.println(fail == 0 ? "ALL OK " + n : "FAILED " + fail + "/" + n);
         System.exit(fail == 0 ? 0 : 1);
     }
