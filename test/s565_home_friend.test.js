@@ -21,7 +21,7 @@ ok(/landK = T != null && T\.land != null \? T\.land : "";/.test(hf) && /HomeFrie
 ok(/Math\.round\(SceneCore\.LONGPRESS \* 1000\)/.test(hf) && /haptic\("grab"\)/.test(hf), '상자와 같은 꾹 누름(.38초)으로 잡는다');
 ok(/T\.say\.values\(\)/.test(hf) && /FriendCore\.hi\(fi\)/.test(hf), '말풍선: 엔진이 준 친구 대사 · 첫인사');
 ok(/if \(st != S_ROAM \|\| !hit\.contains\(e\.getX\(\), e\.getY\(\)\)\) return false;/.test(hf), '친구 밖 손가락은 홈 화면이 받는다');
-ok(/boolean show = st != S_IN && st != S_HELLO && walk != null;/.test(hf), '상자 안에 있을 때는 밖에 그리지 않는다');
+ok(/boolean show = st != S_IN && st != S_HELLO && \(walk != null \|\| staged\);/.test(hf), '상자 안에 있을 때는 밖에 그리지 않는다');
 ok(!/Toast/.test(hf), '아래 토스트 없음');
 // s566 (YJ "프사도 각 캐릭터들이 원 안에서 움직이게 · 화면으로 나온 친구들의 움직임 프레임이 너무 끊겨 120프레임으로")
 const ff = R('native', 'shell', 'FriendFace.java'), fa = R('native', 'shell', 'FriendActivity.java'), fw = R('native', 'shell', 'FriendWalker.java');
@@ -32,6 +32,13 @@ ok(/\(int\) \(\(now \* fps\(\)\) % 16\)/.test(hf) && /postInvalidateOnAnimation\
 // s567 (YJ "실시간 소통도 주사율 120프레임으로 올리고, 원 안에 있는 길동무 친구들은 얼굴을 보여 주되, 살아 있는 것처럼")
 ok(/hiWalk = show; applyHi\(\);/.test(a) && /private void applyHi\(\) \{ winHiRate\(hiHome \|\| hiWalk\); \}/.test(a) && /hiWalk = false; hiHome = false; applyHi\(\);/.test(a), '실시간소통 친구가 보이는 동안도 120Hz · 앱이 뒤로 가면 원래대로');
 ok(/FriendCore\.faceCrop\(px, cw, ch\)/.test(ff) && /FriendCore\.lifeAt\(/.test(ff) && /Chars\.file\(id \+ "_pose"\)/.test(ff), '프로필: 웃는 자세에서 얼굴만 잘라 · 숨쉬기 · 갸웃 · 두리번 · 폴짝');
+// s568 (YJ "캐릭터들이 꾸며져 있으면 똑같이 반영하고 잡았다가 두는 모션도 박스 내부랑 똑같이")
+ok(/stage\.startBare\(core\.last\(\), getWidth\(\) \/ dp, getHeight\(\) \/ dp, dp, core\.scale\(\)/.test(hf) && /new SceneCore\(h, scv,/.test(hf), '홈 화면 무대: 상자와 같은 SceneCore · 같은 배율 · 같은 시트 창구');
+ok(/if \(st != S_ROAM \|\| !stage\.down\(ex, ey\)\) return false;/.test(hf) && /stage\.move\(ex, ey\)/.test(hf) && /stage\.up\(\);/.test(hf), '무대: 상자와 같은 손가락 처리(꾹 잡기 · 놓기 연출)');
+ok(/scv\.begin\(c\); stage\.render\(scv\);/.test(hf), '무대가 그린다(옷 · 하트 · 풍선 · 말풍선까지 상자와 같은 그림)');
+ok(/public SceneCore\.Host sceneHost\(\)/.test(sv) && /public SceneCore\.Host host\(\) \{ return body\.sceneHost\(\); \}/.test(a), '시트 창구를 상자(SceneDriver)와 함께 쓴다');
+ok(/if \(bare\) bareStep\(dt\);/.test(core) && /if \(bare\) \{ if \(!running\) return;/.test(core), 'SceneCore: 배경 없는 무대(bare) — 차 · 길 · 날씨 없이 친구만');
+ok(/if \(stage == null \|\| stage\.error != null\)/.test(hf) && /else popOut\(box\);/.test(hf), '무대를 못 띄우거나 고장 나면 예전 방식으로');
 // JVM: 착지 연출 계산
 const out = fs.mkdtempSync(path.join(os.tmpdir(), 'hf-'));
 const N = (n) => path.join(__dirname, '..', 'native', 'shell', n);
