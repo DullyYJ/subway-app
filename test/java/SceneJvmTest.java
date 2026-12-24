@@ -480,6 +480,40 @@ public class SceneJvmTest {
             c2.helloStop(); adv(c2, 6);
             double[] at2 = c2.popOut("sul"); ok(c2.debugCount("sul") == 0 && "sul".equals(c2.outId()), "인사가 끝나면 다시 혼자 나갈 수 있다 " + java.util.Arrays.toString(at2));
         }
+        // 6d) s568 홈 화면 무대(bare): 상자와 같은 코드로 친구 한 명이 홈 화면 전체를 돌아다니고 · 잡았다 놓으면 상자와 같은 연출 · 오류 없음
+        {
+            SceneModel.Res bareRes = scn.get("scn_idle_noon_clear");
+            for (String id : new String[]{"dolsom", "lovel", "dudung", "sul", "ppopu", "chaeng", "juksun", "bbosong"}) {
+                TestHost h = fakeHost(); SceneCore st = core(h, 31); double PW = 400, PH = 800, kk = 1.1;
+                st.startBare(bareRes, PW, PH, 2.75, kk, 60, 760);
+                ok(st.bare && st.isRunning() && st.scale() == kk, id + ": 무대가 상자와 같은 배율로 선다");
+                ok(st.bareAdd(id, 200, 400, 1, true), id + ": 포물선 비행으로 들어온다");
+                for (int i = 0; i <= 20; i++) { st.bareFly(id, 100 + i * 5, 200 + i * 10); st.update(1.0 / 60); }
+                double[] f = st.bareInfo(id); ok(f != null && Math.abs(f[0] - 200) < 2 && Math.abs(f[1] - 400) < 40, id + ": 비행 중에는 앱이 정한 자리 그대로 " + java.util.Arrays.toString(f));
+                st.bareLand(id); adv(st, 1.2);
+                BufferedImage im = canvasImg(1100, 2200); boolean fine = true; String why = ""; int drops = 0, falls = 0;
+                for (int s2 = 0; s2 < 90 * 30; s2++) {
+                    st.update(1.0 / 30);
+                    if (s2 % 30 == 0) draw(st, im);
+                    if (s2 % 90 == 45) {                                                    // 3초마다 꾹 잡아 위로 들어 올렸다 놓는다(바쁘면 건너뛴다)
+                        double[] q = st.bareInfo(id);
+                        if (q != null && q[4] == 0 && st.down(q[0], q[1] - 12)) {
+                            adv(st, .5);
+                            if (st.isHeld()) { for (int m = 0; m < 10; m++) { st.move(q[0] + m * 6, q[1] - 40 - m * 12); st.update(1.0 / 30); } st.up(); drops++; }
+                            else st.up();
+                        }
+                    }
+                    for (SceneCore.Actor ac : st.actors) { if (ac.st.equals("fall") || "act".equals(ac.st)) falls++; if (Double.isNaN(ac.x) || ac.x < -ac.w * 1.4 || ac.x > st.W + ac.w * 1.4) { fine = false; why = "x=" + ac.x; } }
+                    if (st.error != null) { fine = false; why = st.error; break; }
+                    if (!fine) break;
+                }
+                ok(fine, id + ": 90초 돌아다니고 잡았다 놓아도 오류 · 화면 밖 없음 " + why);
+                ok(drops >= 3 && falls > 0, id + ": 꾹 잡아 놓기 " + drops + "번 · 놓은 뒤 연출 진행");
+                ok(st.traffic.isEmpty() && st.actors.size() == 1, id + ": 무대에는 차 없이 그 친구 한 명만(" + st.actors.size() + ")");
+                ok(!h.hap.isEmpty() && h.hap.contains("grab") && h.hap.contains("release"), id + ": 상자와 같은 진동(잡기 · 놓기)");
+                st.bareRemove(id); ok(st.bareInfo(id) == null && st.actors.isEmpty(), id + ": 무대에서 빼면 사라진다");
+            }
+        }
         // 7) 장면이 바뀔 때 TV 전원 전환(꺼짐 → 암전 → 켜짐)
         {
             TestHost h = fakeHost(); SceneCore c = core(h, 1); c.layout(340, 190, 2.75, true);
