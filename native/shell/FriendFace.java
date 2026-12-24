@@ -24,7 +24,7 @@ import java.util.HashSet;
  *   · 얼굴을 다 읽기 전에는 예전처럼 전신 한 장(still)을 그린다. 화면에 안 보이면 다시 그리지 않는다.
  */
 final class FriendFace extends View {
-    private static final HashMap<String, Bitmap> FACE = new HashMap<String, Bitmap>();
+    private static final HashMap<String, Bitmap[]> FACE = new HashMap<String, Bitmap[]>();     // s569: 친구마다 [눈 뜸, 웃음, 눈 감음]
     private static final HashSet<String> LOADING = new HashSet<String>();
 
     private final String id;
@@ -50,17 +50,29 @@ final class FriendFace extends View {
         final Context app = c.getApplicationContext() != null ? c.getApplicationContext() : c;
         new Thread(new Runnable() {
             @Override public void run() {
-                Bitmap out = null; InputStream in = null;
+                Bitmap[] out = null; InputStream in = null;
                 try {
                     in = app.getAssets().open("chars3d/" + Chars.file(id + "_pose") + ".webp");
                     Bitmap sheet = BitmapFactory.decodeStream(in, null, new BitmapFactory.Options());
                     if (sheet != null) {
                         int cw = sheet.getWidth() / 4, ch = sheet.getHeight() / 2;
-                        int[] px = new int[cw * ch];
-                        sheet.getPixels(px, 0, cw, cw * 2, 0, cw, ch);
-                        int[] r = FriendCore.faceCrop(px, cw, ch);
-                        out = Bitmap.createBitmap(sheet, cw * 2 + r[0], r[1], r[2], r[2]);
-                        if (out != sheet) sheet.recycle();
+                        int fi = -1; for (int i = 0; i < FriendCore.IDS.length; i++) if (FriendCore.IDS[i].equals(id)) fi = i;
+                        out = new Bitmap[3];
+                        if (fi >= 0 && fi < FriendCore.FACE.length) {                                   // s569: 골라 둔 얼굴 자리(칸 256px 기준 → 시트 크기에 맞춰)
+                            double sc = cw / 256.0;
+                            for (int k = 0; k < 3; k++) {
+                                int[] f = FriendCore.FACE[fi][k]; int cell = f[0];
+                                int side = (int) Math.round(f[3] * sc), x = (cell % 4) * cw + (int) Math.round(f[1] * sc) - side / 2, y = (cell / 4) * ch + (int) Math.round(f[2] * sc) - side / 2;
+                                x = Math.max((cell % 4) * cw, Math.min((cell % 4) * cw + cw - side, x)); y = Math.max((cell / 4) * ch, Math.min((cell / 4) * ch + ch - side, y));
+                                out[k] = Bitmap.createBitmap(sheet, x, y, side, side);
+                            }
+                        } else {                                                                         // 표에 없는 친구: 웃는 칸에서 그림 위쪽을 자동으로
+                            int[] px = new int[cw * ch];
+                            sheet.getPixels(px, 0, cw, cw * 2, 0, cw, ch);
+                            int[] r = FriendCore.faceCrop(px, cw, ch);
+                            out[0] = out[1] = out[2] = Bitmap.createBitmap(sheet, cw * 2 + r[0], r[1], r[2], r[2]);
+                        }
+                        sheet.recycle();
                     }
                 } catch (Throwable ignored) {
                 } finally { try { if (in != null) in.close(); } catch (Throwable ignored) { } }
@@ -72,13 +84,15 @@ final class FriendFace extends View {
     @Override protected void onDraw(Canvas c) {
         float l = getPaddingLeft(), t = getPaddingTop(), r = getWidth() - getPaddingRight(), b = getHeight() - getPaddingBottom();
         if (r <= l || b <= t) return;
-        Bitmap face; synchronized (FACE) { face = FACE.get(id); }
+        Bitmap[] fs; synchronized (FACE) { fs = FACE.get(id); }
+        double life = (SystemClock.uptimeMillis() - t0) / 1000.0;
+        Bitmap face = fs != null ? fs[Math.max(0, Math.min(2, FriendCore.exprAt(life)))] : null;           // s569: 눈 뜨고 · 웃고 · 눈 감고
         oval.set(0, 0, getWidth(), getHeight());
         clip.rewind(); clip.addOval(oval, Path.Direction.CW);
         c.save(); c.clipPath(clip);
         float s = Math.min(r - l, b - t), cx = (l + r) / 2f, cy = (t + b) / 2f;
         if (face != null) {
-            double[] lf = FriendCore.lifeAt((SystemClock.uptimeMillis() - t0) / 1000.0);      // {dx, dy, rot, sx, sy} — 크기에 대한 비율 · 도
+            double[] lf = FriendCore.lifeAt(life);      // {dx, dy, rot, sx, sy} — 크기에 대한 비율 · 도
             float S = s * 1.06f, foot = cy + S / 2f;
             c.translate((float) lf[0] * s, (float) lf[1] * s);
             c.rotate((float) lf[2], cx, foot);
