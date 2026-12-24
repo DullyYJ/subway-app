@@ -129,7 +129,8 @@ final class FriendWalker extends View {
         Bitmap b = rest ? sit : walk;
         int cols = 4, rows = rest ? 2 : 4;
         int cw = b.getWidth() / cols, ch = b.getHeight() / rows;
-        int idx = rest ? 0 : (int) ((ms / 70L) % 16L);
+        SceneModel.Spec D = SceneModel.D3.get(id); int fps = D != null && D.fps > 0 ? D.fps : 14;          // s566: 상자 안과 같은 친구별 걷기 빠르기
+        int idx = rest ? 0 : (int) ((ms * fps / 1000L) % 16L);
         src.set((idx % cols) * cw, (idx / cols) * ch, (idx % cols) * cw + cw, (idx / cols) * ch + ch);
         float x = margin + u * spanX;
         float foot = top + v * spanY;
@@ -138,7 +139,7 @@ final class FriendWalker extends View {
         c.drawOval(x + size * 0.25f, foot - 6f * dp, x + size * 0.75f, foot + 1f * dp, shadow);
         if (left) { c.save(); c.scale(-1f, 1f, dst.centerX(), dst.centerY()); c.drawBitmap(b, src, dst, paint); c.restore(); }
         else c.drawBitmap(b, src, dst, paint);
-        postInvalidateDelayed(45L);
+        postInvalidateOnAnimation();                                            // s566: 화면 박자마다(120Hz 화면이면 120번) — 끊기지 않게
     }
     private long walkMs(float au, float av, float bu, float bv, float spanX, float spanY) {
         double dx = (bu - au) * spanX, dy = (bv - av) * spanY;

@@ -40,6 +40,8 @@ final class HomeFriend extends View {
         void openChat(String name);
         /** 땅이 흔들린다(뽀푸 착지) — 홈 화면을 px 만큼 옆으로. */
         void shake(float px);
+        /** s566 (YJ "화면으로 나온 친구들의 움직임 프레임이 너무 끊겨 120프레임으로 해줘"): 나와 있는 동안 화면 주사율을 끝까지(120Hz) 올린다. */
+        void hiRate(boolean on);
     }
 
     static final int S_IN = 0, S_POP = 1, S_ROAM = 2, S_HOME = 3, S_JUMPIN = 4, S_HELD = 5, S_FALL = 6, S_DIVE = 7, S_HELLO = 8;
@@ -109,7 +111,7 @@ final class HomeFriend extends View {
     void setRunning(boolean on) {
         if (running == on) return;
         running = on;
-        if (!on) { if (isOut()) backIn(false); downOn = false; removeCallbacks(lp); hooks.shake(0f); setVisibility(GONE); return; }
+        if (!on) { if (isOut()) backIn(false); downOn = false; removeCallbacks(lp); hooks.shake(0f); if (hiOn) { hiOn = false; hooks.hiRate(false); } setVisibility(GONE); return; }
         setVisibility(VISIBLE);
         if (st == S_IN) nextOut = Math.max(nextOut, clock() + 2.5);
         postInvalidateOnAnimation();
@@ -173,7 +175,9 @@ final class HomeFriend extends View {
         haptic("release");
         landBuzzed = false;
     }
-    private boolean landBuzzed;
+    private boolean landBuzzed, hiOn; private double hiAt;
+    /** 걷기 시트 한 바퀴(16칸)를 도는 빠르기 — 상자 안(SceneCore)과 같은 친구별 fps. */
+    private int fps() { SceneModel.Spec D = SceneModel.D3.get(id); return D != null && D.fps > 0 ? D.fps : 14; }
 
     // ───────── 돌아다니기 ─────────
     private void pickTarget() {
@@ -262,7 +266,10 @@ final class HomeFriend extends View {
         boolean show = st != S_IN && st != S_HELLO && walk != null;
         if (show) drawFriend(c);
         boolean hot = st == S_HELD || st == S_FALL || st == S_POP || st == S_JUMPIN || st == S_DIVE;
-        postInvalidateDelayed(hot ? 16L : show ? 33L : 250L);
+        // s566: 나와 있는 동안은 화면 박자마다(120Hz 화면이면 1초에 120번) 그린다 · 주사율도 끝까지 올린다(2초마다 다시 — 인사가 끝나며 내려가도 되살린다). 상자 안에 있으면 4번만.
+        boolean wantHi = show || hot;
+        if (wantHi != hiOn || (wantHi && now - hiAt > 2)) { hiOn = wantHi; hiAt = now; hooks.hiRate(wantHi); }
+        if (wantHi) postInvalidateOnAnimation(); else postInvalidateDelayed(250L);
     }
 
     private void drawFriend(Canvas c) {
@@ -275,7 +282,7 @@ final class HomeFriend extends View {
         Bitmap b = useSit ? sit : walk;
         int cols = 4, rows = useSit ? 2 : 4;
         int cw = b.getWidth() / cols, ch = b.getHeight() / rows;
-        int idx = useSit ? Math.max(0, Math.min(7, cell)) : (walking || st == S_HELD || st == S_POP || st == S_JUMPIN ? (int) ((now * 1000 / 70) % 16) : 0);
+        int idx = useSit ? Math.max(0, Math.min(7, cell)) : (walking || st == S_HELD || st == S_POP || st == S_JUMPIN ? (int) ((now * fps()) % 16) : 0);
         src.set((idx % cols) * cw, (idx / cols) * ch, (idx % cols) * cw + cw, (idx / cols) * ch + ch);
         float s = size, cx = x + dx, foot = y - lift + clip * s * .9f;
         dst.set(cx - s / 2, foot - s, cx + s / 2, foot);

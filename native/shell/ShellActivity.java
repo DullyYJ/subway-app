@@ -2599,6 +2599,15 @@ public class ShellActivity extends Activity {
     private final Runnable walkerTick = new Runnable() { @Override public void run() { friendWalkerSync(); homeFriendSync(); if (resumed) main.postDelayed(this, 1500L); } };
     // s565 (YJ 2026-12-24 "홈 화면에서도 길동무 대화 상대로 선택되어 있는 친구만 애니메이션에서 나와서 홈 화면을 돌아다니고 …"): 홈 장면 상자에서 나와 돌아다니는 친구(HomeFriend).
     private HomeFriend homeFr;
+    /** s566: 창의 화면 주사율 — on 이면 기기가 되는 가장 높은 값(120Hz 등), off 면 기본(시스템이 정함). */
+    private void winHiRate(boolean on) {
+        try {
+            android.view.WindowManager.LayoutParams lp = getWindow().getAttributes(); float best = 0f;
+            if (on) { android.view.Display d = getWindow().getWindowManager().getDefaultDisplay(); for (android.view.Display.Mode m : d.getSupportedModes()) best = Math.max(best, m.getRefreshRate()); }
+            if (lp.preferredRefreshRate == best) return;
+            lp.preferredRefreshRate = best; getWindow().setAttributes(lp);
+        } catch (Throwable ignored) { /* 못 올려도 그림은 그대로 */ }
+    }
     private void homeFriendSync() {
         try {
             boolean show = resumed && !kbEdit && guideOn == null && "home".equals(ShellCore.currentTab(store)) && (kids == null || !kids.mode()) && (sheet == null || !sheet.isShowing()) && body != null;
@@ -2616,6 +2625,7 @@ public class ShellActivity extends Activity {
                     @Override public SceneCore core() { return body.sceneCore(); }
                     @Override public void openChat(String name) { FriendActivity.open(ShellActivity.this, name); }
                     @Override public void shake(float px) { body.setTranslationX(px); }
+                    @Override public void hiRate(boolean on) { winHiRate(on); }
                 });
                 root.addView(homeFr, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
             }

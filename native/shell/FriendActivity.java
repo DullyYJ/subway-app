@@ -16,7 +16,6 @@ import android.view.ViewGroup;
 import android.view.inputmethod.EditorInfo;
 import android.widget.EditText;
 import android.widget.HorizontalScrollView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -275,11 +274,8 @@ public final class FriendActivity extends Activity {
         col.setOrientation(LinearLayout.VERTICAL);
         col.setGravity(Gravity.CENTER_HORIZONTAL);
         col.setPadding(dp(5), dp(2), dp(5), dp(2));
-        ImageView iv = new ImageView(this);
-        iv.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        FriendFace iv = new FriendFace(this, i, face(i));                         // s566: 동그라미 안에서 제자리걸음(웃는 얼굴은 시트를 읽기 전까지)
         iv.setPadding(dp(4), dp(4), dp(4), dp(4));
-        Bitmap f = face(i);
-        if (f != null) iv.setImageBitmap(f);
         col.addView(iv, new LinearLayout.LayoutParams(dp(54), dp(54)));
         TextView n = text(FriendCore.NAMES[i], 11, false, cSub);
         n.setPadding(0, dp(4), 0, 0);
@@ -404,9 +400,7 @@ public final class FriendActivity extends Activity {
         row.setPadding(0, dp(4), 0, dp(4));
         int maxW = Math.round(getResources().getDisplayMetrics().widthPixels * 0.72f);
         if (!mine) {
-            ImageView iv = new ImageView(this);
-            Bitmap f = face(cur);
-            if (f != null) iv.setImageBitmap(f);
+            FriendFace iv = new FriendFace(this, cur, face(cur));                     // s566: 프로필도 원 안에서 움직인다
             iv.setBackground(round(cCard, 17, cLine));
             iv.setPadding(dp(2), dp(2), dp(2), dp(2));
             LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(dp(34), dp(34));
