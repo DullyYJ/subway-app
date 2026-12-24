@@ -32,7 +32,7 @@ ok(/\(int\) \(\(now \* fps\(\)\) % 16\)/.test(hf) && /postInvalidateOnAnimation\
 // s567 (YJ "실시간 소통도 주사율 120프레임으로 올리고, 원 안에 있는 길동무 친구들은 얼굴을 보여 주되, 살아 있는 것처럼")
 ok(/hiWalk = show; applyHi\(\);/.test(a) && /private void applyHi\(\) \{ winHiRate\(hiHome \|\| hiWalk\); \}/.test(a) && /hiWalk = false; hiHome = false; applyHi\(\);/.test(a), '실시간소통 친구가 보이는 동안도 120Hz · 앱이 뒤로 가면 원래대로');
 ok(/Chars\.file\(id\) \+ "\.webp"/.test(ff) && /FriendCore\.WALK_FACE\[fi\]/.test(ff) && /this\.life\.step\(life\)/.test(ff) && /fs\[frame\]/.test(ff), 's571 프로필: 상자와 같은 걷기 시트 16칸에서 얼굴만 잘라 끊김 없이 돌린다');
-ok(/fs\[\(frame \+ 1\) % 16\]/.test(ff) && /IDLE_SPEED = \.45;/.test(R('native', 'shell', 'FriendCore.java')) , 's573/s575 프로필: 걷기 .45(원래 속도) · 다음 칸 겹침으로 끊김 없이');
+ok(/fs\[\(frame \+ 1\) % 16\]/.test(ff) && /IDLE_SPEED = 1\.0;/.test(R('native', 'shell', 'FriendCore.java')) , 's576 프로필: 걷기 1배(친구 fps 그대로) · 다음 칸 겹침으로 끊김 없이');
 ok(/onAttachedToWindow[\s\S]{0,600}preferredRefreshRate = best/.test(ff), 's574 프로필 화면도 최대 주사율(120Hz)');
 ok(/FriendCore\.EXPR_AT\[fi\]\[frame\]/.test(ff) && /new FriendCore\.FaceLife\(/.test(ff) && /Chars\.file\(id \+ "_pose"\)/.test(ff), 's572 프로필: 무작위 표정(깜빡 · 웃음)을 지금 걷기 칸에 맞춘 자리에서 겹친다');
 ok(/postInvalidateOnAnimation\(\)/.test(ff) && /new BitmapFactory\.Options\(\)\);/.test(ff), '프로필: 화면 박자마다 · 원본 화질');
