@@ -1568,7 +1568,7 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order, facts
     const personaStr = personas.map(function(p, i) {
       return p + "(" + PERSONA_ROLES[i % PERSONA_ROLES.length] + ")";
     }).join(", ");
-    const prompt = "너는 한국의 지하철\xB7버스로 출퇴근하고 등하교하는 사람들이 모인 실시간 단체 오픈채팅방을 재현한다. 진짜 카톡 오픈채팅처럼 자연스럽게." + lineRule + "\n지금: " + slotLabel(kst) + ", 날씨: " + wtxt + ctxBlock(kst, w, wcat, true) + "\n방금 전 대화:\n" + ctx + "\n\n이 흐름을 자연스럽게 이어서 채팅 " + n + "개를 써라.\n참여자(역할 고정): " + personaStr + "\n규칙:\n1. 진짜 사람처럼. 완결된 문장 말고 실제 채팅투 — 짧게 툭툭, 오타틱한 줄임말(ㄱㄱ,ㅇㅇ,ㅇㅈ,ㄹㅇ,ㅋㅋ,ㅠ,ㄷㄷ,담,낼,걍,넘,쫌), 한 명이 두세 줄 연달아 치기도 함.\n2. 서로 진짜 대화. 앞사람 말에 대답/맞장구/되묻기/딴지/부러움/투정. 각자 혼잣말 나열 절대 금지.\n3. 직장인은 회사\xB7야근\xB7상사\xB7월급, 학생은 수업\xB7과제\xB7시험\xB7급식 얘기로 서로 티키타카 (부러워하거나 놀리거나).\n4. 지금 시간대 얘기만: " + tp.ok + ". 금지: " + tp.no + '\n5. 방금 전 대화에 나온 말\xB7소재는 절대 반복하지 마. 새 메시지에끼리도 같은 말 반복 금지.\n6. 가끔 새 화제를 누가 툭 던져서 주제가 자연스럽게 바뀌어도 됨.\n7. 정치 편들기\xB7욕설\xB7혐오\xB7실존인물 비방 금지. 이모지는 쓰지 않는다.\n8. 모든 채팅은 말이 되는 한 문장 이상. "…"로 끊긴 단어 조각이나 단어만 나열한 줄 금지.\nJSON 배열만: [{"n":"닉","t":"채팅내용","d":지연초(3~15)}]';
+    const prompt = "너는 한국의 지하철\xB7버스로 출퇴근하고 등하교하는 사람들이 모인 실시간 단체 오픈채팅방을 재현한다. 진짜 카톡 오픈채팅처럼 자연스럽게." + lineRule + "\n지금: " + slotLabel(kst) + ", 날씨: " + wtxt + ctxBlock(kst, w, wcat, true) + "\n방금 전 대화:\n" + ctx + "\n\n이 흐름을 자연스럽게 이어서 채팅 " + n + "개를 써라.\n참여자(역할 고정): " + personaStr + "\n규칙:\n0. ★가장 중요: 아주 짧게. 진짜 오픈채팅은 한 줄이 짧다. 절반 이상은 2~12자(예: '춥다 ㄹㅇ', 'ㅋㅋㅋ 인정', '2호선 오늘 왜케 느림', '낼 쉬는 사람?', '부럽다ㅠ'), 나머지도 25자 안쪽. 30자를 넘는 줄은 절대 쓰지 마. 한 줄에 생각 하나만 — 설명 · 이유 붙이기 · 여러 문장 이어 쓰기 금지. 끝에 마침표 찍지 마.\n1. 진짜 사람처럼. 완결된 문장 말고 실제 채팅투 — 짧게 툭툭, 오타틱한 줄임말(ㄱㄱ,ㅇㅇ,ㅇㅈ,ㄹㅇ,ㅋㅋ,ㅠ,ㄷㄷ,담,낼,걍,넘,쫌), 할 말이 길면 한 명이 두세 줄로 나눠 연달아 친다.\n2. 서로 진짜 대화. 앞사람 말에 대답/맞장구/되묻기/딴지/부러움/투정. 각자 혼잣말 나열 절대 금지.\n3. 직장인은 회사\xB7야근\xB7상사\xB7월급, 학생은 수업\xB7과제\xB7시험\xB7급식 얘기로 서로 티키타카 (부러워하거나 놀리거나).\n4. 지금 시간대 얘기만: " + tp.ok + ". 금지: " + tp.no + '\n5. 방금 전 대화에 나온 말\xB7소재는 절대 반복하지 마. 새 메시지에끼리도 같은 말 반복 금지.\n6. 가끔 새 화제를 누가 툭 던져서 주제가 자연스럽게 바뀌어도 됨.\n7. 정치 편들기\xB7욕설\xB7혐오\xB7실존인물 비방 금지. 이모지는 쓰지 않는다.\n8. 짧아도 뜻이 통하게. "…"로 끊긴 단어 조각이나 단어만 나열한 줄 금지.\nJSON 배열만: [{"n":"닉","t":"채팅내용","d":지연초(3~15)}]';
     const r = await gemFetch(env, 25e3, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -1585,7 +1585,8 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order, facts
     const arr = parseJsonArr(txt);
     if (!arr || !arr.length) { _gemStat.fail++; _gemStat.last = "parse"; if (_gemLast.model) _gemDownUntil[_gemLast.model] = Date.now() + 15 * 60e3; return null; }
     _gemStat.ok++;
-    return arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: talkNick(x.n), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(3, Math.min(90, parseInt(x.d, 10) || 20)) }))
+    const raw = arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: talkNick(x.n), text: holFix(String(x.t).slice(0, 160), kst), d: Math.max(3, Math.min(90, parseInt(x.d, 10) || 20)) }));
+    return talkShortenAll(raw)
       .filter((m) => { if (aiJunk(m.text)) { _gemStat.junk = (_gemStat.junk || 0) + 1; return false; } const why = ctxReject(m.text, kst, w); if (why) { _gemStat.ctxRej++; return false; } return true; }).slice(0, n);
   } catch (e) {
     _gemStat.fail++; _gemStat.last = "ex " + String((e && e.message) || e).slice(0, 40);
@@ -1593,6 +1594,27 @@ async function geminiTalks(env, n, recentTalks, kst, w, wcat, room, order, facts
   }
 }
 __name(geminiTalks, "geminiTalks");
+// s582 (YJ 2026-12-25 "실시간 대화가 글이 너무 길어. 진짜 사람은 저렇게 안 해. 진짜 사람처럼 수정해줘"):
+//   모델이 길게 써도 진짜 채팅처럼 짧게 — 문장마다 나눠 같은 사람이 연달아 친 줄로(최대 2줄) · 끝 마침표 · 말줄임 없앰.
+//   한 줄이 34자를 넘으면 중간을 잘라 어색해지므로 그 줄은 버린다(첫 줄부터 길면 그 말은 통째로 버린다).
+var TALK_MAX = 34;
+function talkTidy(t) { return String(t || "").replace(/\s+/g, " ").trim().replace(/(\.{2,}|…|[.。])+$/, "").trim(); }
+__name(talkTidy, "talkTidy");
+function talkShorten(m) {
+  const t = String(m && m.text || "").replace(/\s+/g, " ").trim();
+  const parts = t.split(/(?<=[.!?~ㅋㅎㅠㅜ…])\s+/).map(talkTidy).filter(Boolean);
+  const out = [];
+  for (const p of parts) {
+    if (out.length >= 2) break;
+    if (p.length > TALK_MAX) { if (!out.length) return []; break; }
+    if (p.replace(/[\s.,!?~…·ㅋㅎㅠㅜ]/g, "").length < 2 && out.length) { const j = talkTidy(out[out.length - 1].text + " " + p); if (j.length <= TALK_MAX) out[out.length - 1].text = j; continue; }
+    out.push({ nick: m.nick, text: p, d: out.length ? Math.max(2, Math.min(5, Math.round(p.length / 6) + 2)) : m.d });
+  }
+  return out;
+}
+__name(talkShorten, "talkShorten");
+function talkShortenAll(arr) { const out = []; (arr || []).forEach((m) => talkShorten(m).forEach((x) => out.push(x))); return out; }
+__name(talkShortenAll, "talkShortenAll");
 function fallbackTalks(n, kst, w, wcat, room) {
   const out = [];
   const L = room || rnd(LINES);
@@ -2030,7 +2052,7 @@ async function generateReaction(env, userNick, userText, line) {
         return p + "(" + PERSONA_ROLES[i % PERSONA_ROLES.length] + ")";
       });
       const ctx = recent.map((t) => t.nick + ": " + t.text).join("\n");
-      const prompt = "한국 지하철/출퇴근 커뮤니티 실시간 단체채팅입니다. 상황: " + slotLabel(kst) + ctxBlock(kst, rw, weatherCat(rw), true) + "\n최근 대화:\n" + ctx + "\n" + userNick + ": " + userText + '\n마지막에 "' + userNick + '"가 방금 보낸 메시지에 자연스럽게 반응하는 답장을 1~3개 만드세요.\n- 반드시 그 메시지 내용에 직접 반응할 것 (질문이면 답하고, 얘기면 맞장구/되묻기/농담)\n- 참여자 닉네임은 이 중에서만: ' + personas.join(", ") + '\n- 위 최근 대화에 나온 문장\xB7표현 반복 금지\n- 짧게(5~35자), 반말, ㅋㅋ/ㄷㄷ 자연스럽게. 정치/혐오/욕설 금지\n- JSON 배열만 출력: [{"n":"닉","t":"내용","d":지연초(4~40)}]';
+      const prompt = "한국 지하철/출퇴근 커뮤니티 실시간 단체채팅입니다. 상황: " + slotLabel(kst) + ctxBlock(kst, rw, weatherCat(rw), true) + "\n최근 대화:\n" + ctx + "\n" + userNick + ": " + userText + '\n마지막에 "' + userNick + '"가 방금 보낸 메시지에 자연스럽게 반응하는 답장을 1~3개 만드세요.\n- 반드시 그 메시지 내용에 직접 반응할 것 (질문이면 답하고, 얘기면 맞장구/되묻기/농담)\n- 참여자 닉네임은 이 중에서만: ' + personas.join(", ") + '\n- 위 최근 대화에 나온 문장\xB7표현 반복 금지\n- 아주 짧게(대부분 2~15자, 길어도 25자), 한 줄에 한마디, 끝 마침표 없이, 반말, ㅋㅋ/ㄷㄷ 자연스럽게. 정치/혐오/욕설 금지\n- JSON 배열만 출력: [{"n":"닉","t":"내용","d":지연초(4~40)}]';
       const r = await gemFetch(env, 1e4, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -2046,7 +2068,7 @@ async function generateReaction(env, userNick, userText, line) {
         txt = txt.replace(/```json|```/g, "").trim();
         const arr = JSON.parse(txt);
         if (Array.isArray(arr) && arr.length) {
-          replies = arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: talkNick(x.n), text: holFix(String(x.t).slice(0, 120), kst), d: Math.max(4, Math.min(40, parseInt(x.d, 10) || 12)) })).filter((m) => !ctxReject(m.text, kst, rw)).slice(0, 3);
+          replies = talkShortenAll(arr.filter((x) => x && x.n && x.t).map((x) => ({ nick: talkNick(x.n), text: holFix(String(x.t).slice(0, 160), kst), d: Math.max(4, Math.min(40, parseInt(x.d, 10) || 12)) }))).filter((m) => !ctxReject(m.text, kst, rw)).slice(0, 3);   // s582: 답장도 짧게
         }
       }
     } catch (e) {
