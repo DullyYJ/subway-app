@@ -385,7 +385,7 @@ public final class SceneCore {
             while (tries++ < cast.size()) {
                 String cand = cast.get((castI++) % cast.size()); boolean dup = false;
                 for (Actor o : actors) if (o.id.equals(cand) && !o.leaving) dup = true;
-                if (!dup && SceneModel.D3.containsKey(cand)) { id = cand; break; }
+                if (!dup && !cand.equals(outId) && SceneModel.D3.containsKey(cand)) { id = cand; break; }      // s565: 홈 화면으로 나간 친구는 상자 안에 다시 나오지 않는다
             }
             if (id != null) {
                 boolean left = R.next() < .5; Actor a2 = mkActor(id, 0, rnd(.1, .95), left ? 1 : -1); SceneModel.Spec D = a2.D;
@@ -1534,6 +1534,7 @@ public final class SceneCore {
             int si = next; used[si] = true; idAt[si] = id;
             double sx = clamp(p.sx[si], .05, .95) * W, sz = clamp(p.sz[si], 0, 1);
             boolean left = sx < W * .5; Actor a = mkActor(id, 0, sz, left ? 1 : -1); h.guests.add(id);
+            if (id.equals(outId)) { a.x = sx; a.st = "hop"; outId = null; h.queue.add(a); h.queueAt.add(380.0); h.seat.put(id, si); a.tx = sx; a.tz = sz; a.life = 1e9; a.born = t; a.boost = p.boost; continue; }     // s565: 홈 화면에 나와 있던 친구는 상자로 쏙 들어와 제자리에서 폴짝(밖의 친구가 뛰어드는 때에 맞춘다)
             if (id.equals("dudung") && a.D.intro > 0 && host.intro() != null) { a.x = sx; a.st = "emerge"; }
             else { a.x = left ? -a.w * .9 : W + a.w * .9; a.st = "walk"; }
             a.tx = sx; a.tz = sz; a.life = 1e9; a.born = t; a.boost = p.boost; h.seat.put(id, si);
@@ -1551,6 +1552,7 @@ public final class SceneCore {
         for (int i = h.queue.size() - 1; i >= 0; i--) if (ms >= h.queueAt.get(i)) {                                   // 손님 입장(차례로 · 두덩은 땅에서 솟는다)
             Actor a = h.queue.remove(i); h.queueAt.remove(i);
             if (a.st.equals("emerge")) { a.t0 = t; a.until = t + (double) a.D.intro / a.D.introFps; }
+            if (a.st.equals("hop")) { a.t0 = t; a.until = t + .8; a.lastCyc = null; addPart("puff", a.x, zy(a.z) - 2, 4); }
             actors.add(a);
         }
         for (int i = actors.size() - 1; i >= 0; i--) if (actors.get(i).dead) actors.remove(i);
@@ -1572,6 +1574,40 @@ public final class SceneCore {
             }
         }
     }
+
+    // ═══ s565 (YJ 2026-12-24 "홈 화면에서도 길동무 대화 상대로 선택된 친구만 애니메이션에서 나와서 홈 화면을 돌아다니고 … 밖으로 나온 친구는 박스 안에서 보이면 안 돼") ═══
+    //   앱(HomeFriend)이 고른 친구를 상자 밖으로 데려간다. 나가 있는 동안 그 친구는 상자 안에 새로 나오지 않는다(outId).
+    //   popOut: 지금 상자 안의 그 친구 자리(dp: x · 발 · 칸 크기 · 방향)를 알려 주고 상자에서 뺀다(없으면 null — 앱은 상자 아래 가운데에서 나온다).
+    //   popIn: 밖에서 놀다 돌아온다 — x 자리에 폴짝 나타난다. 카드 확장 인사(startHello)는 나가 있던 친구를 상자로 불러들인다(outId 를 지운다).
+    String outId;
+    public String outId() { return outId; }
+    public double[] popOut(String id) {
+        if (id == null || !SceneModel.D3.containsKey(id)) return null;
+        outId = id; if (!running) return null;
+        double[] r = null;
+        for (int i = actors.size() - 1; i >= 0; i--) {
+            Actor a = actors.get(i); if (!a.id.equals(id) || a.hero) continue;
+            if (r == null && a.vis && !a.hidden && !a.dead && !a.leaving && !a.st.equals("hidden")) { double zz = zs(a.z); r = new double[] { a.x * k, (zy(a.z) + a.y - a.alt * zz) * k, a.w * zz * k, a.dir }; addPart("puff", a.x, zy(a.z) - 2, 4); }
+            if (DRAG != null && DRAG.a == a) DRAG = null;
+            if (PEND != null && PEND.a == a) PEND = null;
+            for (Actor o : actors) if (o != a && o.act != null && (o.act.tgt == a || (o.act.tg != null && o.act.tg.contains(a)))) { o.act = null; o.st = "walk"; o.tx = o.x; o.tz = o.z; o.onArrive = null; }
+            if (carMate == a) carMate = null;
+            actors.remove(i);
+        }
+        return r;
+    }
+    public boolean popIn(String id, double xdp) {
+        if (id == null || !id.equals(outId)) return false;
+        outId = null;
+        if (!running || !"idle".equals(mode) || hello != null || pan >= 0 || !SceneModel.D3.containsKey(id) || W <= 0) return false;
+        for (Actor o : actors) if (o.id.equals(id) && !o.dead && !o.leaving) return false;
+        Actor a = mkActor(id, clamp(xdp / k, 20, W - 20), rnd(.72, .95), R.next() < .5 ? 1 : -1);
+        a.born = t; a.st = "hop"; a.t0 = t; a.until = t + 1.0; a.lastCyc = null;
+        addPart("puff", a.x, zy(a.z) - 2, 4);
+        actors.add(a); return true;
+    }
+    /** 지금 상자 안의 그 친구가 몇 명 보이는가(시험용). */
+    public int debugCount(String id) { int n = 0; for (Actor a : actors) if (a.id.equals(id) && !a.dead && a.vis) n++; return n; }
 
     // ═══ 시험용 ═══
     public boolean debugPlay(String id, String name, boolean solo) {

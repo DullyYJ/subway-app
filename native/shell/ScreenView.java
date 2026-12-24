@@ -1018,6 +1018,10 @@ public class ScreenView extends View {
         invalidate();
     }
     private float sceneL, sceneT, sceneW, sceneH;          // 마지막으로 그린 장면 자리(화면 dp)
+    /** s565: 이번 그림에서 홈 장면을 그렸으면 그 자리(이 뷰 기준 dp: 왼 · 위 · 폭 · 높이), 아니면 null — 밖으로 나온 친구(HomeFriend)가 상자를 찾는다. */
+    public float[] sceneBoxDp() { return sceneDrawn && scene != null && scene.isLoaded() && scene.isRunning() && !scene.isPaused() ? new float[] { sceneL, sceneT, sceneW, sceneH } : null; }
+    /** s565: 홈 장면(없으면 null). */
+    public SceneCore sceneCore() { return scene != null && scene.isLoaded() ? scene.core() : null; }
     private final Path sceneClip = new Path();
     private final RectF sceneRect = new RectF();
 

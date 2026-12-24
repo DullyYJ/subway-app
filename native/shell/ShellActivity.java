@@ -536,7 +536,7 @@ public class ShellActivity extends Activity {
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
     @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); main.removeCallbacks(walkerTick); main.postDelayed(walkerTick, 300L); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); frontScreen = slots.length > 0 ? slots[slots.length - 1] : ""; RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
-    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); main.removeCallbacks(walkerTick); if (walker != null) walker.setRunning(false); frontScreen = ""; super.onPause(); }
+    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); main.removeCallbacks(walkerTick); if (walker != null) walker.setRunning(false); if (homeFr != null) homeFr.setRunning(false); frontScreen = ""; super.onPause(); }
 
     private View sbStripV;
     private Object backCb;
@@ -685,7 +685,7 @@ public class ShellActivity extends Activity {
         for (int i = 0; i < slots.length; i++) loadSlot(i, false);
         tabSettle();
         if ("home".equals(tab)) main.post(new Runnable() { @Override public void run() { autoGps(); } });
-        main.post(new Runnable() { @Override public void run() { friendWalkerSync(); } });          // s561: 실시간소통이면 길동무 친구가 돌아다닌다
+        main.post(new Runnable() { @Override public void run() { friendWalkerSync(); homeFriendSync(); } });          // s561: 실시간소통이면 길동무 친구가 돌아다닌다 · s565: 홈이면 고른 친구가 상자에서 나온다
         guideMaybe(tab);                                                                // s548: 이 화면에 처음 들어왔으면 실제 화면 위에 설명(지시선)
         main.postDelayed(new Runnable() { @Override public void run() { prefetchIfCold(); } }, 1500L);          // 아직 미리 받지 못한 화면이 있으면 지금 채워 둔다(다음에 옮길 때 빈 화면이 없게)
     }
@@ -2596,7 +2596,39 @@ public class ShellActivity extends Activity {
     //   커뮤니티 > 실시간소통이 앞에 있을 때만 걷는다(키보드 · 화면 설명 · 가족 화면 중엔 쉼). 누르면 그 친구와 대화(FriendActivity).
     //   1.5초마다 보일지 · 친구가 바뀌었는지 · 발 높이(하단 탭 위 입력줄 바로 위)를 맞춘다.
     private FriendWalker walker;
-    private final Runnable walkerTick = new Runnable() { @Override public void run() { friendWalkerSync(); if (resumed) main.postDelayed(this, 1500L); } };
+    private final Runnable walkerTick = new Runnable() { @Override public void run() { friendWalkerSync(); homeFriendSync(); if (resumed) main.postDelayed(this, 1500L); } };
+    // s565 (YJ 2026-12-24 "홈 화면에서도 길동무 대화 상대로 선택되어 있는 친구만 애니메이션에서 나와서 홈 화면을 돌아다니고 …"): 홈 장면 상자에서 나와 돌아다니는 친구(HomeFriend).
+    private HomeFriend homeFr;
+    private void homeFriendSync() {
+        try {
+            boolean show = resumed && !kbEdit && guideOn == null && "home".equals(ShellCore.currentTab(store)) && (kids == null || !kids.mode()) && (sheet == null || !sheet.isShowing()) && body != null;
+            android.view.ViewGroup root = (android.view.ViewGroup) findViewById(android.R.id.content);
+            if (root == null) return;
+            if (homeFr == null) {
+                if (!show) return;
+                homeFr = new HomeFriend(this, new HomeFriend.Hooks() {
+                    @Override public float[] box() {
+                        float[] b = body.sceneBoxDp(); if (b == null || homeFr == null) return null;
+                        int[] bl = new int[2], hl = new int[2]; body.getLocationInWindow(bl); homeFr.getLocationInWindow(hl);
+                        float ox = bl[0] - hl[0], oy = bl[1] - hl[1];
+                        return new float[] { ox + b[0] * dpr, oy + b[1] * dpr, ox + (b[0] + b[2]) * dpr, oy + (b[1] + b[3]) * dpr };
+                    }
+                    @Override public SceneCore core() { return body.sceneCore(); }
+                    @Override public void openChat(String name) { FriendActivity.open(ShellActivity.this, name); }
+                    @Override public void shake(float px) { body.setTranslationX(px); }
+                });
+                root.addView(homeFr, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            }
+            if (show) {
+                homeFr.setFriend(FriendCore.pick(store.get(FriendCore.K_CUR, ""), System.currentTimeMillis()));
+                float foot = root.getHeight();
+                if (tabs != null && tabs.getHeight() > 0) { int[] tl = new int[2], rl = new int[2]; tabs.getLocationInWindow(tl); root.getLocationInWindow(rl); foot = tl[1] - rl[1]; }
+                int top = 0; if (body.getHeight() > 0) { int[] bl = new int[2], rl = new int[2]; body.getLocationInWindow(bl); root.getLocationInWindow(rl); top = bl[1] - rl[1]; }
+                homeFr.setArea(top + 8f * dpr, foot - 10f * dpr);                      // 홈 화면 전체(위 흐르는 문구 아래 ~ 아래 탭 위)
+            }
+            homeFr.setRunning(show);
+        } catch (Throwable ignored) { }
+    }
     private void friendWalkerSync() {
         try {
             boolean show = resumed && !kbEdit && guideOn == null && "community".equals(ShellCore.currentTab(store))
