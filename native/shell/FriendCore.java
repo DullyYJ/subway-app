@@ -139,8 +139,9 @@ public final class FriendCore {
     public static final class FaceLife {
         long rs; final int fps;                                                     // 작은 난수(xorshift) — 씨앗이 같으면 늘 같다
         double rnd() { rs ^= rs << 13; rs ^= rs >>> 7; rs ^= rs << 17; return ((rs >>> 11) & ((1L << 53) - 1)) / (double) (1L << 53); }
-        double walk, last = -1, ph0, next, fade, hold, sqT0 = -9; int phase, expr, kind; boolean again, pending;
-        public FaceLife(long seed, int fps) { rs = seed * 0x9E3779B97F4A7C15L + 0x2545F4914F6CDD1DL; if (rs == 0) rs = 1; for (int i = 0; i < 4; i++) rnd(); this.fps = Math.max(1, fps); next = 2 + rnd() * 3; }
+        double walk, last = -1, ph0, next, fade, hold, sqT0 = -9; int phase, expr, kind, nkind; boolean again, pending;
+        int pickKind() { double r = rnd(); return r < .40 ? 0 : r < .60 ? 1 : r < .74 ? 3 : r < .87 ? 4 : 5; }   // 0 깜빡 · 1 웃음 · 3 입 벌려 웃음 · 4 찡긋 · 5 졸음
+        public FaceLife(long seed, int fps) { rs = seed * 0x9E3779B97F4A7C15L + 0x2545F4914F6CDD1DL; if (rs == 0) rs = 1; for (int i = 0; i < 4; i++) rnd(); this.fps = Math.max(1, fps); next = 2 + rnd() * 3; nkind = pickKind(); }
         /** now 초 → {걷기 칸, 표정(0 없음 · 1 웃음 · 2 눈 감음 · 3 입 벌려 웃음 · 4 찡긋), 표정 비율 0~1, 세로 배율, 기울기(도), 다음 칸 겹침 0~1}. */
         public double[] step(double now) {
             double dt = last < 0 ? 0 : Math.max(0, Math.min(.1, now - last)); last = now;
@@ -150,8 +151,7 @@ public final class FriendCore {
                 if (now >= next) pending = true;
                 if (pending && Math.floor(walk) != Math.floor(before)) {               // 걷기 칸 경계에서 시작 — 표정 자리가 그 칸과 꼭 맞는다
                     walk = Math.floor(walk); pending = false;
-                    double r = rnd();
-                    kind = again ? 0 : r < .40 ? 0 : r < .60 ? 1 : r < .74 ? 3 : r < .87 ? 4 : 5;   // 0 깜빡 · 1 웃음 · 3 입 벌려 웃음 · 4 찡긋 · 5 졸음
+                    kind = nkind;                                                       // s577: 다음 표정은 미리 골라 둔다(고화질 칸을 미리 읽게)
                     if (!again && kind == 0 && rnd() < .25) again = true; else again = false;
                     expr = kind == 0 || kind == 5 ? 2 : kind;
                     fade = kind == 0 ? .09 : kind == 5 ? .35 : .28;
@@ -161,7 +161,7 @@ public final class FriendCore {
             }
             if (phase == 1) { mix = Math.min(1, (now - ph0) / fade); if (mix >= 1) { phase = 2; ph0 = now; } }
             else if (phase == 2) { mix = 1; if (now - ph0 >= hold) { phase = 3; ph0 = now; } }
-            else if (phase == 3) { mix = Math.max(0, 1 - (now - ph0) / fade); if (mix <= 0) { phase = 0; next = now + (again ? .16 : 3.0 + rnd() * 4.5); } }
+            else if (phase == 3) { mix = Math.max(0, 1 - (now - ph0) / fade); if (mix <= 0) { phase = 0; next = now + (again ? .16 : 3.0 + rnd() * 4.5); nkind = again ? 0 : pickKind(); } }
             mix = mix * mix * (3 - 2 * mix);                                            // 부드럽게 들고 나기
             double sq = now - sqT0 < .3 ? 1 - .025 * Math.sin(Math.PI * (now - sqT0) / .3) : 1;
             double tilt = 0;
@@ -175,6 +175,15 @@ public final class FriendCore {
             int frame = (int) (((long) fr % 16 + 16) % 16);
             return new double[] { frame, phase == 0 ? 0 : expr, mix, sq * breath(now), tilt, phase == 0 ? walk - fr : 0 };
         }
+        /** s577: 곧 올(또는 지금) 표정 {표정 1~4, 걷기 칸} — 고화질 표정 칸을 미리 읽어 두는 데 쓴다. */
+        public int[] peek(double now) {
+            if (phase != 0) return new int[] { expr, (int) (((long) Math.floor(walk) % 16 + 16) % 16) };
+            int e = nkind == 0 || nkind == 5 ? 2 : nkind;
+            double w = walk + Math.max(0, next - Math.max(0, last)) * fps * IDLE_SPEED;
+            return new int[] { e, (int) (((long) Math.floor(w) + 1) % 16 + 16) % 16 };
+        }
+        /** 다음 표정까지 남은 초(표정 중이면 0). */
+        public double until(double now) { return phase != 0 ? 0 : Math.max(0, next - now); }
     }
     /** t 초에 보일 걷기 칸(0~15) — 친구 fps × 0.7 로 끊김 없이 돈다. */
     public static int idleFrame(double t, int fps) { long f = (long) Math.floor(t * Math.max(1, fps) * IDLE_SPEED); return (int) (((f % 16) + 16) % 16); }
