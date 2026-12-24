@@ -100,6 +100,20 @@ final class FriendFace extends View {
         }, "friend-face").start();
     }
 
+    // s574 (YJ "여기도 프레임 120으로"): 프로필 동그라미가 보이는 화면은 그 기기의 최대 주사율로.
+    @Override protected void onAttachedToWindow() {
+        super.onAttachedToWindow();
+        try {
+            Context cx = getContext();
+            if (cx instanceof android.app.Activity) {
+                android.view.Window w = ((android.app.Activity) cx).getWindow();
+                android.view.WindowManager.LayoutParams lp = w.getAttributes(); float best = 0f;
+                for (android.view.Display.Mode m : w.getWindowManager().getDefaultDisplay().getSupportedModes()) best = Math.max(best, m.getRefreshRate());
+                if (best > 0f && lp.preferredRefreshRate != best) { lp.preferredRefreshRate = best; w.setAttributes(lp); }
+            }
+        } catch (Throwable ignored) { /* 못 올려도 그림은 그대로 */ }
+    }
+
     @Override protected void onDraw(Canvas c) {
         float l = getPaddingLeft(), t = getPaddingTop(), r = getWidth() - getPaddingRight(), b = getHeight() - getPaddingBottom();
         if (r <= l || b <= t) return;
