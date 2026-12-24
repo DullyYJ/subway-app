@@ -5072,3 +5072,9 @@ YJ: "빠진것도 해줘" (s553 에서 빠진 두 가지)
 - s562 게시판 서버: 길동무 친구 1:1 대화는 묻는 말에 먼저 정확히 답한다(FR_CHAT_RULES) · 지역 날씨는 Open-Meteo 실제 예보(frRegionWx) · 모델은 flash-lite 계열만(FR_GEM_LITE, strict) → 한도면 Gemma · 서버 하루 상한 없음(YJ "냅둬") · 답이 끝내 없으면 "오늘 대화 한도가 끝났어요. 내일 다시 이야기해요."(FR_LIMIT_MSG).
 - s562 앱: FriendWalker 가 입력줄 위 띠가 아니라 화면 전체(상태줄 아래 64dp ~ 입력줄 위)를 point(k) 로 정한 곳마다 걸어 다니고 닿으면 restMs(k) 만큼 앉아 쉰다. 빌드 1135 → Play 검토 제출.
 - s563 (YJ "게시판 닉네임도 다시 복귀해줘"): 게시판 서버 글 · 댓글은 다시 예전 닉네임 30개(TALK_NICKS) · 게시판 프롬프트에서 FRIEND_RULE 뺌. 엔진 board.js: 예전 닉네임 서버 글에 조회 0 이면 조회수를 숨긴다(brdLegacy). 길동무 친구 8명은 투표 브리핑 · 친구 대화 · 돌아다니는 친구에만.
+
+## s577~s580 (2026-12-24 저녁)
+- s577 프로필 고화질 얼굴: 같은 3D 모델로 얼굴만 크게 다시 찍은 시트(assets/chars3d/face/<id>.webp · <id>_e1~e4.webp, 칸 256px). 표정 칸은 걷기 칸과 같은 자세라 어긋남 없음. FaceLife.peek 로 곧 쓸 표정 칸만 미리 읽는다. 없으면 예전 방식. 빌드 1180 출시.
+- s578 실시간소통을 돌아다니는 친구(FriendWalker)도 길동무 패밀리에서 꾸민 옷(SceneCore.WEAR_HOOK)을 입는다.
+- s579 홈으로 나온 친구: 무대 AI 대신 FriendWalker 와 같은 걸음으로 홈 화면 전체를 걷고 쉰다(SceneCore.bareWalk · bareCalm · bareDepth). 잡기 · 놓기 연출은 무대가 맡고 끝나면 다시 걷는다. 상자 안에 있는데 outId 가 남아 고른 친구가 아무 데도 안 보이던 버그 → S_IN 에서 popIn 으로 되돌림.
+- s580 커뮤니티 '길동무영상' 칩(뉴스와 설정 사이, 앱이 f.vid 를 보낼 때만): 앱 VideoPane 이 본문 위를 덮고 채널 RSS(UCVrbCOm6ejmyWve4Wqn346g) 최신 영상을 위아래로 넘기며 유튜브 공식 플레이어(WebView 한 장, VideoPane 만 예외)로 재생. [유튜브에서 보기] 버튼.

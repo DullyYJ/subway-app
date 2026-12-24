@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-24s563";
+var ENGINE_VERSION = "route-v2-2026-12-24s580";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -21608,7 +21608,7 @@ async function handleStoreMerge(request) {
 //
 // \uc785\ub825  cchipsScreen({ cap }, facts)
 //        cap   = \uc571\uc774 \uadf8\ub9b4 \uc218 \uc788\ub294 \ud654\uba74 \uaddc\uaca9 \uc218\uc900(6 \uc774\uc0c1\uc774\uc5b4\uc57c \ub9cc\ub4e0\ub2e4)
-//        facts = { mode: 'chat'|'board'|'news'|'set' }  (\ubaa8\ub974\ub294 \uac12\uc740 \uac8c\uc2dc\ud310)
+//        facts = { mode: 'chat'|'board'|'news'|'set'|'vid', fr?, vid? }  (\ubaa8\ub974\ub294 \uac12\uc740 \uac8c\uc2dc\ud310 \u00b7 'vid' \ub294 f.vid \uc77c \ub54c\ub9cc)
 // \ucd9c\ub825  { ok, v:1, screen:'cchips', cover:'tab', head:[chips], body:[], info:{mode} }
 //        chips.items = [{label, on, c?, act:{a:'call', v:'cc.<\uce78>'}}] \u2014 \uce78 \uc21c\uc11c = \uc544\ub798 CCHIPS_LIST
 // \ub9e8 \uc544\ub798 module.exports \ub294 \uc2dc\ud5d8(Node)\uc6a9\uc774\uace0 Worker \uc5d0\uc11c\ub294 \ud568\uc218 \uc120\uc5b8\ub9cc \uc4f0\uc778\ub2e4.
@@ -21627,17 +21627,24 @@ function cchipsHash(s) {                              // djb2 \u2014 \uac19\uc74
   for (var i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
   return (h >>> 0).toString(36);
 }
+// s580 (YJ 2026-12-24 "\ub274\uc2a4\uc640 \uc124\uc815 \uc0ac\uc774\uc5d0 \uae38\ub3d9\ubb34\uc601\uc0c1\uc774\ub77c\uace0 \ub9cc\ub4e4\uc5b4\uc11c \uc720\ud22c\ube0c \uc601\uc0c1\ub3c4 \uc2a4\uc640\uc774\ud504\ub85c \uace8\ub77c\uc11c \uc7ac\uc0dd\ud560 \uc218 \uc788\uac8c"):
+//   \uc571\uc774 \uc601\uc0c1 \ud654\uba74\uc744 \uac00\uc84c\ub2e4\uace0 \uc54c\ub9ac\uba74(f.vid) \ub274\uc2a4\uc640 \uc124\uc815 \uc0ac\uc774\uc5d0 '\uae38\ub3d9\ubb34\uc601\uc0c1' \uce69\uc744 \ub123\ub294\ub2e4. \uc61b \uc571\uc740 f.vid \ub97c \ubcf4\ub0b4\uc9c0 \uc54a\uc544 \uce69\uc774 \uc548 \ubcf4\uc778\ub2e4(\ub20c\ub7ec\ub3c4 \ubabb \uc5ec\ub294 \uce69\uc744 \uc8fc\uc9c0 \uc54a\ub294\ub2e4).
+var CCHIPS_VID = { id: 'vid', label: '\uae38\ub3d9\ubb34\uc601\uc0c1' };
 function cchipsFacts(f) {
   f = (f && typeof f === 'object') ? f : {};
+  var vid = f.vid === 1 || f.vid === true;
   var mode = 'board';
   for (var i = 0; i < CCHIPS_LIST.length; i++) if (CCHIPS_LIST[i].id === f.mode) mode = f.mode;
-  return { mode: mode, fr: f.fr === 1 || f.fr === true };
+  if (vid && f.mode === 'vid') mode = 'vid';
+  return { mode: mode, fr: f.fr === 1 || f.fr === true, vid: vid };
 }
 function cchipsScreen(inp, factsIn) {
   inp = inp || {};
   if (!(Number(inp.cap) >= 6)) return { ok: false, error: 'cap' };
   var f = cchipsFacts(factsIn);
-  var items = CCHIPS_LIST.map(function (c) {
+  var list = CCHIPS_LIST.slice();
+  if (f.vid) { var ni = -1; for (var k = 0; k < list.length; k++) if (list[k].id === 'news') ni = k; list.splice(ni + 1, 0, CCHIPS_VID); }
+  var items = list.map(function (c) {
     var it = { label: c.label, on: c.id === f.mode, act: { a: 'call', v: 'cc.' + c.id } };
     if (c.c) it.c = c.c;
     return it;
@@ -21658,7 +21665,8 @@ function cchipsScreens(inp, factsIn, altsIn) {
   if (!out || !out.ok) return out;
   if (altsIn === 'chips') {
     altsIn = {};
-    CCHIPS_LIST.forEach(function (c) { altsIn[c.id] = { mode: c.id }; });
+    var fv = cchipsFacts(factsIn);
+    CCHIPS_LIST.concat(fv.vid ? [CCHIPS_VID] : []).forEach(function (c) { altsIn[c.id] = { mode: c.id, fr: fv.fr, vid: fv.vid }; });
   }
   if (altsIn && typeof altsIn === 'object' && !Array.isArray(altsIn)) {
     var ks = Object.keys(altsIn).slice(0, 10), alts = {};
