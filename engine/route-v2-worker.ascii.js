@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-24s560";
+var ENGINE_VERSION = "route-v2-2026-12-24s561";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -21611,6 +21611,7 @@ async function handleStoreMerge(request) {
 // \ub9e8 \uc544\ub798 module.exports \ub294 \uc2dc\ud5d8(Node)\uc6a9\uc774\uace0 Worker \uc5d0\uc11c\ub294 \ud568\uc218 \uc120\uc5b8\ub9cc \uc4f0\uc778\ub2e4.
 'use strict';
 var CCHIPS_SCREEN_V = 2;
+var CCHIPS_FR_SHOW = false;
 // \uae00\uc790\ub294 \uc6f9 #filterRow \uc640 \uac19\ub2e4(\uc774\ubaa8\uc9c0 \ud3ec\ud568 \u2014 YJ: \uc6f9\uacfc 100% \uac19\uac8c). \uc2dc\ud5d8\uc774 \uc6f9\uacfc \ub300\uc870\ud55c\ub2e4.
 var CCHIPS_LIST = [
   { id: 'chat', label: '\ud83d\udd34\uc2e4\uc2dc\uac04\uc18c\ud1b5' },
@@ -21640,7 +21641,8 @@ function cchipsScreen(inp, factsIn) {
   });
   // s555 (YJ 2026-12-23 "\ucee4\ubba4\ub2c8\ud2f0 \ud0ed\uc5d0 \uae38\ub3d9\ubb34 \uce5c\uad6c\uc640 \ub300\ud654\ud558\uae30\ub97c \ub530\ub85c"): \uc571\uc774 \uce5c\uad6c \ub300\ud654 \ud654\uba74\uc744 \uac00\uc84c\ub2e4\uace0 \uc54c\ub9ac\uba74(f.fr) \uc2e4\uc2dc\uac04\uc18c\ud1b5 \ubc14\ub85c \ub4a4\uc5d0 \uce69\uc744 \ub123\ub294\ub2e4.
   //   \ub204\ub974\uba74 \uc571\uc774 \ub530\ub85c \ub300\ud654 \ud654\uba74\uc744 \uc5f0\ub2e4(\ucee4\ubba4\ub2c8\ud2f0 \uce78\uc740 \ubc14\ub00c\uc9c0 \uc54a\ub294\ub2e4 \u2192 on \uc5c6\uc74c). \uc61b \uc571\uc740 f.fr \uc744 \ubcf4\ub0b4\uc9c0 \uc54a\uc544 \uce69\uc774 \uc548 \ubcf4\uc778\ub2e4.
-  if (f.fr) items.splice(1, 0, { label: '\uae38\ub3d9\ubb34 \uce5c\uad6c', on: false, act: { a: 'call', v: 'cc.friend' } });
+  // s561 (YJ 2026-12-24 "\ucee4\ubba4\ub2c8\ud2f0\ud0ed\uc5d0 \uae38\ub3d9\ubb34 \uce5c\uad6c \ud0ed\uc744 \uc9c0\uc6cc\uc918(\uc228\uae40)"): \uce69\uc740 \uc228\uae34\ub2e4 \u2014 \uce5c\uad6c\ub294 \uc2e4\uc2dc\uac04\uc18c\ud1b5 \ud654\uba74\uc744 \ub3cc\uc544\ub2e4\ub2c8\uace0, \ub204\ub974\uba74 \ub300\ud654 \ud654\uba74(\uc571 FriendWalker). \ub2e4\uc2dc \ubcf4\uc774\ub824\uba74 CCHIPS_FR_SHOW = true.
+  if (f.fr && CCHIPS_FR_SHOW) items.splice(1, 0, { label: '\uae38\ub3d9\ubb34 \uce5c\uad6c', on: false, act: { a: 'call', v: 'cc.friend' } });
   var head = [{ t: 'chips', pad: [14, 12, 14, 6], gap: 6, h: 27, fs: 11, px: 13, onc: 'gold', onfg: '#ffffff', offf: 'card2', offb: 'border', offt: 'sub', items: items }];       // \uc6f9 .chip: 27px \u00b7 11px \uad75\uac8c \u00b7 \ubc14\ud0d5 card2 \u00b7 \ud14c\ub450\ub9ac border \u00b7 \uae00\uc790 sub
   var out = { ok: true, v: 1, screen: 'cchips', cover: 'tab', head: head, body: [], info: { mode: f.mode } };
   out.rev = 'q' + CCHIPS_SCREEN_V + ':' + cchipsHash(JSON.stringify(head));
