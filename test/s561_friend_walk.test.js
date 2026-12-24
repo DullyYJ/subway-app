@@ -10,7 +10,7 @@ ok(/"community"\.equals\(ShellCore\.currentTab\(store\)\)\s*&& slots\.length > 0
 ok(/FriendActivity\.open\(ShellActivity\.this, walker\.friendName\(\)\)/.test(a) && /walker\.setFriend\(FriendCore\.pick\(store\.get\(FriendCore\.K_CUR, ""\)/.test(a), '고른 친구 · 누르면 그 친구와 대화');
 ok(/main\.removeCallbacks\(walkerTick\); if \(walker != null\) walker\.setRunning\(false\);/.test(a), '앱이 뒤로 가면 멈춤');
 ok(/if \(e\.getActionMasked\(\) == MotionEvent\.ACTION_DOWN\) return hit\.contains/.test(fw) && /if \(!running \|\| walker == null\) return false;|if \(!running \|\| walk == null\) return false;/.test(fw), '캐릭터 밖 터치는 아래 화면으로');
-ok(/chars3d\/" \+ Chars\.file\(key\)/.test(fw) && /\(ms \/ 70L\) % 16L/.test(fw) && !/Math\.random|new Random/.test(fw), '걷기 시트 16칸 · 시각으로만 움직임');
+ok(/chars3d\/" \+ Chars\.file\(key\)/.test(fw) && /\(ms \* fps \/ 1000L\) % 16L/.test(fw) && !/Math\.random|new Random/.test(fw), '걷기 시트 16칸 · 시각으로만 움직임');
 ok(/themeOf\(i\); applyTheme\(\);/.test(fa) && /new DecoBg\(cBg, cDeco, FriendCore\.DECO\[cur\], cur, dpr\)/.test(fa) && !/pal\[ScreenView/.test(fa), '대화 화면: 친구마다 색 · 무늬');
 ['daisy', 'bubble', 'paw', 'pebble', 'leaf', 'star', 'heart'].forEach((k) => ok(fa.indexOf('case "' + k + '"') >= 0 && fc.indexOf('"' + k + '"') >= 0, '무늬: ' + k));
 // s562 (YJ "아니 그냥 친구가 실시간소통 화면 전체를 돌아다니게 해줘")
