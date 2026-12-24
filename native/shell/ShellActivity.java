@@ -536,7 +536,7 @@ public class ShellActivity extends Activity {
     }
     @Override protected void onDestroy() { unregisterBack(); if (kids != null) kids.destroy(); if (live == this) live = null; main.removeCallbacks(chatBg); chatBgOn = false; rloadHide(); if (locf != null) locf.cancelAll(); if (vec != null) vec.onDestroy(); super.onDestroy(); }
     @Override protected void onResume() { super.onResume(); resumed = true; foodWatchStart(); main.removeCallbacks(walkerTick); main.postDelayed(walkerTick, 300L); if (kids != null) { kids.resume(); if (kids.mode()) kidsTabsEnsure(); } RideService.setAppFront(true); main.postDelayed(moodRun, 1800L); frontScreen = slots.length > 0 ? slots[slots.length - 1] : ""; RideService.rsListener = rsApply; gxPing(); ovlAuto(); if (home.riding() || store.get(ShellCore.K_RIDESNAP, "").length() > 2) reviveRide(); rsApply.run(); main.postDelayed(new Runnable() { @Override public void run() { rerouteAsk(); } }, 1500L); if (vec != null) vec.onResume(); trackStart(); resumeLocate(); refreshPower(); if (System.currentTimeMillis() - hdrAt > 300000L) loadHdr(); if (prefetchAt > 0L && System.currentTimeMillis() - prefetchAt > 600000L) prefetchTabs(); cmShortcuts(); busResume(); brResume(); if (ShellCore.S_SETPG.equals(sheetName) && sheet != null && sheet.isShowing()) loadSetPage(); if (ShellCore.S_CHAT.equals(slots.length > 0 ? slots[slots.length - 1] : "")) startChatPoll(); if (homeVisible()) startHomeTick(); chatBgStart(); setupResume(); }
-    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); main.removeCallbacks(walkerTick); if (walker != null) walker.setRunning(false); if (homeFr != null) homeFr.setRunning(false); hiWalk = false; hiHome = false; applyHi(); frontScreen = ""; super.onPause(); }
+    @Override protected void onPause() { resumed = false; chatLive.cancel(); chatLiveTok = null; trackStop(); if (vec != null) vec.onPause(); main.removeCallbacks(brTick); brTicking = false; if (RideService.rsListener == rsApply) RideService.rsListener = null; if (kids != null) kids.pause(); pollSeenCommit(); main.removeCallbacks(walkerTick); if (walker != null) walker.setRunning(false); if (homeFr != null) homeFr.setRunning(false); if (vidPane != null) vidPane.setRunning(false); hiWalk = false; hiHome = false; applyHi(); frontScreen = ""; super.onPause(); }
 
     private View sbStripV;
     private Object backCb;
@@ -685,7 +685,7 @@ public class ShellActivity extends Activity {
         for (int i = 0; i < slots.length; i++) loadSlot(i, false);
         tabSettle();
         if ("home".equals(tab)) main.post(new Runnable() { @Override public void run() { autoGps(); } });
-        main.post(new Runnable() { @Override public void run() { friendWalkerSync(); homeFriendSync(); } });          // s561: 실시간소통이면 길동무 친구가 돌아다닌다 · s565: 홈이면 고른 친구가 상자에서 나온다
+        main.post(new Runnable() { @Override public void run() { friendWalkerSync(); homeFriendSync(); videoSync(); } });          // s561: 실시간소통이면 길동무 친구가 돌아다닌다 · s565: 홈이면 고른 친구가 상자에서 나온다
         guideMaybe(tab);                                                                // s548: 이 화면에 처음 들어왔으면 실제 화면 위에 설명(지시선)
         main.postDelayed(new Runnable() { @Override public void run() { prefetchIfCold(); } }, 1500L);          // 아직 미리 받지 못한 화면이 있으면 지금 채워 둔다(다음에 옮길 때 빈 화면이 없게)
     }
@@ -1075,7 +1075,8 @@ public class ShellActivity extends Activity {
         final ScreenView v = viewOfSlot(i);
         boolean keepX = keep0;
         if (ShellCore.S_PENDING.equals(screen)) { viewKey.remove(v); present(v, ShellCore.pendingScreen(ShellCore.currentTab(store)), false); return; }
-        if (ShellCore.S_FAM.equals(screen)) { viewKey.remove(v); shownJson.remove(v); shownKey.remove(v); if (kids != null) kids.showFamily(v); return; }          // 가족대화: 가족 엔진이 실시간으로 그려 준다
+        if (ShellCore.S_FAM.equals(screen)) { viewKey.remove(v); shownJson.remove(v); shownKey.remove(v); if (kids != null) kids.showFamily(v); return; }
+        if (ShellCore.S_VID.equals(screen)) { viewKey.remove(v); shownJson.remove(v); shownKey.remove(v); v.clearScreen(); main.post(new Runnable() { @Override public void run() { videoSync(); } }); return; }          // s580: 길동무영상은 앱이 본문 위에 덮어 그린다(VideoPane)          // 가족대화: 가족 엔진이 실시간으로 그려 준다
         if (ShellCore.S_FOOD.equals(screen)) foodSyncSig();                // 맛집 캐시 열쇠에 도착지(없으면 지금 동네)를 넣는다 — 미리 받아 둔 그 장소의 화면이 바로 뜬다
         final String ck = ShellCore.cacheKey(screen, store);
         viewKey.put(v, ck);
@@ -2596,7 +2597,7 @@ public class ShellActivity extends Activity {
     //   커뮤니티 > 실시간소통이 앞에 있을 때만 걷는다(키보드 · 화면 설명 · 가족 화면 중엔 쉼). 누르면 그 친구와 대화(FriendActivity).
     //   1.5초마다 보일지 · 친구가 바뀌었는지 · 발 높이(하단 탭 위 입력줄 바로 위)를 맞춘다.
     private FriendWalker walker;
-    private final Runnable walkerTick = new Runnable() { @Override public void run() { friendWalkerSync(); homeFriendSync(); if (resumed) main.postDelayed(this, 1500L); } };
+    private final Runnable walkerTick = new Runnable() { @Override public void run() { friendWalkerSync(); homeFriendSync(); videoSync(); if (resumed) main.postDelayed(this, 1500L); } };
     // s565 (YJ 2026-12-24 "홈 화면에서도 길동무 대화 상대로 선택되어 있는 친구만 애니메이션에서 나와서 홈 화면을 돌아다니고 …"): 홈 장면 상자에서 나와 돌아다니는 친구(HomeFriend).
     private HomeFriend homeFr;
     /** s566: 창의 화면 주사율 — on 이면 기기가 되는 가장 높은 값(120Hz 등), off 면 기본(시스템이 정함). */
@@ -2641,6 +2642,29 @@ public class ShellActivity extends Activity {
                 homeFr.setArea(top + 8f * dpr, foot - 10f * dpr);                      // 홈 화면 전체(위 흐르는 문구 아래 ~ 아래 탭 위)
             }
             homeFr.setRunning(show);
+        } catch (Throwable ignored) { }
+    }
+    // s580 (YJ "뉴스와 설정 사이에 길동무영상이라고 만들어서 유투브 영상도 스와이프로 골라서 재생할 수 있게 해줘"): 커뮤니티 '길동무영상' 칸이면 본문 자리를 VideoPane 이 덮는다.
+    private VideoPane vidPane;
+    private void videoSync() {
+        try {
+            boolean show = resumed && guideOn == null && "community".equals(ShellCore.currentTab(store))
+                && slots.length > 0 && ShellCore.S_VID.equals(slots[slots.length - 1]) && (kids == null || !kids.mode()) && (sheet == null || !sheet.isShowing()) && body != null;
+            android.view.ViewGroup root = (android.view.ViewGroup) findViewById(android.R.id.content);
+            if (root == null) return;
+            if (vidPane == null) {
+                if (!show) return;
+                vidPane = new VideoPane(this, store);
+                root.addView(vidPane, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, 10));
+            }
+            if (show && body.getHeight() > 0) {                                                       // 본문 칸 자리 그대로(칩 줄 아래 ~ 아래 탭 위)
+                int[] bl = new int[2], rl = new int[2]; body.getLocationInWindow(bl); root.getLocationInWindow(rl);
+                int topY = bl[1] - rl[1], h = body.getHeight();
+                if (tabs != null && tabs.getHeight() > 0) { int[] tl = new int[2]; tabs.getLocationInWindow(tl); h = Math.min(h, tl[1] - bl[1]); }
+                android.widget.FrameLayout.LayoutParams lp = (android.widget.FrameLayout.LayoutParams) vidPane.getLayoutParams();
+                if (lp.topMargin != topY || lp.height != h) { lp.topMargin = topY; lp.height = Math.max(1, h); vidPane.setLayoutParams(lp); }
+            }
+            vidPane.setRunning(show);
         } catch (Throwable ignored) { }
     }
     private void friendWalkerSync() {
