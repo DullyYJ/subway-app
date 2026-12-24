@@ -70,6 +70,21 @@ public final class FriendJvmTest {
             ok(seen[0] > seen[1] && seen[1] > 0 && seen[2] > 0, "대부분 눈 뜨고 · 가끔 웃고 · 눈 감는다 " + Arrays.toString(seen));
             ok(longest2 <= 75, "눈 감는 건 길어야 1.2초(졸기) — 깜빡임은 0.15초");
         }
+        // s570 표정은 겹쳐 바뀌고 · 몸이 표정에 맞춰 살짝 반응 · 끊김 없이
+        {
+            boolean wOk = true, smooth = true, react = false; double[] pv = FriendCore.alive(0); double pw = -1;
+            for (double t = 0; t < 48; t += 1 / 120.0) {
+                double[] eb = FriendCore.exprBlend(t); if (eb[2] < 0 || eb[2] > 1 || eb[1] != FriendCore.exprAt(t)) wOk = false;
+                double[] v = FriendCore.alive(t);
+                for (int k = 0; k < 5; k++) if (Math.abs(v[k] - pv[k]) > (k == 2 ? .5 : .02)) smooth = false;
+                if (v[1] < -.03 && Math.abs(v[2]) > 2) react = true; pv = v;
+            }
+            ok(wOk, "표정 겹치기: 비율 0~1 · 뒤 표정은 지금 표정");
+            ok(smooth, "표정 반응까지 더해도 움직임이 끊기지 않는다");
+            ok(react, "웃을 때 들썩이며 흔들린다");
+            double[] mid = FriendCore.exprBlend(3.6 + .11); ok(mid[0] == 0 && mid[1] == 1 && mid[2] > .3 && mid[2] < .7, "웃음은 천천히(.22초) 겹쳐 바뀐다 " + Arrays.toString(mid));
+            double[] bk = FriendCore.exprBlend(1.2 + .03); ok(bk[1] == 2 && bk[2] > .3 && bk[2] < .7, "깜빡임은 빠르게(.06초) " + Arrays.toString(bk));
+        }
         System.out.println(fail == 0 ? "ALL OK " + n : "FAILED " + fail + "/" + n);
         System.exit(fail == 0 ? 0 : 1);
     }
