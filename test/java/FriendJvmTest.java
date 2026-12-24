@@ -40,6 +40,26 @@ public final class FriendJvmTest {
         for (int k = 0; k < 16; k++) { for (int q = 0; q < 4; q++) if (a1[k][q] != a2[k][q]) same = false; if (a1[k][0] < 0 || a1[k][0] > 1 || a1[k][1] < 0 || a1[k][1] > 1.05f) inside = false; if (a1[k][0] != b1[k][0]) diff = true; }
         ok(same && inside && diff, "무늬 자리: 늘 같은 자리 · 화면 안 · 친구마다 다름");
         ok(FriendCore.theme(-1) == FriendCore.THEME[0] && FriendCore.theme(99) == FriendCore.THEME[0], "테마 범위 밖은 첫 친구");
+        // s567 프로필 얼굴: 그림 위쪽(머리)을 정사각형으로 · 살아 있는 움직임은 작게 · 끊김 없이
+        {
+            int w = 100, hh = 100; int[] px = new int[w * hh];
+            for (int yy = 30; yy < 95; yy++) for (int xx = 40; xx < 70; xx++) px[yy * w + xx] = 0xFF112233;          // 몸통(세로로 긴 캐릭터)
+            int[] r = FriendCore.faceCrop(px, w, hh);
+            ok(r[2] >= 30 && r[2] <= 60 && r[1] <= 30 && r[1] >= 25 && r[0] + r[2] / 2 >= 50 && r[0] + r[2] / 2 <= 60 && r[0] >= 0 && r[0] + r[2] <= w && r[1] + r[2] <= hh, "얼굴 자르기: 위쪽 머리를 가운데에 " + Arrays.toString(r));
+            int[] e = FriendCore.faceCrop(new int[w * hh], w, hh); ok(e[2] == 100 && e[0] == 0 && e[1] == 0, "빈 칸이면 칸 전체");
+            int[] wide = new int[w * hh]; for (int yy = 60; yy < 80; yy++) for (int xx = 0; xx < 100; xx++) wide[yy * w + xx] = 0xFF000000;
+            int[] r2 = FriendCore.faceCrop(wide, w, hh); ok(r2[0] >= 0 && r2[1] >= 0 && r2[0] + r2[2] <= w && r2[1] + r2[2] <= hh, "넓적한 그림도 칸 안에서 자른다 " + Arrays.toString(r2));
+            boolean small = true, smooth = true, hop = false, look = false; double[] prev = FriendCore.lifeAt(0);
+            for (double t = 0; t < 40; t += 1 / 30.0) {
+                double[] v = FriendCore.lifeAt(t);
+                if (Math.abs(v[0]) > .06 || v[1] > 0 || v[1] < -.13 || Math.abs(v[2]) > 4.01 || Math.abs(v[3] - 1) > .09 || Math.abs(v[4] - 1) > .12) small = false;
+                for (int k = 0; k < 5; k++) if (Math.abs(v[k] - prev[k]) > (k == 2 ? .6 : .03)) smooth = false;
+                if (v[1] < -.1) hop = true; if (Math.abs(v[0]) > .04) look = true; prev = v;
+            }
+            ok(small, "살아 있는 움직임은 원 안에서 작게");
+            ok(smooth, "살아 있는 움직임은 끊기지 않는다(1/30초마다 조금씩)");
+            ok(hop && look, "가끔 폴짝 · 두리번");
+        }
         System.out.println(fail == 0 ? "ALL OK " + n : "FAILED " + fail + "/" + n);
         System.exit(fail == 0 ? 0 : 1);
     }
