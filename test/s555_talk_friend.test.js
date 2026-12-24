@@ -48,7 +48,7 @@ ok(ch1.length === 4 && ch0.length === 4 && /var CCHIPS_FR_SHOW = false;/.test(R(
 const N = (f) => path.join(__dirname, '..', 'native', 'shell', f);
 const sh = R('native', 'shell', 'ShellCore.java'), act = R('native', 'shell', 'ShellActivity.java'), fa = R('native', 'shell', 'FriendActivity.java'), fn = R('native', 'shell', 'FriendNudge.java'), fc = R('native', 'shell', 'FriendCore.java');
 const man = R('shell-android', 'app', 'src', 'main', 'AndroidManifest.xml');
-ok(/if \("call"\.equals\(a\) && "cc\.friend"\.equals\(v\)\) return new Effect\(E_FRIEND, ""\);/.test(sh) && /,\\"fr\\":1\}\}/.test(sh), '칩 누름 → 친구 화면(커뮤니티 칸은 그대로) · 칩 줄 요청에 fr');
+ok(/if \("call"\.equals\(a\) && "cc\.friend"\.equals\(v\)\) return new Effect\(E_FRIEND, ""\);/.test(sh) && /,\\"fr\\":1(,\\"vid\\":1)?\}\}/.test(sh), '칩 누름 → 친구 화면(커뮤니티 칸은 그대로) · 칩 줄 요청에 fr');
 ok(/case ShellCore\.E_FRIEND: FriendActivity\.open\(this, null\); break;/.test(act) && /FriendNudge\.schedule\(this\);/.test(act), '앱: 화면 열기 · 앱을 열 때 먼저 말 걸기 다시 걸기');
 ok(/android:name="\.FriendActivity"[\s\S]{0,200}android:exported="false"/.test(man) && /android:name="\.FriendNudge"[\s\S]{0,300}com\.dullyyj\.subway\.FRIEND_NUDGE/.test(man), '매니페스트: 화면 · 알람 수신');
 ok(/K_HIST \+ FriendCore\.IDS\[i\]/.test(fa) && /\/friend\/chat/.test(fa) && !/BOARD_BASE \+ "\/friend\/log/.test(fa), '대화는 폰 저장소에만 · 답만 서버에서');
