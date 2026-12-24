@@ -19,7 +19,7 @@ t("서버 하루 상한 없음 · 답이 안 오면 한도가 끝났다고만", 
   assert.ok(!/FR_GEMINI_DAY|"frgem"/.test(src));
   assert.ok(/order: FR_GEM_LITE, tok: 600/.test(src));
   assert.ok(/var FR_LIMIT_MSG = "오늘 대화 한도가 끝났어요\. 내일 다시 이야기해요\."/.test(src));
-  assert.ok(/if \(!t\) return J\(\{ ok: true, t: FR_LIMIT_MSG, left: left, fb: 1, lim: 1 \}\)/.test(src));
+  assert.ok(/if \(!t\) return J\(\{ ok: true, t: FR_LIMIT_MSG, fb: 1, lim: 1 \}\)/.test(src));
 });
 t("묻는 말에 먼저 답하는 대화 규칙 · 말 돌리기 금지", () => {
   assert.ok(/FR_RULES \+ FR_CHAT_RULES/.test(src));

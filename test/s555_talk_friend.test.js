@@ -24,7 +24,7 @@ ok(/geminiTalks\(env, Math\.min\(p\.k, 60\), recent, kst, w, wcat, p\.room, talk
 ok(/title: "실시간소통에 답이 달렸어요"/.test(w) && !/\(길동무 친구\)님이 답했어요/.test(w), '실시간소통 답글 알림 제목');
 // 친구 대화
 ok(/if \(url\.pathname === "\/friend\/hello"\) return friendHello\(/.test(w) && /if \(url\.pathname === "\/friend\/chat" && req\.method === "POST"\) return friendChat\(/.test(w), '/friend/hello · /friend/chat 길');
-ok(/var FR_DAY_MAX = 40, FR_IP_MAX = 150;/.test(w) && /bumpLimit\(env, "fr:" \+ dk, day, FR_DAY_MAX\)/.test(w) && /ownerHash\("fr:" \+ dev\)/.test(w), '하루 40번 · 기기 키는 해시로만');
+ok(!/bumpLimit\(env, "fr:" \+ dk/.test(w) && !/bumpLimit\(env, "frip:"/.test(w) && !/left: left/.test(w), 's564: 친구 대화 하루 횟수 제한 없음 · 남은 횟수 안 보냄');
 ok(!/INSERT[^"]*friend_chat|INSERT INTO friend_msgs/.test(w) && !/friendChat[\s\S]{0,3000}INSERT INTO/.test(grab('friendChat')), '대화 내용은 서버에 남기지 않는다');
 const per = w.match(/var FRIEND_PERSONA = \{[\s\S]*?\n\};/)[0];
 ['히푸', '챙', '둘숑', '두덩', '죽순', '러블', '뽀푸', '독슐'].forEach((n) => ok(per.indexOf('"' + n + '":') >= 0, '성격: ' + n));

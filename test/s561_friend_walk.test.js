@@ -17,5 +17,7 @@ ok(/themeOf\(i\); applyTheme\(\);/.test(fa) && /new DecoBg\(cBg, cDeco, FriendCo
 ok(/walker\.setArea\(topPx, foot - 74f \* dpr\)/.test(a) && /float topPx = Math\.max\(0f, sbh - rl0\[1\]\) \+ 64f \* dpr;/.test(a), '화면 전체 — 상태줄 아래 ~ 입력줄 위');
 ok(/static float\[\] point\(int k\)/.test(fw) && /float foot = top \+ v \* spanY;/.test(fw) && /float x = margin \+ u \* spanX;/.test(fw), '가로 · 세로 이곳저곳(번호로 정한 곳)');
 ok(/boolean resting = ms >= walkEnd;/.test(fw) && /restMs\(seg \+ 1\)/.test(fw), '닿으면 잠깐 앉아 쉰다');
+// s564 (YJ "남은 대화 제한은 없애줘")
+ok(fa.indexOf('오늘 남은 대화') < 0 && /store\.put\(FriendCore\.K_LEFT, ""\);/.test(fa), '친구 대화: 남은 횟수 안 보임 · 예전 값 지움');
 console.log(pass + ' 통과 / ' + fail + ' 실패');
 if (fail) process.exit(1);
