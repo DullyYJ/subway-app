@@ -88,8 +88,8 @@ final class FriendFace extends View {
                         in2 = app.getAssets().open("chars3d/" + Chars.file(id + "_pose") + ".webp");
                         Bitmap ps = BitmapFactory.decodeStream(in2, null, new BitmapFactory.Options());
                         if (ps != null) {
-                            int cw = ps.getWidth() / 4, ch = ps.getHeight() / 2; ex = new Bitmap[2];
-                            for (int k = 0; k < 2; k++) { int cell = FriendCore.EXPR_CELL[fi][k]; ex[k] = Bitmap.createBitmap(ps, (cell % 4) * cw, (cell / 4) * ch, cw, ch); }
+                            int cw = ps.getWidth() / 4, ch = ps.getHeight() / 2; ex = new Bitmap[FriendCore.EXPR_CELL[fi].length];
+                            for (int k = 0; k < ex.length; k++) { int cell = FriendCore.EXPR_CELL[fi][k]; ex[k] = Bitmap.createBitmap(ps, (cell % 4) * cw, (cell / 4) * ch, cw, ch); }
                             ps.recycle();
                         }
                     }
@@ -120,8 +120,10 @@ final class FriendFace extends View {
             dst.set(cx - S / 2f, cy - S / 2f, cx + S / 2f, cy + S / 2f);
             src.set(0, 0, face.getWidth(), face.getHeight());
             c.drawBitmap(face, src, dst, paint);
+            Bitmap nx = fs[(frame + 1) % 16];                                                 // s573: 다음 칸을 겹쳐 — 느려도 끊김 없이
+            if (st[5] > .01 && nx != null) { paint.setAlpha((int) Math.round(255 * st[5])); c.drawBitmap(nx, src, dst, paint); paint.setAlpha(255); }
             int e = (int) st[1];
-            if (e > 0 && ex != null && fi >= 0 && st[2] > 0) {                                     // 지금 걷기 칸에 맞춘 자리의 표정을 겹친다
+            if (e > 0 && ex != null && e <= ex.length && fi >= 0 && st[2] > 0) {                                     // 지금 걷기 칸에 맞춘 자리의 표정을 겹친다
                 Bitmap eb = ex[e - 1]; int[] a = FriendCore.EXPR_AT[fi][frame]; int o = (e - 1) * 3;
                 double sc = eb.getWidth() / 256.0; int half = (int) Math.round(a[o + 2] * sc / 2);
                 int ex0 = (int) Math.round(a[o] * sc), ey0 = (int) Math.round(a[o + 1] * sc);
