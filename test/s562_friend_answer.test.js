@@ -15,10 +15,11 @@ t("strict 순서 — 찾아낸 추가 모델을 붙이지 않는다", () => {
   assert.ok(/strict && order \? order : gemOrder\(order \|\| GEM_MODELS\)/.test(src));
   assert.ok(/opt\.order \|\| GEM_BULK_ORDER, !!opt\.order\)/.test(src));
 });
-t("하루 Gemini 한도를 넘으면 Gemma 만", () => {
-  assert.ok(/var FR_GEM_ONLY = \["gemma-3-27b-it", "gemma-3-12b-it"\]/.test(src));
-  assert.ok(/bumpLimit\(env, "frgem", day, FR_GEMINI_DAY\)/.test(src));
-  assert.ok(/order: liteOk \? FR_GEM_LITE : FR_GEM_ONLY/.test(src));
+t("서버 하루 상한 없음 · 답이 안 오면 한도가 끝났다고만", () => {
+  assert.ok(!/FR_GEMINI_DAY|"frgem"/.test(src));
+  assert.ok(/order: FR_GEM_LITE, tok: 600/.test(src));
+  assert.ok(/var FR_LIMIT_MSG = "오늘 대화 한도가 끝났어요\. 내일 다시 이야기해요\."/.test(src));
+  assert.ok(/if \(!t\) return J\(\{ ok: true, t: FR_LIMIT_MSG, left: left, fb: 1, lim: 1 \}\)/.test(src));
 });
 t("묻는 말에 먼저 답하는 대화 규칙 · 말 돌리기 금지", () => {
   assert.ok(/FR_RULES \+ FR_CHAT_RULES/.test(src));

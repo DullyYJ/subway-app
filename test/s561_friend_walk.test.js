@@ -13,5 +13,9 @@ ok(/if \(e\.getActionMasked\(\) == MotionEvent\.ACTION_DOWN\) return hit\.contai
 ok(/chars3d\/" \+ Chars\.file\(key\)/.test(fw) && /\(ms \/ 70L\) % 16L/.test(fw) && !/Math\.random|new Random/.test(fw), '걷기 시트 16칸 · 시각으로만 움직임');
 ok(/themeOf\(i\); applyTheme\(\);/.test(fa) && /new DecoBg\(cBg, cDeco, FriendCore\.DECO\[cur\], cur, dpr\)/.test(fa) && !/pal\[ScreenView/.test(fa), '대화 화면: 친구마다 색 · 무늬');
 ['daisy', 'bubble', 'paw', 'pebble', 'leaf', 'star', 'heart'].forEach((k) => ok(fa.indexOf('case "' + k + '"') >= 0 && fc.indexOf('"' + k + '"') >= 0, '무늬: ' + k));
+// s562 (YJ "아니 그냥 친구가 실시간소통 화면 전체를 돌아다니게 해줘")
+ok(/walker\.setArea\(topPx, foot - 74f \* dpr\)/.test(a) && /float topPx = Math\.max\(0f, sbh - rl0\[1\]\) \+ 64f \* dpr;/.test(a), '화면 전체 — 상태줄 아래 ~ 입력줄 위');
+ok(/static float\[\] point\(int k\)/.test(fw) && /float foot = top \+ v \* spanY;/.test(fw) && /float x = margin \+ u \* spanX;/.test(fw), '가로 · 세로 이곳저곳(번호로 정한 곳)');
+ok(/boolean resting = ms >= walkEnd;/.test(fw) && /restMs\(seg \+ 1\)/.test(fw), '닿으면 잠깐 앉아 쉰다');
 console.log(pass + ' 통과 / ' + fail + ' 실패');
 if (fail) process.exit(1);
