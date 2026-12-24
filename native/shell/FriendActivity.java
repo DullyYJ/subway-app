@@ -369,8 +369,7 @@ public final class FriendActivity extends Activity {
             helloLater(i);
         }
         render();
-        String left = store.get(FriendCore.K_LEFT, "");
-        info.setText(left.length() > 0 ? FriendCore.ABOUT[i] + " · 오늘 남은 대화 " + left + "번" : FriendCore.ABOUT[i]);
+        info.setText(FriendCore.ABOUT[i]);                                        // s564: 남은 대화 횟수는 보이지 않는다(제한 없음)
     }
     /** 처음 만난 친구: 오늘의 인사(날씨 · 가벼운 소식 · 안부)를 받아 한 줄 더 건넨다. */
     private void helloLater(final int i) {
@@ -463,12 +462,12 @@ public final class FriendActivity extends Activity {
                 main.post(new Runnable() { @Override public void run() {
                     busy = false;
                     sendBtn.setAlpha(1f);
-                    if (lf != null) store.put(FriendCore.K_LEFT, lf);
+                    store.put(FriendCore.K_LEFT, "");                                     // s564: 예전에 담아 둔 남은 횟수는 지운다
                     List<String[]> h2 = hist(i);
                     h2.add(new String[] { "0", rp, String.valueOf(System.currentTimeMillis()) });
                     save(i, h2);
                     if (isFinishing()) return;
-                    if (cur == i) { render(); info.setText(FriendCore.ABOUT[i] + (lf != null ? " · 오늘 남은 대화 " + lf + "번" : "")); }
+                    if (cur == i) { render(); info.setText(FriendCore.ABOUT[i]); }
                 } });
             }
         }, "fr-chat").start();
