@@ -44,6 +44,7 @@ jobs:
           - s498_short_route.test.js
           - s498_express.test.js
           - s499_sim_fix.test.js
+          - s584_subway_tt.test.js
           - app_ad.test.mjs
           - app_ad_native.test.js
           - security_native.test.js
