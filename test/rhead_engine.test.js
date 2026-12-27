@@ -247,7 +247,8 @@ const web = new Function(
   const T = (f) => E.rheadScreen({ cap: 12, part: 'k' }, F(f)).head[0].cells.map(c => c.t)[1];
   ok(T({ bt: Date.UTC(2026, 9, 20, 6, 0, 0) }) === '15:04', '사용자가 정한 예상 시각이 기준');
   ok(T({ rb: now - 60000 }) === '11:59' || T({ rb: now - 60000 }) === '12:03', '이번 탐색 시각(5분 안)이 기준');
-  ok(T({ rb: now - 600000, sw: [30] }) === '12:34', '탐색 시각이 오래되면 기기 시계 + 첫차까지 이동 30분');
+  ok(T({ rb: now - 3600000, sw: [30] }) === '12:34', '처음 탈 차가 이미 떠났으면 기기 시계 + 첫차까지 이동 30분');
+  ok(T({ rb: now - 600000, sw: [30] }) === '12:24', 's584: 탐색한 지 10분이 지나도 처음 탈 차가 떠나기 전이면 탐색 시각 그대로(출발 시각이 밀리지 않는다)');
   ok(T({ bt: Date.UTC(2026, 9, 20, 6, 0, 0), sw: [30] }) === '15:04', '예상 시각 모드에서는 첫차 이동을 더하지 않는다');
   ok(T({ tz: 0 }) === '03:04', '기기 시간대(분)를 따른다');
   // 장거리: 출발/도착 알약 · 총 소요 · 폭 108 · 앞뒤 같은 이름 역을 지우지 않는다
@@ -265,7 +266,7 @@ const web = new Function(
     const dp = (f) => E.rheadScreen({ cap: 12, part: 'k' }, F(Object.assign({ xf: [], secs: JSON.parse(JSON.stringify(LS)) }, f))).head[0].cells.find(c => c.g === 'KTX 출발').t;
     ok(dp({ rb: now - 600000 }) !== dp({ rb: null }), '장거리 경로: 오래된 탐색 시각도 기준으로 쓴다(지금 시각으로 옮기지 않음)');
     const sub2 = (f) => E.rheadScreen({ cap: 12, part: 'k' }, F(f)).head[0].cells.map(c => c.t)[1];
-    ok(sub2({ rb: now - 600000, sw: [30] }) === '12:34', '장거리가 없는 경로는 예전처럼 5분 지나면 기기 시계'); }
+    ok(sub2({ rb: now - 3600000, sw: [30] }) === '12:34', '장거리가 없는 경로는 처음 탈 차가 떠나면 기기 시계'); }
   // 같은 이름 역 중복 제거(바로 이어 탐) · 급행 환승 · 버스끼리 환승
   const ch = E.rheadScreen({ cap: 12, part: 'k' }, F({ xf: [{ k: 'train' }, { k: 'x', si: 2 }], secs: [
     { ty: 2, nm: '8', du: 300, di: 1500, ss: 60, es: 360, ar: 30, st: st(['정류장A', '부평역']) },

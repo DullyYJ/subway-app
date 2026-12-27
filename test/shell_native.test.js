@@ -913,7 +913,7 @@ function findAndroidJar() {
   await t('s201: 경로 결과가 새로 조회돼도 화면 전체를 다시 시작하지 않는다 — 같은 찾기의 새 응답은 바꿔 끼우고(탭·펼침 그대로) 내용이 바뀐 칸만 스프링으로 나타난다', () => {
     const a = fs.readFileSync(N('ShellActivity.java'), 'utf8'), sv = fs.readFileSync(N('ScreenView.java'), 'utf8'), sc = fs.readFileSync(N('ScreenCore.java'), 'utf8');
     assert.ok(/boolean on = shown;/.test(a) && /postRoute\(my, b1, a, b, bt, rb, full1 \? sk : null, on\); on = true;/.test(a) && /postRoute\(my, b2, a, b, bt, rb, sk, on\)/.test(a), '이미 이 찾기의 결과가 떠 있으면(옛 결과 · 근사 결과) 다음 응답은 바꿔 끼우기');
-    assert.ok(/if \(replace && home\.hasRoute\(\)\) \{/.test(a) && /home\.replaceRouteSame\(raw, rb\)/.test(a) && /body\.springChanges\(5000L\)/.test(a) && /home\.replaceRoute\(nb\)\) \{ ShellActivity\.this\.body\.springChanges\(5000L\)/.test(a), '바꿔 끼울 때 setRoute(탭·펼침 초기화) 대신 replaceRouteSame · 5초 안의 새 화면은 바뀐 칸만 스프링');
+    assert.ok(/if \(replace && home\.hasRoute\(\)\) \{/.test(a) && /home\.replaceRouteSame\(raw, rb\)/.test(a) && /body\.springChanges\(5000L\)/.test(a) && /home\.replaceRouteSame\(nb, rb2\)\) \{ ShellActivity\.this\.body\.springChanges\(5000L\)/.test(a), '바꿔 끼울 때 setRoute(탭·펼침 초기화) 대신 replaceRouteSame · 5초 안의 새 화면은 바뀐 칸만 스프링');
     assert.ok(/public long sp;/.test(sc) && /private static String itemFp\(/.test(sv) && /private void markChanged\(/.test(sv) && /fresh \* 2 > total\) return;/.test(sv), '칸마다 내용 지문 · 이전에 없던 칸만 표시 · 절반 넘게 새것이면(다른 화면) 표시 안 함');
     assert.ok(/if \(keepScroll && lay != null && nowSp < spUntil\)/.test(sv) && /if \(spOld != null\) markChanged\(spOld, nowSp\)/.test(sv) && /private void drawItem0\(/.test(sv) && /SP_MS = 520f/.test(sv) && /-10f \* \(1f - spring\(f\)\)/.test(sv) && /\|\| bcAnim \|\| arAnim \|\| spAnim \|\|/.test(sv), '스프링: 위에서 10dp · 0.52초 · 바뀐 칸만 그리고 끝날 때까지 다시 그린다');
     const w = fs.readFileSync(path.join(__dirname, '..', 'engine', 'route-v2-worker.ascii.js'), 'utf8');
@@ -1195,7 +1195,7 @@ function findAndroidJar() {
     assert.ok(/private void maybePrefetchLd\(\)/.test(a) && /maybeFetchNotes\(\); maybePrefetchLd\(\)/.test(a) && /home\.ld2Raw = hit; home\.touch\(\)/.test(a) && /qs\.size\(\) > 8/.test(a) && /w < 3/.test(a), '모든 편을 뒤에서 3개씩 병렬로 미리 받아 두고(최대 8) 누르면 통신 없이 바꾼다');
     assert.ok(/private void ldWarmScreens\(/.test(a) && /"\/screen\/result"/.test(a.slice(a.indexOf('private void ldWarmScreens('))) && /ldScr\.put\(key/.test(a) && /resPut\(home\.dataRev \+ ":" \+ home\.resTab/.test(a) && /hcJson = sc\[1\]/.test(a), '결과 카드·브리핑 화면까지 미리 만들어 두었다가 고르면 그 화면을 바로 쓴다(s308)');
     assert.ok(/ldFly\.contains\(key\)\) \{ ldWant = key;/.test(a), '오는 중인 편을 누르면 새로 묻지 않고 그 응답을 기다린다');
-    assert.ok(/public boolean hasLdRoute\(\)/.test(hm) && /if \(home\.hasLdRoute\(\)\) return;/.test(a) && /home\.hasLdRoute\(\)\) return;\s*\n\s*String u = url\.replaceFirst/.test(a), '장거리 결과는 실시간 재조회로 바꾸지 않는다(처음 찾은 것으로 고정)');
+    assert.ok(/public boolean hasLdRoute\(\)/.test(hm) && /if \(home\.hasLdRoute\(\)\) return;/.test(a) && /home\.hasLdRoute\(\)\) return;\s*\n\s*final long rb2 = [^\n]*\n\s*String u = url\.replaceFirst/.test(a), '장거리 결과는 실시간 재조회로 바꾸지 않는다(처음 찾은 것으로 고정)');
   });
   await t('안내 종료 = 여정 종료(s309): 경로 · 도착지를 비우고 도착지를 넣기 전 첫 홈 화면으로', () => {
     const a = fs.readFileSync(N('ShellActivity.java'), 'utf8'), st = a.slice(a.indexOf('private void stopRide()'), a.indexOf('private long reviveAt;'));

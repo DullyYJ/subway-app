@@ -27,6 +27,8 @@ const ALLOW = {
 // 앱 전체에서 시드 없는 무작위를 쓸 수 있는 곳(위 그림 클래스 예외 외)
 const ALLOW_RANDOM = {
   'HcardsCore': { max: 1, why: 'AI 브리핑 문구를 고르는 씨앗(aiRnd)을 엔진에 넘겨 줄 뿐 — 문구는 엔진이 정한다' },
+  'FriendFace': { max: 2, why: '프로필 얼굴마다 숨쉬기 · 표정 차례를 어긋나게(보이는 값 · 계산과 무관)' },
+  'HomeFriend': { max: 2, why: '홈 친구가 쉬는 시간 · 걷는 곳을 고르는 씨앗(그림만)' },
   'NetPost': { max: 5, why: '재시도 간격 흔들기 · 캐시 우회 꼬리표 — 화면과 무관' },
   'ShellActivity': { max: 1, why: '전화망 호출 사이의 간격 흔들기 — 화면과 무관' },
 };

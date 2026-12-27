@@ -13,7 +13,7 @@ t('조건: 도착 3번 이상 · 첫 도착 2일 뒤 · 평생 2번 · 30일 간
   assert.ok(/now - p\.getLong\("shownAt", 0L\) < GAP_MS\) return/.test(ra) && /now - pend > PENDING_MS/.test(ra));
 });
 t('도착으로 끝날 때만 센다(사용자 종료 · 시간 초과 · 엔진 종료는 세지 않는다)', () => {
-  assert.ok(/if \(arrived\) ReviewAsk\.onArrive\(this\);/.test(rs));
+  assert.ok(/if \(arrived\) \{ ReviewAsk\.onArrive\(this\);/.test(rs));
   assert.strictEqual((rs.match(/ReviewAsk\./g) || []).length, 1);
   assert.ok(/arrived = "arrive"\.equals\(reason\)/.test(rs));
 });
