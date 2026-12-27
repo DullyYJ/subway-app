@@ -40,7 +40,7 @@ var WARM_BUSY = null;
 function isoId() {
   return ISO_ID || (ISO_ID = Math.random().toString(36).slice(2, 8));
 }
-var ENGINE_VERSION = "route-v2-2026-12-24s580";
+var ENGINE_VERSION = "route-v2-2026-12-27s583";
 var MARGIN = 0.014;
 var MAX_STOPS = 3e4;
 var CS_DEFAULT = false;
@@ -21630,9 +21630,11 @@ function cchipsHash(s) {                              // djb2 \u2014 \uac19\uc74
 // s580 (YJ 2026-12-24 "\ub274\uc2a4\uc640 \uc124\uc815 \uc0ac\uc774\uc5d0 \uae38\ub3d9\ubb34\uc601\uc0c1\uc774\ub77c\uace0 \ub9cc\ub4e4\uc5b4\uc11c \uc720\ud22c\ube0c \uc601\uc0c1\ub3c4 \uc2a4\uc640\uc774\ud504\ub85c \uace8\ub77c\uc11c \uc7ac\uc0dd\ud560 \uc218 \uc788\uac8c"):
 //   \uc571\uc774 \uc601\uc0c1 \ud654\uba74\uc744 \uac00\uc84c\ub2e4\uace0 \uc54c\ub9ac\uba74(f.vid) \ub274\uc2a4\uc640 \uc124\uc815 \uc0ac\uc774\uc5d0 '\uae38\ub3d9\ubb34\uc601\uc0c1' \uce69\uc744 \ub123\ub294\ub2e4. \uc61b \uc571\uc740 f.vid \ub97c \ubcf4\ub0b4\uc9c0 \uc54a\uc544 \uce69\uc774 \uc548 \ubcf4\uc778\ub2e4(\ub20c\ub7ec\ub3c4 \ubabb \uc5ec\ub294 \uce69\uc744 \uc8fc\uc9c0 \uc54a\ub294\ub2e4).
 var CCHIPS_VID = { id: 'vid', label: '\uae38\ub3d9\ubb34\uc601\uc0c1' };
+// s583 (YJ 2026-12-27 "\ucee4\ubba4\ub2c8\ud2f0\uc5d0 \uc720\ud29c\ube0c \uc601\uc0c1\uc740 \ub2e4\uc2dc \uc5c6\uc560\uc918. \uc774\uc0c1\ud574"): \uce69\uc744 \uc228\uae34\ub2e4(\uc571 \ucf54\ub4dc\ub294 \uadf8\ub300\ub85c \u2014 \ub2e4\uc2dc \ubcf4\uc774\ub824\uba74 true).
+var CCHIPS_VID_SHOW = false;
 function cchipsFacts(f) {
   f = (f && typeof f === 'object') ? f : {};
-  var vid = f.vid === 1 || f.vid === true;
+  var vid = CCHIPS_VID_SHOW && (f.vid === 1 || f.vid === true);
   var mode = 'board';
   for (var i = 0; i < CCHIPS_LIST.length; i++) if (CCHIPS_LIST[i].id === f.mode) mode = f.mode;
   if (vid && f.mode === 'vid') mode = 'vid';

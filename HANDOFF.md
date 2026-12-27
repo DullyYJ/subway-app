@@ -5078,3 +5078,8 @@ YJ: "빠진것도 해줘" (s553 에서 빠진 두 가지)
 - s578 실시간소통을 돌아다니는 친구(FriendWalker)도 길동무 패밀리에서 꾸민 옷(SceneCore.WEAR_HOOK)을 입는다.
 - s579 홈으로 나온 친구: 무대 AI 대신 FriendWalker 와 같은 걸음으로 홈 화면 전체를 걷고 쉰다(SceneCore.bareWalk · bareCalm · bareDepth). 잡기 · 놓기 연출은 무대가 맡고 끝나면 다시 걷는다. 상자 안에 있는데 outId 가 남아 고른 친구가 아무 데도 안 보이던 버그 → S_IN 에서 popIn 으로 되돌림.
 - s580 커뮤니티 '길동무영상' 칩(뉴스와 설정 사이, 앱이 f.vid 를 보낼 때만): 앱 VideoPane 이 본문 위를 덮고 채널 RSS(UCVrbCOm6ejmyWve4Wqn346g) 최신 영상을 위아래로 넘기며 유튜브 공식 플레이어(WebView 한 장, VideoPane 만 예외)로 재생. [유튜브에서 보기] 버튼.
+
+## s581~s583 (2026-12-25~27)
+- s581 유튜브 오류 152: VideoPane 플레이어 주소(Referer · origin)를 앱 아이디 https://com.dullyyj.subway 로. 홈 친구 상자 밖으로 나오기 끔(ShellActivity.HOME_FRIEND_OUT=false, 코드 유지). 빌드 1199 출시.
+- s582 실시간소통 AI 채팅 짧게(board-writer: 프롬프트 2~12자 위주 · talkShortenAll 로 문장 나눔 · 34자 넘는 줄 버림 · 답장도). 게시판 워커 배포.
+- s583 (YJ "커뮤니티에 유튜브 영상은 다시 없애줘. 이상해"): 엔진 CCHIPS_VID_SHOW=false(칩 숨김, 즉시) · 앱 MODES 에서 vid 뺌 · 칩 줄 요청에 vid 없음. VideoCore/VideoPane 코드는 남김(다시 켜려면 둘 다 되돌린다).
