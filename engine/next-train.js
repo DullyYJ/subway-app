@@ -801,6 +801,36 @@ function ntCreate(DATA) {
       setCtx(ntDayInfo(dayMs));
       return _ttNextDepForSeg(sg, baseMin);
     },
+    // ★ s584 (YJ: "열차출발은 시간표 고정 · 역을 누르면 시간표 기반으로 출발시간 변경"): 그 승차역에서 fromMin~toMin(분, 1440 넘을 수 있음) 사이에 떠나는 시각표 열차를 시간순으로(최대 max 대).
+    //   segNextDepAt 과 같은 판정(공식 → 이웃 역 파생 → 생성)을 쓰므로 첫 대는 segNextDepAt(…, fromMin) 과 늘 같다.
+    segDeps: function (sg, dayMs, fromMin, toMin, max) {
+      setCtx(ntDayInfo(dayMs));
+      var out = [], m = fromMin, d, g = 0;
+      while (out.length < max && g++ < 200) {
+        d = _ttNextDepForSeg(sg, m);
+        if (d == null || !(d >= m) || d > toMin) break;
+        out.push(d); m = d + 0.001;
+      }
+      return out;
+    },
+    // ★ s584: 그 열차(승차역 출발 depMin 분)가 뒤 역마다 떠나는 시각표 분 — 역마다의 공식 시각표에서 '어림(depMin + offs[i]초)'과 1분 45초 안으로 가장 가까운 열차. 없는 역(종착 · 자료 없음)은 null.
+    //   어림은 역 사이 평균 시간이라 30초쯤 어긋나 화면의 분이 시각표와 1분 달랐다(계양 06:22 ↔ 시각표 06:23).
+    stopTimes: function (sg, dayMs, depMin, offs) {
+      setCtx(ntDayInfo(dayMs));
+      var st = sg.stops, line = sg.name || '', o = [], i, j, dk, l, w, b, last = depMin, C = window._ST_C || (window._ST_C = {}), ck;
+      if (!_ttHasOfficial(line, _ttNm(st[0].stationName || ''), _ctxHol)) return null;
+      dk = (_ttSegDir(line, st, _ctxHol) || '하행') === '상행' ? '상' : '하';
+      for (i = 0; i < st.length; i++) {
+        if (i === 0) { o.push(depMin); continue; }
+        ck = line + '|' + _ttNm(st[i].stationName || '') + '|' + dk + '|' + (_ctxHol ? _ctxDay : 'D'); l = C[ck];
+        if (l === undefined) l = C[ck] = _ttOfficialTimes(line, _ttNm(st[i].stationName || ''), dk, _ctxHol) || null;
+        w = depMin + offs[i] / 60; b = null;
+        if (l) for (j = 0; j < l.length; j++) { if (l[j] > w + 1.75) break; if (l[j] >= w - 1.75 && l[j] > last && (b == null || Math.abs(l[j] - w) < Math.abs(b - w))) b = l[j]; }
+        if (b != null) last = b;
+        o.push(b);
+      }
+      return o;
+    },
     // 승차역에서 atMin(분) 이후 첫 열차: { line, from(승차역), to(다음역, 없어도 됨), atMin, baseMs } → { dk:'상'|'하', depMin(분, 자정 넘으면 1440 이상) | null }
     boardTable: function (q) {
       setCtx(ntDayInfo(q.baseMs));

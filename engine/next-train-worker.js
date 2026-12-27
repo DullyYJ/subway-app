@@ -137,8 +137,68 @@ function ntHurry(path, sub, k, shSec) {
   }
   return true;
 }
-function ntAttachPath(nt, path, baseMs, bf, live, tx) {
+// ★ s584 (YJ 12-28: "열차출발시간이 변하고 있어. 시간표 고정이라 고정돼야 해 · 역을 누르면 출발시간 변경(시간표 기반)"):
+//   지하철 구간마다 그 승차역의 시각표 출발 목록을 붙인다 — leg.ttDeps = [첫 열차 epoch 초, 그 뒤 앞 열차와의 차이(초)…].
+//   타임라인(rhead)은 이 목록 안의 시각만 승차 시각으로 쓴다(시간이 흘러 기준이 '지금'으로 옮겨져도 시각표에 없는 시각이 나오지 않는다).
+//   9호선처럼 열차별 시각표가 있는 노선은 열차마다 타고 가는 초(ttRide)와 급행 여부(ttX)도 붙인다.
+var NT_DEPS_BACK_MIN = 20, NT_DEPS_AHEAD_MIN = 150, NT_DEPS_MAX = 80, NT_DEPS_TX_MAX = 24;
+function ntDepsPut(leg, secs, ride, xs) {
+  if (!secs || !secs.length) return;
+  var out = [secs[0]], i;
+  for (i = 1; i < secs.length; i++) out.push(secs[i] - secs[i - 1]);
+  leg.ttDeps = out;
+  if (ride) { leg.ttRide = ride; leg.ttX = xs; }
+}
+function ntDepsFor(nt, leg, line, st, dayMs, bm, t, memo) {
+  if (typeof nt.segDeps !== 'function' || st.length < 2) return;
+  var mid = Math.round((t - bm * 60000) / 1000), from = Math.floor((bm - NT_DEPS_BACK_MIN) / 30) * 30, key = [line, st[0].stationName, st[1].stationName, st[st.length - 1].stationName, mid, from].join('|'), l = memo[key];
+  if (!l) { try { l = nt.segDeps({ type: 1, name: line, stops: st }, dayMs, from, from + NT_DEPS_BACK_MIN + 30 + NT_DEPS_AHEAD_MIN, NT_DEPS_MAX).map(function (d) { return Math.round(mid + d * 60); }); } catch (e) { l = []; } memo[key] = l; }
+  ntDepsPut(leg, l);
+}
+// s584: 역마다 시각(stopSec)을 그 열차의 시각표 분으로 맞춘다 — 자료가 없는 역은 앞뒤 맞춘 만큼 옮긴다. 하차가 밀린 만큼 뒤 구간 · 총 시간도 옮긴다. 급행 갈아타기 · 급행 대기가 든 구간은 그대로.
+function ntRetime(nt, path, sub, k, line, st, dayMs, dep, memo) {
+  var leg = sub[k], ss = leg.stopSec, n = st.length, i, d = 0, o, t;
+  if (typeof nt.stopTimes !== 'function' || !Array.isArray(ss) || ss.length !== n || n < 2 || leg.xpWaitSec || (Array.isArray(leg.trainChanges) && leg.trainChanges.length) || leg.express) return;
+  var offs = ss.map(function (x) { return x - ss[0]; }), key = ['rt', line, st[0].stationName, st[n - 1].stationName, n, dayMs, dep, Math.round(offs[n - 1])].join('|');
+  t = memo[key];
+  if (t === undefined) { try { t = nt.stopTimes({ type: 1, name: line, stops: st }, dayMs, dep, offs); } catch (e) { t = null; } memo[key] = t || null; }
+  if (!t) return;
+  o = offs.slice();
+  for (i = 1; i < n; i++) { if (t[i] != null) d = (t[i] - dep) * 60 - offs[i]; o[i] = Math.max(o[i - 1] + 20, offs[i] + d); }
+  d = o[n - 1] - offs[n - 1];
+  leg.stopSec = o.map(function (x) { return ss[0] + x; });
+  leg.ttSt = 1;                                        // 역마다 시각 = 그 역의 시각표 출발 분(안내 엔진은 도착을 그보다 35초 앞으로 본다)
+  if (Math.abs(d) < 1) return;
+  leg.endSec += d;
+  leg.sectionTime = Math.max(1, Math.round((leg.endSec - (leg.arriveSec != null ? leg.arriveSec : leg.startSec)) / 60));
+  for (i = k + 1; i < sub.length; i++) {
+    var g = sub[i]; if (!g) continue;
+    if (g.startSec != null) g.startSec += d;
+    if (g.arriveSec != null) g.arriveSec += d;
+    if (g.endSec != null) g.endSec += d;
+    if (Array.isArray(g.stopSec)) g.stopSec = g.stopSec.map(function (x) { return x + d; });
+  }
+  var inf = path.info;
+  if (inf) { if (typeof inf.totalTime === 'number') { var tl = 0; for (i = sub.length - 1; i >= 0; i--) if (sub[i] && sub[i].endSec != null) { tl = sub[i].endSec; break; } inf.totalTime = Math.max(1, tl > 0 && Math.abs(tl / 60 - inf.totalTime) < 3 ? Math.round(tl / 60) : Math.round(inf.totalTime + d / 60)); } if (inf.trip && typeof inf.trip.arrSec === 'number') inf.trip.arrSec += d; }
+}
+// 열차별 시각표 노선: 승강장에 닿는 시각을 앞 열차 출발 1초 뒤로 옮겨 가며 '그때 가장 일찍 내리는 열차'를 차례로 뽑는다(급행에 추월당하는 일반은 자연히 빠진다).
+function ntDepsTx(leg, ix, names, sodS, dayBaseSec, memo) {
+  var lo = Math.floor((sodS - 600) / 600) * 600, key = 'deps|' + names.join('>') + '|' + lo + '|' + dayBaseSec, o = memo[key], s, p, g = 0;
+  if (!o) {
+    o = { s: [], r: [], x: [] }; s = lo;
+    while (o.s.length < NT_DEPS_TX_MAX && g++ < NT_DEPS_TX_MAX && s < sodS + 6000) {
+      try { p = ttxPlan(ix, names, s); } catch (e) { p = null; }
+      if (!p || !(p.dep >= s)) break;
+      o.s.push(Math.round(dayBaseSec + p.dep)); o.r.push(Math.round(p.arr - p.dep)); o.x.push(p.segs.every(function (q) { return q.x; }) ? 1 : 0);
+      s = p.dep + 1;
+    }
+    memo[key] = o;
+  }
+  ntDepsPut(leg, o.s, o.r, o.x);
+}
+function ntAttachPath(nt, path, baseMs, bf, live, tx, memoD) {
   var sub = path && path.subPath;
+  memoD = memoD || {};
   if (!nt || !sub || !sub.length) return 0;
   var shiftMs = 0;
   if (!bf) {
@@ -153,7 +213,7 @@ function ntAttachPath(nt, path, baseMs, bf, live, tx) {
   for (var k = 0; k < sub.length; k++) {
     var leg = sub[k];
     if (!leg || leg.trafficType !== 1) continue;
-    delete leg.ttWaitMs; delete leg.nextTrain; delete leg.ttLive;          // 캐시된 경로 객체에 남은 이전 요청 값을 지운다
+    delete leg.ttWaitMs; delete leg.nextTrain; delete leg.ttLive; delete leg.ttDeps; delete leg.ttRide; delete leg.ttX; delete leg.ttSt;          // 캐시된 경로 객체에 남은 이전 요청 값을 지운다
     var st = (leg.passStopList && leg.passStopList.stations) || [];
     var line = (leg.lane && leg.lane[0] && leg.lane[0].name) || '';
     if (!line || !st.length) continue;
@@ -180,6 +240,7 @@ function ntAttachPath(nt, path, baseMs, bf, live, tx) {
         if (pl && ttxRewrite(path, sub, k, pl, nmL) != null) {
           var wTx = (pl.dep - sodS) * 1000 - (t - tS * 1000);
           if (wTx > 0) { leg.ttWaitMs = Math.round(wTx); acc += leg.ttWaitMs; }
+          if (shiftMs === 0) ntDepsTx(leg, ixT, nmL, sodS, tS - sodS, memoD);
           n++;
           continue;
         }
@@ -187,6 +248,8 @@ function ntAttachPath(nt, path, baseMs, bf, live, tx) {
     }
     var dep = null;
     try { dep = nt.segNextDepAt({ type: 1, name: line, stops: st }, dayMs, bm); } catch (e) {}
+    if (dep != null && shiftMs === 0) ntDepsFor(nt, leg, line, st, dayMs, bm, t, memoD);      // s584
+    if (dep != null && leg.startSec != null) ntRetime(nt, path, sub, k, line, st, dayMs, dep, memoD);
     // s197: 첫 대중교통이 서울 지하철이고 실시간 열차가 가려졌으면 시각표 대기 대신 그 열차까지의 대기(조용한 교체)
     if (live && k === firstT && shiftMs === 0 && st.length > 1) {
       var lv = live[ntLiveKey(line, st[0].stationName, st[1].stationName, leg.arriveSec)];
@@ -268,7 +331,8 @@ async function ntAttachAll(env, od, baseMs, bf, live) {
     if (!nt) return;
     var tx = null;
     try { tx = await ttxLoadFor(env, paths, baseMs); } catch (e) { tx = null; }
-    for (var p = 0; p < paths.length; p++) ntAttachPath(nt, paths[p], baseMs, bf, live, tx);
+    var memoD = {};
+    for (var p = 0; p < paths.length; p++) ntAttachPath(nt, paths[p], baseMs, bf, live, tx, memoD);
     if (tx) od.ttxN = Object.keys(tx).length;
     od.ntVer = nt.version || null;
   } catch (e) {}

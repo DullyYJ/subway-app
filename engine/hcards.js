@@ -11,7 +11,7 @@
 //   눌림: ai.refresh · tk.open · tk.send(입력은 fields['talk.in'])
 'use strict';
 var HC_V = 1;
-var hcRes = (typeof resConvertPath === 'function') ? { conv: resConvertPath, rv: resApplyRv, pick: resPickTabs, rb: (typeof resRideBus === 'function' ? resRideBus : null) } : (function () { try { var m = require('./result'); return { conv: m.resConvertPath, rv: m.resApplyRv, pick: m.resPickTabs, rb: m.resRideBus || null }; } catch (e) { return null; } })();
+var hcRes = (typeof resConvertPath === 'function') ? { conv: resConvertPath, rv: resApplyRv, pick: resPickTabs, seg: (typeof resSegTimes === 'function' ? resSegTimes : null), rb: (typeof resRideBus === 'function' ? resRideBus : null) } : (function () { try { var m = require('./result'); return { conv: m.resConvertPath, rv: m.resApplyRv, pick: m.resPickTabs, seg: m.resSegTimes || null, rb: m.resRideBus || null }; } catch (e) { return null; } })();
 var hcAi = (typeof aiScreen === 'function') ? aiScreen : (function () { try { return require('./aicard').aiScreen; } catch (e) { return null; } })();
 var hcCong = (typeof congScreen === 'function') ? { screen: congScreen, facts: congFacts, pct: congPctSub } : (function () { try { var m = require('./cong'); return { screen: m.congScreen, facts: m.congFacts, pct: m.congPctSub }; } catch (e) { return null; } })();
 var hcScene = (typeof sceneDecide === 'function') ? sceneDecide : (function () { try { return require('./scene').sceneDecide; } catch (e) { return null; } })();
@@ -115,7 +115,8 @@ function hcRoute(r, now, tz) {
   if (!segs.length) return null;
   var mins = Math.round(hcNum(route.summary.duration, 0) / 60);
   if (!mins) segs.forEach(function (s) { mins += s.min; });
-  return { segs: segs, mins: mins, dist: hcNum(route.summary.distance, 0), base: base, stns: stns };
+  var ST = null; try { ST = hcRes.seg && tab !== 'longdist' ? hcRes.seg(route, r) : null; } catch (eS) { ST = null; }      // s584: 도착 시각은 타임라인과 같은 계산(시각표 열차 · 고른 열차)
+  return { segs: segs, mins: mins, dist: hcNum(route.summary.distance, 0), base: base, stns: stns, arr: ST && ST.length ? ST[ST.length - 1].e : 0 };
 }
 // s526 (YJ: 차량 이동이 포함되면 안내 글도 경로 구간을 맞춰): 차로 경유지까지 가는 중이면 브리핑 구간을
 //   '내 위치 → 경유지 차량 이동(약 N분)' + 경유지부터 남은 대중교통 구간으로 바꾼다. 경유지를 구간 정류장 목록에서 못 찾으면 그대로.
@@ -243,6 +244,7 @@ function hcardsScreen(inp, f) {
     if (fuse) { af.cp = true; af.fz = true; } af.base = rt.base; af.mins = rt.mins; af.dist = rt.dist; af.segs = rt.segs; af.rem = rem;
     if (preview) af.hour = new Date(rt.base + tz * 60000).getUTCHours();
     af.arrMs = rem > 0 ? Math.floor((now + rem * 60000) / 60000) * 60000 : 0;
+    if (rt.arr > 0 && rem > 0) af.arrMs = Math.floor(rt.arr / 60000) * 60000;      // s584 (YJ 화면: 타임라인은 07:15 인데 브리핑은 '지금 + 50분' 07:08경)
     // ★ s456 (YJ: 탑승 안내는 07:01 도착인데 브리핑은 '지금 + 소요시간'(07:20경)이라 서로 달랐다): 탑승 안내 중이면 도착 시각은 탑승 엔진이 계산한 값(rd.eta — 시각표 기준)을 그대로 쓴다.
     var rdEta = (rn && f.rd && typeof f.rd === 'object') ? hcNum(f.rd.eta, 0) : 0;
     if (rdEta > now - 60000 && rdEta < now + 12 * 3600000) af.arrMs = Math.floor(rdEta / 60000) * 60000;

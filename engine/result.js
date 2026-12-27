@@ -87,7 +87,8 @@ function resConvertPath(path) {
       xpWaitSec: (sp.xpWaitSec != null ? sp.xpWaitSec : null),
       xfer: (sp.xfer || null), exitFast: (sp.exitFast || null), stnName: (sp.endName || sp.startName || ''),
       xferWaitSec: (sp.xferWaitSec != null ? sp.xferWaitSec : null), waitEstimated: !!sp.waitEstimated,
-      ttWaitMs: (sp.ttWaitMs != null ? sp.ttWaitMs : null), nextTrain: (sp.nextTrain || null),
+      ttWaitMs: (sp.ttWaitMs != null ? sp.ttWaitMs : null), nextTrain: (sp.nextTrain || null), ttLive: !!sp.ttLive,
+      ttDeps: (Array.isArray(sp.ttDeps) ? sp.ttDeps : null), ttRide: (Array.isArray(sp.ttRide) ? sp.ttRide : null), ttX: (Array.isArray(sp.ttX) ? sp.ttX : null), ttSt: !!sp.ttSt,      // s584: 승차역 시각표 출발 목록
       passStopList: stops.length ? { stationList: stops } : null
     };
   });
@@ -240,19 +241,48 @@ function resTagFacts(route, hf) {
   return { m: hf.m, n: hf.xs.length, mix: mix.slice(0, 4), hubs: hubs.slice(0, 4) };
 }
 function resTrkFacts(route, r, noGeo) {
-  var secs = route.sections.slice(0, 12).map(function (sec) {
+  var dp = (r.dp && typeof r.dp === 'object' && r.dp[r.tab || 'fast'] && typeof r.dp[r.tab || 'fast'] === 'object') ? r.dp[r.tab || 'fast'] : {};      // s584: 이 탭에서 사용자가 고른 열차 { 구간 번호: 출발 ms }
+  var secs = route.sections.slice(0, 12).map(function (sec, si) {
     sec = sec || {};
     var tr = sec.transportation || {}, ps = sec.passStopList || {}, stops = ps.stationList || ps.stations || [];
     return { ty: tr.type || 3, nm: tr.name || '', du: sec.duration || 0, di: sec.distance || 0, ws: sec.waitSec, ar: sec.arriveSec, ss: sec.startSec, es: sec.endSec,
-      sts: Array.isArray(sec.stopSec) ? sec.stopSec : null, tw: sec.ttWaitMs, we: sec.waitEstimated ? 1 : 0,
+      sts: Array.isArray(sec.stopSec) ? sec.stopSec : null, tw: sec.ttWaitMs, tl: sec.ttLive ? 1 : 0, td: sec.ttDeps, tr: sec.ttRide, tx: sec.ttX, te: sec.ttSt ? 1 : 0, dp: dp[si] != null ? resNum(dp[si], null) : null, we: sec.waitEstimated ? 1 : 0,
       tc: Array.isArray(sec.trainChanges) ? sec.trainChanges.slice(0, 8).map(function (c) { return c ? { at: c.at, to: c.to } : null; }).filter(Boolean) : null, sv: sec.svc === 'express' ? 'express' : '',
       st: stops.slice(0, 150).map(function (q) { q = q || {}; return noGeo ? [q.stationName || ''] : [q.stationName || '', resR5(q.lat != null ? q.lat : q.y), resR5(q.lon != null ? q.lon : (q.lng != null ? q.lng : q.x))]; }) };
   });
   return { lv: resLiveFacts(r), secs: secs, xf: Array.isArray(route.transfers) ? route.transfers.slice(0, 12).map(function (x) { return x ? { k: x.kind, xi: x.xferSecIdx, si: x.secIdx } : null; }).filter(Boolean) : null,
     bt: r.bt == null ? null : r.bt, rb: r.rb == null ? null : r.rb, now: resNum(r.now, 0), sw: [], tz: resNum(r.tz, 540), th: r.th === 'pastel' ? 'pastel' : 'dark',
+    keep: r.ride && r.ride.on ? 1 : 0, tp: r.tp ? 1 : 0,      // s584: 안내 중이면 기준 시각 고정 · tp = 역을 한 번 누르기를 아는 앱
     me: (Array.isArray(r.me) && r.me.length === 2) ? [resNum(r.me[0], null), resNum(r.me[1], null)] : null, ra: typeof r.a === 'string' ? r.a.slice(0, 40) : '' };
 }
 
+// ★ s584: 이 경로의 구간마다 시각(타임라인과 같은 계산 — engine/rhead.js rheadTrkTimes): [{ s: 출발 ms, e: 끝 ms }…] | null(시각 정보가 없는 옛 응답)
+//   안내 중이면 안내 엔진의 역 시각(r.lv)에 맞춰 구간을 통째로 옮긴다(세부경로 · 브리핑이 타임라인과 다른 시각을 말하지 않게).
+var resTrkTimes = (typeof rheadTrkTimes === 'function') ? rheadTrkTimes : null, resTrkPrep = (typeof rheadTrkPrep === 'function') ? rheadTrkPrep : null, resTrkPts = (typeof rheadTrkPoints === 'function') ? rheadTrkPoints : null, resTrkAlign = (typeof rheadTrkAlign === 'function') ? rheadTrkAlign : null;
+if (!resTrkTimes) { try { if (typeof require === 'function') { var rhM = require('./rhead'); resTrkTimes = rhM.rheadTrkTimes; resTrkPrep = rhM.rheadTrkPrep; resTrkPts = rhM.rheadTrkPoints; resTrkAlign = rhM.rheadTrkAlign; } } catch (eRq6) {} }
+function resSegTimes(route, r) {
+  try {
+    if (!resTrkTimes || !resTrkPrep || route.sections.length > 12) return null;
+    var tf = resTrkFacts(route, r, false), pp = resTrkPrep(tf);
+    if (pp.error) return null;
+    var T = resTrkTimes(pp.facts), out = T.s.map(function (s, i) { return { s: s, e: T.e[i], a: T.a[i], k: T.k[i] }; });
+    var lv = tf.lv, now = pp.facts.now, tz = pp.facts.tz;
+    if (lv && lv.na && resTrkPts) {                              // 안내 중: 칸 이름을 맞춰 구간마다 첫 역의 실제 안내 시각만큼 옮긴다
+      var pts = resTrkPts(pp.facts).filter(function (p) { return p.type === 'stn'; }), map = lv.nn ? resTrkAlign(lv.nn, pts.map(function (p, i) { return { c: i, nm: p.nm }; })) : null, live = {}, i;
+      for (i = 1; i < lv.na.length; i++) { var c = map ? map[i] : i - 1; if (c != null && c >= 0 && pts[c] && live[c] == null && /^\d{1,2}:\d{2}$/.test(lv.na[i])) live[c] = lv.na[i]; }
+      var d = 0, seen = {};
+      pts.forEach(function (p, c) {
+        if (!live[c] || p.ms == null || p.si == null) return;
+        var m = live[c].split(':'), nm = ((now / 60000 + tz) % 1440), df = (+m[0]) * 60 + (+m[1]) - nm; df = df - Math.round(df / 1440) * 1440;
+        var q = Math.round((now + df * 60000 - Math.floor((p.ms + tz * 60000) / 60000) * 60000 + tz * 60000) / 60000) * 60000;
+        if (seen[p.si] == null) { seen[p.si] = q; out[p.si].s += q; }
+        out[p.si].e = T.e[p.si] + q;                              // 구간의 마지막 역까지 — 가는 동안 늦어진 만큼
+      });
+      for (i = 0; i < out.length; i++) { if (seen[i] == null && i > 0) { d = out[i - 1].e - T.e[i - 1]; out[i].s += d; out[i].e += d; } }
+    }
+    return out;
+  } catch (e) { return null; }
+}
 // 장거리 고르기 눌림 → 다시 물을 때 덧붙일 질의(웹 _ldReselect). m = 수단/시각 칩, g = 등급/시각 칩. 번호는 엔진이 칩을 만든 순서와 같다.
 // 장거리 고르기 목록의 원자료: 고른 편(mode·grade·depTs)은 지금 경로 것, 후보 목록·등급 목록·소요 기준은 처음 받은 경로 것(없으면 지금 것).
 function resLdView(selRoute, origRoute) {
@@ -324,9 +354,11 @@ function resDetailScreen(route, r, tab, cap) {
     }
   }
   route.sections.forEach(function (s, i) { if (s && s.transportation && s.transportation.type === 2) busIdx[i] = busN++; });
+  var STm = resSegTimes(route, r);                               // s584: 시각은 타임라인과 같은 계산(시각표 열차)
   route.sections.forEach(function (sec, si) {                    // 웹 세부경로 줄(.tdsec-row)과 같은 값: 색 · 아이콘 · 뱃지 · 경유 · 시간대
     sec = sec || {};
     var tr = sec.transportation || {}, ty = tr.type, secSec = resNum(sec.duration, 0), secMin = Math.round(secSec / 60), dep = cum, arr = cum + secSec * 1000;
+    if (STm && STm[si]) { dep = STm[si].s; arr = Math.max(dep, STm[si].e); }
     cum = arr;
     var mt = secMin < 1 ? '1분 미만' : secMin + '분';
     var row = { t: 'tdrow', dep: dep, arr: arr, time: mt };
@@ -352,11 +384,11 @@ function resDetailScreen(route, r, tab, cap) {
         if (web) row.i = si;                                       // 앱이 서버를 거치지 않고 바로 펼치는 구간 번호
         if (open[si]) row.op = true;
         if (web || open[si]) {
-          var ss = (ty === 1 && Array.isArray(sec.stopSec) && sec.stopSec.length === stops.length) ? sec.stopSec : null, even = secSec * 1000 / (stops.length - 1), cm = 0;
+          var ss = (ty === 1 && Array.isArray(sec.stopSec) && sec.stopSec.length === stops.length) ? sec.stopSec : null, even = (STm && STm[si] ? arr - dep : secSec * 1000) / (stops.length - 1), cm = 0, kS = STm && STm[si] ? STm[si].k : 1;
           row.stops = stops.slice(0, 60).map(function (st, k) {
             var off;
             if (k === 0) off = 0;
-            else if (ss && isFinite(ss[k]) && isFinite(ss[0])) { cm = Math.max(cm, (ss[k] - ss[0]) * 1000); off = cm; }
+            else if (ss && isFinite(ss[k]) && isFinite(ss[0])) { cm = Math.max(cm, (ss[k] - ss[0]) * 1000 * kS); off = cm; }
             else { cm += even; off = cm; }
             return [String(st.stationName || '').slice(0, 30), resClock(dep + off, tz), (k === 0 || k === stops.length - 1) ? 1 : 0];
           });
@@ -601,4 +633,4 @@ function resultScreens(opt, r, alts) {
   if (n) out.alts = made;
   return out;
 }
-if (typeof module !== 'undefined' && module.exports) module.exports = { resultScreens: resultScreens,  resLiveFacts: resLiveFacts, resNoRouteNodes: resNoRouteNodes, resTrkFacts: resTrkFacts, resultScreen: resultScreen, resConvertPath: resConvertPath, resApplyRv: resApplyRv, resPickTabs: resPickTabs, resRideBus: resRideBus, resNormStop: resNormStop, resNmFix: resNmFix };
+if (typeof module !== 'undefined' && module.exports) module.exports = { resSegTimes: resSegTimes, resultScreens: resultScreens,  resLiveFacts: resLiveFacts, resNoRouteNodes: resNoRouteNodes, resTrkFacts: resTrkFacts, resultScreen: resultScreen, resConvertPath: resConvertPath, resApplyRv: resApplyRv, resPickTabs: resPickTabs, resRideBus: resRideBus, resNormStop: resNormStop, resNmFix: resNmFix };

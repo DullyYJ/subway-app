@@ -33,7 +33,7 @@ function rstAttachXferTT(state, nt, baseMs) {
       }
       tt.sort(function (a, b) { return a - b; });
       tt = tt.filter(function (v, i2) { return i2 === 0 || v !== tt[i2 - 1]; }).slice(0, RST_TT_MAX);
-      if (tt.length) { nd.tt = tt; done++; }
+      if (tt.length && !(Array.isArray(nd.tt) && nd.tt.length)) { nd.tt = tt; done++; }      // s584: 경로 응답의 시각표 목록(ride-start)이 이미 있으면 그대로
     }
   } catch (e) { }
   return done;
@@ -137,5 +137,32 @@ async function handleRideCarPick(request, env) {
   if (!card || !card.ok) return new Response(JSON.stringify({ ok: true, v: 1, ask: false, ver: ENGINE_VERSION }), { headers: H });
   card.ask = true; card.ver = ENGINE_VERSION;
   card.info = { n: pts.length, items: pts.map(function (p) { return { i: p.i, name: p.name }; }) };
+  return new Response(JSON.stringify(card), { headers: H });
+}
+
+// ★ s584 POST /ride/trainpick — 지하철 역을 눌러 출발 시각 고르기 카드(kind:tpick). 본문은 /ride/start 와 같다({ cap, r }) + r.seg(구간 번호). 답: 카드 + ask:true + seg · i(안내 노드) + info.items:[{ ms }] | { ok:true, ask:false, msg? }.
+//   앱은 dl.bp.N 의 ms 를 결과 사실 r.dp[탭][구간] 에 넣어 다시 그리고(확정 전), 안내 중이면 안내 엔진에 act 'pick:<노드>:<ms>' 를 보낸다. dl.ok(자동으로) = 고른 것을 지운다.
+async function handleRideTrainPick(request) {
+  var H = { "Content-Type": "application/json; charset=utf-8", "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Methods": "POST, OPTIONS", "Access-Control-Allow-Headers": "content-type", "Cache-Control": "no-store" };
+  if (request.method === "OPTIONS") return new Response(null, { status: 204, headers: H });
+  if (request.method !== "POST") return new Response(JSON.stringify({ ok: false, error: "post-only" }), { status: 405, headers: H });
+  var raw = await request.text();
+  if (raw.length > 3000000) return new Response(JSON.stringify({ ok: false, error: "body-too-long" }), { status: 413, headers: H });
+  var body;
+  try { body = JSON.parse(raw); } catch (e) { return new Response(JSON.stringify({ ok: false, error: "bad-json" }), { status: 400, headers: H }); }
+  if (!body || typeof body !== "object") return new Response(JSON.stringify({ ok: false, error: "bad-body" }), { status: 400, headers: H });
+  var cap = Number(body.cap) || 0, ask = null, card = null, nil = function (m) { return new Response(JSON.stringify({ ok: true, v: 1, ask: false, msg: m || "", ver: ENGINE_VERSION }), { headers: H }); };
+  try { ask = rideTrainAsk({ cap: cap }, body.r); } catch (e2) { ask = null; }
+  if (!ask) return nil();
+  if (!ask.items) {                                            // 고를 수 없는 까닭(이미 탐 · 남은 열차 없음)은 글만 있는 카드로 — 앱에는 아래쪽 알림(토스트)이 없다
+    try { card = dialogScreen({ cap: cap }, { kind: "tpick", items: [], msg: ask.msg }); } catch (e4) { card = null; }
+    if (!card || !card.ok) return nil(ask.msg);
+    card.ask = false; card.msg = ask.msg; card.ver = ENGINE_VERSION;
+    return new Response(JSON.stringify(card), { headers: H });
+  }
+  try { card = dialogScreen({ cap: cap }, Object.assign({ kind: "tpick" }, ask)); } catch (e3) { card = null; }
+  if (!card || !card.ok) return nil();
+  card.ask = true; card.seg = ask.seg; card.i = ask.i; card.ver = ENGINE_VERSION;
+  card.info = { n: ask.items.length, items: ask.items.map(function (x) { return { ms: x.ms, h: x.h }; }) };
   return new Response(JSON.stringify(card), { headers: H });
 }

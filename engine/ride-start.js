@@ -21,6 +21,7 @@ function rstDeps() {
   d.facts = (typeof resTrkFacts === 'function') ? resTrkFacts : require('./result').resTrkFacts;
   d.prep = (typeof rheadTrkPrep === 'function') ? rheadTrkPrep : require('./rhead').rheadTrkPrep;
   d.points = (typeof rheadTrkPoints === 'function') ? rheadTrkPoints : require('./rhead').rheadTrkPoints;
+  d.times = (typeof rheadTrkTimes === 'function') ? rheadTrkTimes : require('./rhead').rheadTrkTimes;
   d.targets = (typeof raTargets === 'function') ? raTargets : require('./ride-alert').raTargets;
   return d;
 }
@@ -100,13 +101,20 @@ function rideStart(opt, r) {
   }
 
   var aName = String(r.a || '').slice(0, 40), bName = String(r.b || '').slice(0, 40);
-  var nodes = [{ name: aName || '출발', isOrigin: true }], tnodes = [{ k: null }], stops = [], etaMs = [null], prevMin = null, last = pts.length - 1, i, k;
+  var nodes = [{ name: aName || '출발', isOrigin: true }], tnodes = [{ k: null }], stops = [], etaMs = [null], pkQ = [], prevMin = null, last = pts.length - 1, i, k;
   for (k = 0; k < pts.length; k++) {
     var p = pts[k], idx = k + 1, pm = rstHmMin(p.arrT);
     if (pm != null) { if (prevMin != null && pm < prevMin) pm += 1440; prevMin = pm; }      // 자정을 넘기는 경로
-    nodes.push({ name: p.nm, isSub: p.sty === 1, isBus: p.sty === 2, lineName: String(p.lineNm || ''), planMin: pm });
+    // s584 (YJ 06:47 실제 부평삼거리): 역마다 시각이 시각표 '출발' 분인 구간(te)은 열차가 그 35초쯤 앞에 닿는다 → 계획(도착)은 한 분 앞(:25)에 두고 화면 글자만 시각표 분으로(lb = 글자에 더할 분). 타는 역은 출발이라 그대로. lb 를 모르는 옛 앱(tp 없음)은 시각표 분을 그대로 계획으로.
+    var lb = (r.tp && p.te && pm != null && !p.tts) ? 1 : 0; if (lb) pm -= 1;
+    nodes.push({ name: p.nm, isSub: p.sty === 1, isBus: p.sty === 2, lineName: String(p.lineNm || ''), planMin: pm }); if (lb) nodes[idx].lb = 1;
+    if (p.tts && pm != null) {      // s584: 지하철 승차역(그 구간 첫 칸)의 시각표 출발 분 — 안내 중에도 이 목록의 열차에만 맞춘다. xm = 앞 구간에서 내려 이 승차역에 설 때까지(초)
+      nodes[idx].tt = p.tts.map(function (x) { return Math.round((pm + x) * 1000) / 1000; });
+      if (k > 0 && p.xmMs != null && pts[k - 1].ms != null) nodes[idx].xm = Math.max(0, Math.round((p.xmMs - pts[k - 1].ms) / 1000));
+      if (p.pkd != null) pkQ.push({ i: idx, after: p.pkd - 50000, at: now, n: 0, ms: p.pkd, pk: 1 });      // 결과 화면에서 고른 열차 — 역에 일찍 닿아도 그 앞 열차로 당기지 않는다(ride-standby rsPickTrain 과 같은 모양)
+    }
     tnodes.push({ k: p.sty === 1 ? 's' : 'b', l: String(p.lineNm || ''), n: p.nm });
-    var ms = (p.ms != null && isFinite(p.ms)) ? Math.round(p.ms) : null;
+    var ms = (p.ms != null && isFinite(p.ms)) ? Math.round(p.ms - (lb ? 35000 : 0)) : null;
     etaMs.push(ms);
     if (p.la != null && p.lo != null && ms != null) stops.push({ i: idx, lat: p.la, lng: p.lo, arrMs: ms, pass: k > 0, fin: k === last, bus: p.sty === 2 });
   }
@@ -151,6 +159,7 @@ function rideStart(opt, r) {
   var sig = rstHash(nodes.map(function (n) { return n.name + '|' + (n.lineName || ''); }).join('>') + '@' + Math.floor(now / 3600000));
   var state = { v: 1, tripSig: sig, eta: eta, stops: stops, trail: [], cfg: { targets: tg.targets, seq: tg.seq, allowed: allowed, destName: dest, waitBoard: r.wait !== false, bl: firstBl, pfLive: r.pf === true }, fired: {}, notYet: {}, etaMs: etaMs, steps: 0, startedAt: now,
     ovl: rstOvl(pts, r.th) };   // 떠 있는 안내(오버레이)가 그릴 칸 틀: 정류장 이름 · 도착 시각
+  if (pkQ.length && carI == null) { state.nxt = pkQ.shift(); if (pkQ.length) state.nxq = pkQ; }
   if (carI != null) state.dt = { i: carI, name: rstCarName(nodes[carI]), at: now, car: 1 };      // s511: 차로 경유지까지(대기 엔진이 GPS 로 남은 거리 · 도착 예상을 센다)
   var legs = 0; for (i = 1; i < tnodes.length; i++) if (i === 1 || tnodes[i].l !== tnodes[i - 1].l) legs++;
   return { ok: true, v: RST_V, state: state, text: '다음 ' + pts[0].nm + (pts[0].arrT ? ' ' + pts[0].arrT : '') + ' · ' + dest + '까지 ' + (tg.seq.length ? tg.seq.length - 1 : 0) + '정거장',
@@ -170,8 +179,47 @@ function rideCarPoints(opt, r) {
   if (!s || !s.ok || !s.state || !s.state.eta) return [];
   var nodes = s.state.eta.nodes || [], stops = s.state.stops || [], em = s.state.etaMs || [], tz = isFinite(Number(r && r.tz)) ? Number(r.tz) : 540, out = [], i;
   var hm = function (ms) { if (ms == null || !isFinite(ms)) return ''; var d = new Date(ms + tz * 60000), h = d.getUTCHours(), m = d.getUTCMinutes(); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; };
-  for (i = 1; i < nodes.length && out.length < 40; i++) if (rstCarOk(nodes, stops, i)) out.push({ i: i, name: rstCarName(nodes[i]), line: String(nodes[i].lineName || ''), sub: nodes[i].isSub && !nodes[i].isBus ? 1 : 0, hm: hm(em[i]) });
+  for (i = 1; i < nodes.length && out.length < 40; i++) if (rstCarOk(nodes, stops, i)) out.push({ i: i, name: rstCarName(nodes[i]), line: String(nodes[i].lineName || ''), sub: nodes[i].isSub && !nodes[i].isBus ? 1 : 0, hm: hm(em[i] != null && nodes[i].lb ? em[i] + 35000 : em[i]) });
   return out;
+}
+
+// ── ★ s584 (YJ 12-28: "역을 한 번 누르면 출발시간 변경 가능토록 — 시간표 기반"): 타임라인의 지하철 역을 누르면 그 구간 승차역의 시각표 열차 목록 ──
+//   r = /ride/start 본문의 r 과 같다 + seg(구간 번호 — 타임라인 칸의 nd.time id). 안내 중이면 r.ride · r.lv(안내 엔진의 역 시각)도 들어 있다.
+//   답: { stn, line, end(내리는 역), items:[{ ms, h(출발), ah(내리는 역 도착), dh(목적지 도착), late(1 = 걸어가면 놓칠 수 있다), cur(1 = 지금 잡힌 열차) }], multi(뒤에 더 갈아타나), picked, i(안내 노드 번호), seg } | { msg } | null
+//   줄마다의 도착 시각은 그 열차를 고른 것으로 놓고 타임라인과 같은 계산(rheadTrkTimes)을 돌린 값 — 뒤 환승은 시각표의 다음 열차로 이어진다.
+var RST_TP_MAX = 14;
+function rideTrainAsk(opt, r) {
+  r = (r && typeof r === 'object') ? r : {};
+  var si = Math.floor(Number(r.seg)), D = rstDeps(), data = (r.data && typeof r.data === 'object') ? r.data : {}, raw = ((data.result || {}).path);
+  if (!isFinite(si) || si < 0 || si > 11) return null;
+  var tab = ['fast', 'less', 'sub', 'bus', 'longdist'].indexOf(r.tab) >= 0 ? r.tab : 'fast', pick = D.pick(D.apply(data, Array.isArray(raw) ? raw : [])), route = pick[tab] ? D.conv(pick[tab]) : null;
+  if (!route) return null;
+  var tf = D.facts(route, r, false), pp = D.prep(tf); if (pp.error) return null;
+  var f = pp.facts, sg = f.secs[si]; if (!sg || sg.ty !== 1 || !sg.td || !sg.st.length) return null;
+  var names = sg.st.map(function (x) { return String(x.n || '').replace(/역$/, ''); }), T = D.times(f), d = sg.td, now = f.now, tz = f.tz, k, first = T.first === si, riding = !!(r.ride && r.ride.on && tf.lv && tf.lv.na), cur = T.i[si] >= 0 ? d[T.i[si]] : null;
+  var hm = function (ms) { var q = new Date(ms + tz * 60000), h = q.getUTCHours(), m = q.getUTCMinutes(); return (h < 10 ? '0' : '') + h + ':' + (m < 10 ? '0' : '') + m; };
+  var near = function (t) { var m = rstHmMin(t); if (m == null) return null; var c = ((now / 60000 + tz) % 1440), x = m - c; x = x - Math.round(x / 1440) * 1440; return Math.round((now + x * 60000) / 60000) * 60000; };
+  var pts = D.points(D.prep(tf).facts).filter(function (p) { return p.type === 'stn' && !p.ld; }), node = -1;
+  for (k = 0; k < pts.length; k++) if (pts[k].si === si && pts[k].ni === 0) { node = k + 1; break; }
+  if (node < 1) return null;
+  var reach = first ? null : T.a[si];
+  if (riding) {
+    var nn = tf.lv.nn, L = (r.lv && typeof r.lv === 'object') ? r.lv : {}, w = L.wait && isFinite(Number(L.wait.i)) ? Math.floor(Number(L.wait.i)) : -1, want = pts[node - 1].nm;
+    if (nn && String(nn[node] || '').replace(/역$/, '') !== want) { var alt = -1; for (k = 1; k < nn.length; k++) if (String(nn[k] || '').replace(/역$/, '') === want && (alt < 0 || Math.abs(k - node) < Math.abs(alt - node))) alt = k; if (alt < 0) return null; node = alt; }
+    if (w !== node && isFinite(Number(L.cur)) && Number(L.cur) >= node) return { msg: '이미 탄 열차예요. 시각은 위치에 맞춰 바뀌어요' };
+    var lc = near(tf.lv.na[node]); if (lc != null) cur = lc;
+    if (!first) { var pv = near(tf.lv.na[node - 1]), ps = si - 1; while (ps > 0 && f.secs[ps].ty === 3) ps--; if (pv != null) reach = pv + Math.max(0, T.a[si] - T.e[ps]); }
+  }
+  var bt = f.bt != null && !riding, lo = first ? (bt ? f.bt - 20 * 60000 : now - 30000) : reach - 1000, walk = first && !bt && !riding ? T.a[si] - T.base : 0, l = [], ci = -1;
+  for (k = 0; k < d.length; k++) if (d[k] >= lo) { if (cur != null && Math.abs(d[k] - cur) <= 60000 && ci < 0) ci = l.length; l.push(d[k]); }
+  if (!l.length) return { msg: '시각표에 남은 열차가 없어요' };
+  if (ci > 5) { l = l.slice(ci - 5); ci = 5; }
+  l = l.slice(0, RST_TP_MAX);
+  var last = f.secs.length - 1, multi = false; for (k = si + 1; k <= last; k++) if (f.secs[k].ty !== 3) multi = true;
+  var keep0 = f.keep, dp0 = sg.dp; f.keep = 1;      // 줄마다 계산은 기준 시각을 옮기지 않는다
+  var items = l.map(function (ms, q) { sg.dp = ms; var t = D.times(f); return { ms: ms, h: hm(ms), ah: hm(t.e[si]), dh: hm(t.e[last]), late: walk > 0 && ms < now + walk - 30000 ? 1 : 0, cur: q === ci ? 1 : 0, x: t.x[si] === 1 ? 1 : 0 }; });
+  f.keep = keep0; sg.dp = dp0;
+  return { stn: names[0], line: sg.nm, end: names[names.length - 1], items: items, multi: multi, picked: dp0 != null && !riding, i: node, seg: si, riding: riding };
 }
 
 // ── ★ s200 첫 구간이 버스일 때 '10분 안에 오는 버스' 고르기 ──
@@ -338,4 +386,4 @@ function rideBusLpItems(items, ask, nowMs, leg) {
   return items.filter(function (it) { return it && isFinite(+it.ms) && +it.ms >= floor; }).slice(0, 6);
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { rideStart: rideStart, RST_V: RST_V, rideBusAsk: rideBusAsk, rideBusLegAsk: rideBusLegAsk, rideBusLegItems: rideBusLegItems, rideBusItems: rideBusItems, rideBusItemsMulti: rideBusItemsMulti, rideBusTimes: rideBusTimes, RST_RES_MAX_SEC: RST_RES_MAX_SEC, rideBusLpWin: rideBusLpWin, rideBusLpItems: rideBusLpItems, rideCarPoints: rideCarPoints, rstCarOk: rstCarOk };
+if (typeof module !== 'undefined' && module.exports) module.exports = { rideTrainAsk: rideTrainAsk, rideStart: rideStart, RST_V: RST_V, rideBusAsk: rideBusAsk, rideBusLegAsk: rideBusLegAsk, rideBusLegItems: rideBusLegItems, rideBusItems: rideBusItems, rideBusItemsMulti: rideBusItemsMulti, rideBusTimes: rideBusTimes, RST_RES_MAX_SEC: RST_RES_MAX_SEC, rideBusLpWin: rideBusLpWin, rideBusLpItems: rideBusLpItems, rideCarPoints: rideCarPoints, rstCarOk: rstCarOk };

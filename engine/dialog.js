@@ -16,7 +16,7 @@
 //        행동 이름: dl.ok · dl.no(perm · exit · report) · dl.copy · dl.clear · dl.close(diag). 흐린 곳을 누르면 dlg.tap(perm 만 dl.no).
 var DLG_CAP = 16;
 var RLOAD_CAP = 19;           // rload(경로 탐색 로딩)는 runner 노드를 아는 앱(CAP 19)부터 — 옛 앱은 kind 를 몰라 그냥 쓰지 않는다
-var DLG_KINDS = { perm: 1, diag: 1, pop: 1, exit: 1, report: 1, walk: 1, rload: 1, bpick: 1, reco: 1, offroute: 1, shopgo: 1, wpick: 1, mood: 1 };
+var DLG_KINDS = { perm: 1, diag: 1, pop: 1, exit: 1, report: 1, walk: 1, rload: 1, bpick: 1, reco: 1, offroute: 1, shopgo: 1, wpick: 1, tpick: 1, mood: 1 };
 var DLG_MAXLINES = 600, DLG_CHUNK = 1700;
 var DLG_EMOJI = /[☀-➿⬀-⯿️‍]|[\uD83C-\uD83E][\uDC00-\uDFFF]/g;
 
@@ -154,6 +154,32 @@ function dlgWpick(f) {
     head.push({ t: 'panel', pad: [22, 0, 22, 8], ip: [13, 9, 13, 9], fill: 'bg', line: 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
   });
   head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 11.2, r: 11, items: [{ label: '취소', fill: 'card2', line: 'border', tc: 'sub', act: nope }] });
+  var sp = dlgSplit(head);
+  return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: sp.foot, info: { n: items.length } };
+}
+
+// ★ s584 (YJ: 역을 한 번 누르면 출발시간 변경 — 시간표 기반): 그 역 시각표 열차 고르기 카드.
+//   f = { stn, line, end, multi, picked, items:[{ h, ah, dh, late, cur, x }] }. 줄마다 카드(누르면 dl.bp.N) · 아래 [취소](이미 고른 열차가 있으면 [자동으로] = dl.ok 도).
+function dlgTpick(f) {
+  var src = Array.isArray(f.items) ? f.items : [], items = [], k, hmOk = function (v) { v = dlgClean(v, 5); return /^\d{1,2}:\d{2}$/.test(v) ? v : ''; };
+  for (k = 0; k < src.length && items.length < 20; k++) { var it = src[k]; if (it && typeof it === 'object' && hmOk(it.h)) items.push({ h: hmOk(it.h), ah: hmOk(it.ah), dh: hmOk(it.dh), late: it.late ? 1 : 0, cur: it.cur ? 1 : 0, x: it.x ? 1 : 0 }); }
+  var stn = dlgClean(f.stn, 24), line = dlgClean(f.line, 20), end = dlgClean(f.end, 24), nope = { a: 'call', v: 'dl.no' };
+  var head = [
+    { t: 'text', pad: [22, 24, 22, 6], s: (stn ? stn + '역 ' : '') + '몇 시 열차를 탈까요?', size: 15.2, bold: true, lh: 1.4, color: 'text' },
+    { t: 'text', pad: [22, 0, 22, 16], s: (line ? line + ' ' : '') + '시각표예요. 고르면 도착 시각도 함께 바뀌어요', size: 11.2, lh: 1.5, color: 'text' }
+  ];
+  items.forEach(function (it2, i) {
+    var top = it2.h + ' 출발' + (it2.x ? ' (급행)' : ''), kids = [];
+    if (it2.cur) kids.push({ t: 'text', pad: [0, 0, 0, 3], s: '지금 안내하는 열차', size: 10, bold: true, lh: 1.35, color: 'gold' });
+    else if (it2.late) kids.push({ t: 'text', pad: [0, 0, 0, 3], s: '걸어가면 놓칠 수 있어요', size: 10, bold: true, lh: 1.35, color: 'orange' });
+    kids.push({ t: 'text', pad: [0, 0, 0, 0], s: top, size: 13.6, bold: true, lh: 1.35, color: 'text' });
+    if (it2.ah) { var a = (end ? end + ' ' : '') + it2.ah + ' 도착', l2 = a + (f.multi && it2.dh ? ' · 목적지 ' + it2.dh : ''); kids.push({ t: 'text', pad: [0, 4, 0, 0], s: l2, size: 10.8, lh: 1.45, color: 'text', hl: [[a.length - 3 - it2.ah.length, a.length - 3]].concat(f.multi && it2.dh ? [[l2.length - it2.dh.length, l2.length]] : []) }); }
+    head.push({ t: 'panel', pad: [22, 0, 22, 8], ip: [13, 9, 13, 9], fill: 'bg', line: it2.cur ? 'gold' : 'border2', r: 12, act: { a: 'call', v: 'dl.bp.' + i }, kids: kids });
+  });
+  if (!items.length) { head[0].s = dlgClean(f.msg, 60) || '이 역은 시각표를 고를 수 없어요'; head[1].s = '아직 타지 않은 지하철역을 누르면 시각표에서 열차를 고를 수 있어요'; }
+  var btns = [{ label: items.length ? '취소' : '확인', fill: 'card2', line: 'border', tc: 'sub', act: nope }];
+  if (f.picked) btns.push({ label: '자동으로', fill: 'card2', line: 'border', tc: 'text', act: { a: 'call', v: 'dl.ok' } });
+  head.push({ t: 'btnrow', pad: [22, 8, 22, 22], gap: 10, h: 44, eq: true, bsize: 11.2, r: 11, items: btns });
   var sp = dlgSplit(head);
   return { dlg: { w: 340, maxh: 0.85, dim: 0.5, top: 0.5, r: 18, mx: 28, tap: nope }, bg: 'card', head: sp.head, body: sp.body, foot: sp.foot, info: { n: items.length } };
 }
@@ -375,7 +401,7 @@ function dialogScreen(inp, f) {
   var kind = dlgStr(f.kind, 10);
   if (!DLG_KINDS[kind]) return { ok: false, error: 'kind' };
   if (kind === 'rload' && !(Number(inp.cap) >= RLOAD_CAP)) return { ok: false, error: 'cap' };
-  var d = kind === 'perm' ? dlgPerm() : (kind === 'report' ? dlgReport() : kind === 'exit' ? dlgExit() : (kind === 'diag' ? dlgDiag(f) : (kind === 'walk' ? dlgWalk(f) : (kind === 'rload' ? dlgRload() : (kind === 'bpick' ? dlgBpick(f) : kind === 'wpick' ? dlgWpick(f) : (kind === 'reco' ? dlgReco(f) : (kind === 'shopgo' ? dlgShopgo(f) : kind === 'mood' ? dlgMood(f) : kind === 'offroute' ? dlgOff(f) : dlgPop(f))))))));
+  var d = kind === 'perm' ? dlgPerm() : (kind === 'report' ? dlgReport() : kind === 'exit' ? dlgExit() : (kind === 'diag' ? dlgDiag(f) : (kind === 'walk' ? dlgWalk(f) : (kind === 'rload' ? dlgRload() : (kind === 'bpick' ? dlgBpick(f) : kind === 'wpick' ? dlgWpick(f) : kind === 'tpick' ? dlgTpick(f) : (kind === 'reco' ? dlgReco(f) : (kind === 'shopgo' ? dlgShopgo(f) : kind === 'mood' ? dlgMood(f) : kind === 'offroute' ? dlgOff(f) : dlgPop(f))))))));
   var out = { ok: true, v: 1, screen: kind === 'walk' ? 'walk' : 'dlg', bg: d.bg, head: d.head, body: d.body, info: d.info };
   if (d.dlg) out.dlg = d.dlg;
   if (d.foot) out.foot = d.foot;

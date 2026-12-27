@@ -416,8 +416,59 @@ function rheadTrkSec(s) {
   return {
     ty: ty, nm: rheadStr(s.nm, 40).trim(), du: Math.max(0, rheadTrkNum(s.du) || 0), di: Math.max(0, rheadTrkNum(s.di) || 0),
     ws: rheadTrkNum(s.ws), ar: rheadTrkNum(s.ar), ss: rheadTrkNum(s.ss), es: rheadTrkNum(s.es), sts: sts, tw: rheadTrkNum(s.tw), we: s.we ? 1 : 0, tc: tc, sv: s.sv === 'express' ? 'express' : '',
+    td: rheadTrkDeps(s.td), tr: Array.isArray(s.tr) ? s.tr.slice(0, 90).map(rheadTrkNum) : null, tx: Array.isArray(s.tx) ? s.tx.slice(0, 90) : null, tl: s.tl ? 1 : 0, te: s.te ? 1 : 0, dp: rheadTrkNum(s.dp),
     st: rheadList(s.st, 150).map(function (r) { r = Array.isArray(r) ? r : []; return { n: rheadStr(r[0], 40), la: rheadTrkNum(r[1]), lo: rheadTrkNum(r[2]) }; })
   };
+}
+// ★ s584 (YJ 12-28: "열차출발시간이 변하고 있어. 시간표 고정이라 고정돼야 해. 역을 한 번 누르면 출발시간 변경(시간표 기반)"):
+//   td = 그 승차역 시각표 출발 목록([첫 열차 epoch 초, 차이…] → ms 배열) · tr/tx = 열차마다 타고 가는 초 · 급행(9호선) · tl = 서버가 실시간으로 바꾼 대기 · dp = 사용자가 고른 열차(epoch ms).
+function rheadTrkDeps(v) {
+  if (!Array.isArray(v) || !v.length) return null;
+  var out = [], c = 0, i, n;
+  for (i = 0; i < v.length && i < 90; i++) { n = Number(v[i]); if (!isFinite(n) || (i && n <= 0)) return null; c += n; out.push(c * 1000); }
+  return out;
+}
+function rheadTrkNextDep(d, t) { for (var i = 0; i < d.length; i++) if (d[i] >= t - 1000) return i; return -1; }
+function rheadTrkNearDep(d, t) { var b = -1, i; for (i = 0; i < d.length; i++) if (b < 0 || Math.abs(d[i] - t) < Math.abs(d[b] - t)) b = i; return b; }
+var RTRK_LIVE_MS = 270000, RTRK_GONE_MS = 60000, RTRK_TTWAIT_MS = 90 * 60000;
+// 구간마다 시각: { base, a:[닿는 ms], s:[출발 ms], e:[끝 ms], k:[역 사이 간격 배율], i:[시각표 열차 번호|-1], x:[급행 1|0|null] }
+//   지하철은 시각표 목록(td) 안의 열차만 탄다. 실시간으로 바꾼 대기(tl)는 그 열차의 시각표 시각으로 되돌린다(열차 고르기는 그대로 · 시각만 시각표).
+function rheadTrkRun(f, base, orig) {
+  var segs = f.secs, cum = base, shift = 0, o = { base: base, a: [], s: [], e: [], k: [], i: [], x: [] }, first = -1, n;
+  for (n = 0; n < segs.length; n++) if (segs[n].ty !== 3) { first = n; break; }
+  segs.forEach(function (sg, si) {
+    var eng = rheadTrkHasEng(sg), t = eng ? base + sg.ss * 1000 + shift : cum, len = eng ? (sg.es - sg.ss) * 1000 : sg.du * 1000, w = 0, i = -1, k = 1, x = null, d = sg.ty === 1 ? sg.td : null;
+    if (d) {
+      if (sg.dp != null) { i = rheadTrkNearDep(d, sg.dp); if (i >= 0 && (Math.abs(d[i] - sg.dp) > 30000 || (si === first ? (f.bt == null && !f.keep && d[i] < f.now - RTRK_GONE_MS) : d[i] < t - 1000))) i = -1; }
+      if (i < 0 && orig && si === first && sg.tl && sg.tw != null) { i = rheadTrkNearDep(d, t + sg.tw); if (i >= 0 && Math.abs(d[i] - t - sg.tw) > RTRK_LIVE_MS) i = -1; }
+      if (i < 0) { i = rheadTrkNextDep(d, t); if (i >= 0 && d[i] - t > RTRK_TTWAIT_MS) i = -1; }
+      if (i >= 0) {
+        w = d[i] - t;
+        var rd = sg.tr && sg.tr[i] > 0 ? sg.tr[i] * 1000 : null;
+        if (rd != null && len > 0 && Math.abs(rd - len) > 15000) { k = rd / len; }
+        if (sg.tx) x = sg.tx[i] ? 1 : 0;
+      }
+    }
+    if (i < 0 && sg.ty === 1 && sg.tw != null && sg.tw > 0) w = Math.round(sg.tw);
+    o.a.push(t); t += w;
+    o.s.push(t); o.k.push(k); o.i.push(i); o.x.push(x);
+    cum = t + len * k; o.e.push(cum); shift += w + len * (k - 1);
+  });
+  o.first = first;
+  return o;
+}
+// 기준 시각: 고른 시각(bt) → 탐색 시각(rb). ★ s584: 예전엔 5분이 지나면 무조건 '지금'으로 옮기고 처음 구한 대기를 그대로 더해, 시각표에 없는 출발 시각이 1분마다 밀려 나왔다.
+//   이제 처음 탈 차가 떠나기 전까지는 탐색 시각 그대로 — 떠났으면 '지금'부터 시각표의 다음 열차로 옮긴다. 안내 중(keep)과 장거리는 늘 그대로.
+function rheadTrkTimes(f) {
+  var sh = 0, i;
+  if (f.bt == null) for (i = 0; i < f.sw.length; i++) { var v = f.sw[i]; if (typeof v === 'number' && isFinite(v) && v > 0 && v < 1440) { sh = v * 60000; break; } }
+  if (f.bt != null) return rheadTrkRun(f, f.bt, true);
+  if (f.rb != null) {
+    var r = rheadTrkRun(f, f.rb + sh, true), q = r.first >= 0 ? r.s[r.first] : null, sub = r.first >= 0 && r.i[r.first] >= 0;
+    var hasLd = f.secs.some(function (sg) { return sg.ty === 4; });      // s307(YJ): 장거리 편이 든 경로는 처음 찾은 시각을 끝까지 기준으로 고정
+    if (hasLd || f.keep || (q != null && f.now <= q + RTRK_GONE_MS) || (!sub && f.now - f.rb <= 300000)) return r;
+  }
+  return rheadTrkRun(f, f.now + sh, false);
 }
 function rheadTrkHasEng(sg) { return sg.ss != null && sg.es != null; }
 // 정류장·역마다 구간 시작에서 몇 초 뒤인가: 엔진이 준 역별 시각 → 좌표 거리 비례(버스는 정차 포함) → 균등
@@ -495,19 +546,8 @@ function rheadTrkPoints(f) {
   }
   var total = 0;
   segs.forEach(function (sg) { if (sg.ty !== 3) total += sg.st.length; });
-  // 단일 시간축
-  var sh = 0;
-  if (f.bt == null) for (i = 0; i < f.sw.length; i++) { var v = f.sw[i]; if (typeof v === 'number' && isFinite(v) && v > 0 && v < 1440) { sh = v * 60000; break; } }
-  var hasLd = segs.some(function (sg) { return sg.ty === 4; });      // s307(YJ): 장거리 편이 든 경로는 처음 찾은 시각을 끝까지 기준으로 고정 — 5분이 지났다고 지금 시각으로 옮겨 타는 방법·시각이 헷갈리게 바뀌지 않게
-  var base = f.bt != null ? f.bt : ((f.rb != null && (hasLd || f.now - f.rb <= 300000)) ? f.rb + sh : f.now + sh);
-  var cum = base, shift = 0;
-  var segMs = segs.map(function (sg) {
-    var t = cum;
-    if (rheadTrkHasEng(sg)) { t = base + sg.ss * 1000 + shift; cum = base + sg.es * 1000 + shift; }
-    else cum = t + sg.du * 1000;
-    if (sg.ty === 1 && sg.tw != null && sg.tw > 0) { var w = Math.round(sg.tw); t += w; cum += w; shift += w; }
-    return t;
-  });
+  // 단일 시간축(s584: rheadTrkTimes — 지하철은 시각표 열차에 고정)
+  var T = rheadTrkTimes(f), segMs = T.s;
   var busN = 0;
   segs.forEach(function (s0) { if (s0.ty === 2) s0.bn = busN++; });
   var segCol = function (s0) { return (s0.ty === 2 && busN >= 2) ? RTRK_BUS_COLS[((s0.bn % 5) + 5) % 5] : rheadTrkColor(s0.ty, s0.nm, th); };
@@ -523,6 +563,9 @@ function rheadTrkPoints(f) {
     }
     if (!sg.st.length) return;
     var off = sg.ty === 4 ? null : rheadTrkOffsets(sg);
+    if (off && T.k[si] !== 1) off = off.map(function (v) { return v * T.k[si]; });
+    var svNow = sg.ty !== 1 ? '' : (T.x[si] == null || T.k[si] === 1 ? sg.sv : (T.x[si] ? 'express' : ''));
+    if (sg.ty === 1 && sg.td && sg.cut0) { for (a = pts.length - 1; a >= 0; a--) if (pts[a].type === 'stn') { pts[a].tpi = si; break; } }      // s584: 앞 구간 끝 칸과 합쳐진 승차역 — 누르면 이 구간 열차를 고른다
     var ldLbl = null;
     if (sg.ty === 4 && sg.es != null && sg.ss != null) {
       var lm = Math.round(Math.max(0, sg.es - sg.ss) / 60);
@@ -545,9 +588,9 @@ function rheadTrkPoints(f) {
         for (var q = 0; q < sg.tc.length; q++) { if (used[q]) continue; if (rheadTrkNm(sg.tc[q].at) === nm0) { used[q] = 1; tcg = sg.tc[q]; break; } }
       }
       var absMs = sg.ty === 4 ? null : (isF ? segMs[si] : segMs[si] + (off[ni] || 0) * 1000);
-      pts.push({ type: 'stn', nm: rheadTrkNm(st.n), col: col, lC: lC, lineNm: sg.nm, sv: sg.ty === 1 ? sg.sv : '', lineLabel: rheadTrkLabel(sg.ty, sg.nm), xfIn: (ni === 0 && sg.xfIn) ? sg.xfIn : null, trainChg: tcg,
+      pts.push({ type: 'stn', nm: rheadTrkNm(st.n), col: col, lC: lC, lineNm: sg.nm, sv: svNow, tpi: sg.ty === 1 && sg.td ? si : null, si: si, lineLabel: rheadTrkLabel(sg.ty, sg.nm), xfIn: (ni === 0 && sg.xfIn) ? sg.xfIn : null, trainChg: tcg,
         arrT: arr, isF: isF, isL: isL, ni: ni, ld: sg.ty === 4, ldRole: sg.ty === 4 ? (ni === 0 ? 'dep' : 'arr') : null, ldDur: ldLbl,
-        sty: sg.ty, c0: (ni === 0 && sg.cut0) ? 1 : 0, la: st.la, lo: st.lo, ms: absMs, lpb: (sg.ty === 2 && ni === 0 && !sg.cut0 && sg.bn != null) ? sg.bn : null });
+        sty: sg.ty, c0: (ni === 0 && sg.cut0) ? 1 : 0, tts: (ni === 0 && sg.ty === 1 && sg.td && T.i[si] >= 0) ? sg.td.map(function (v) { return Math.round((v - sg.td[T.i[si]]) / 1000) / 60; }).filter(function (v) { return v >= -40 && v <= 120; }).slice(0, 48) : null, pkd: (ni === 0 && sg.ty === 1 && sg.dp != null && T.i[si] >= 0 && Math.abs(sg.td[T.i[si]] - sg.dp) <= 30000) ? sg.td[T.i[si]] : null, te: sg.ty === 1 && sg.te && T.k[si] === 1 ? 1 : 0, xmMs: (ni === 0 && sg.ty === 1) ? T.a[si] + (off[ni] || 0) * 1000 : null, la: st.la, lo: st.lo, ms: absMs, lpb: (sg.ty === 2 && ni === 0 && !sg.cut0 && sg.bn != null) ? sg.bn : null });
       gIdx++;
     });
   });
@@ -555,7 +598,7 @@ function rheadTrkPoints(f) {
 }
 // 점 하나 → 그릴 칸 하나
 function rheadTrkKm(m) { return m >= 950 ? (Math.round(m / 100) / 10) + 'km' : (Math.max(0, Math.round(m / 10) * 10)) + 'm'; }
-function rheadTrkCells(pts, th, ea) {
+function rheadTrkCells(pts, th, ea, tapOn) {
   var cells = [], last = pts.length - 1, ti = 0, dots = RTRK_DOT[th] || RTRK_DOT.dark, tiN = 0;
   pts.forEach(function (pt, pi) { if (pt.type !== 'walk' || pi === 0 || pi === last) tiN++; });
   if (ea && ea.length !== tiN) ea = null;                   // 웹이 보여 주는 칸 수와 다르면(다른 경로의 낡은 목록) 시각을 덮지 않는다
@@ -596,6 +639,7 @@ function rheadTrkCells(pts, th, ea) {
       if (typeof live === 'string' && /^\d{1,2}:\d{2}$/.test(live)) at = live;
       c.t = (pt.ld && pt.ldRole === 'arr' && pt.ldDur) ? at + ' · 총 ' + pt.ldDur : at; c.tc = pt.ld ? 'gold' : 'sub'; c.ts = pt.ld ? 10 : 9; c.tb = true; }
     c.ti = myTi;
+    if (tapOn && !walk && pt.tpi != null && pt.nm) c.tp = { a: 'call', v: 'nd.time', id: String(pt.tpi), t: String(pt.nm).slice(0, 40) };      // s584 (YJ): 지하철 역을 한 번 누르면 그 구간의 출발 시각을 시각표에서 고른다 — 꾹 누르기(lp · lq)는 그대로
     if (!walk && pt.lpb != null) c.lp = { a: 'call', v: 'bp.lp.' + pt.lpb };      // s508 (YJ: 버스 타는 정류장 원을 1~2초 꾹 누르면 탈 버스를 다시 고르게): 버스 구간 번호(0부터) — 앱은 꾹 누름만 재서 이 행동을 보낸다
     else if (!walk && pi !== 0 && pt.la != null && pt.lo != null && pt.nm) {      // s532 (YJ: 출발지를 뺀 경유지 원을 2.5초 꾹 누르면 원이 커지며 왼쪽 [맛집 보기] · 오른쪽 [목적지로 변경]): 앱은 눌림 시간 · 그림만
       var qid = Number(pt.la).toFixed(6) + ',' + Number(pt.lo).toFixed(6) + ',' + (pt.sty === 1 ? 's' : 'b') + ',' + String(pt.lineNm || '').replace(/[,|]/g, '').slice(0, 30);
@@ -638,7 +682,7 @@ function rheadTrkPrep(inp) {
   var th = f.th === 'pastel' ? 'pastel' : 'dark';
   var facts = {
     secs: secs, th: th, tz: rheadInt(f.tz, -840, 840), now: now, bt: rheadTrkNum(f.bt), rb: rheadTrkNum(f.rb),
-    sw: rheadList(f.sw, 6), xf: Array.isArray(f.xf) ? f.xf.slice(0, 12).filter(function (t) { return t && typeof t === 'object'; }).map(function (t) { return { k: t.k === 'train' ? 'train' : 'x', xi: rheadTrkNum(t.xi), si: rheadTrkNum(t.si) }; }) : null
+    keep: f.keep ? 1 : 0, sw: rheadList(f.sw, 6), xf: Array.isArray(f.xf) ? f.xf.slice(0, 12).filter(function (t) { return t && typeof t === 'object'; }).map(function (t) { return { k: t.k === 'train' ? 'train' : 'x', xi: rheadTrkNum(t.xi), si: rheadTrkNum(t.si) }; }) : null
   };
   return { facts: facts, f: f };
 }
@@ -714,7 +758,7 @@ function rheadTrackScreen(inp) {
       for (var nq = 1; nq < nodeTi.length; nq++) { var v = f.lv.na[nq]; if (typeof v === 'string' && nodeTi[nq] != null) ea[nodeTi[nq]] = v.slice(0, 8); }
     }
   }
-  var cells = rheadTrkCells(pts, th, ea), w = 0;
+  var cells = rheadTrkCells(pts, th, ea, !!f.tp), w = 0;
   // ★ s543 (YJ 12-17: 승차역 · 환승역을 꾹 누르면 [맛집 보기]는 아래로 · 왼쪽은 [다음차 탑승]): 탑승 안내 중(엔진 노드 이름이 온 때)에만 — 지하철 승차역(그 구간 첫 역 · 같은 이름 환승역) 칸의 꾹 누르기 창에 셋째 단추.
   if (nxCell) cells.forEach(function (c, ci) {
     if (!c.lq || c.ti == null || c.ti < 0 || nxCell[c.ti] == null) return;
@@ -750,6 +794,7 @@ function rheadTrackScreen(inp) {
   if (!(f.lv && typeof f.lv === 'object')) {                        // s510 (YJ: 버스를 바꿀 수 있다는 걸 알기 쉽게 — 경로 확정 전에만 잠깐 말풍선): 탑승 안내 전(lv 없음)이면 첫 '꾹 누르기' 칸에 안내 글. 언제 · 얼마나 보일지는 앱이 그린다(경로마다 한 번)
     for (var li = 0; li < cells.length; li++) if (cells[li].lp && /^bp\.lp\./.test(cells[li].lp.v)) { cells[li].lpt = '꾹 누르면 버스를 교체할 수 있어요'; break; }
     if (cells.length > 1 && pts.some(function (p0) { return p0 && p0.type === 'stn' && (p0.sty === 1 || p0.sty === 2); })) cells[0].lp = { a: 'call', v: 'car.lp' };      // s511: 출발점을 꾹 누르면 [차량 이동(경유지 선택)](출발점이 첫 버스 정류장이면 그 창에 버스 고르기도 함께 나온다)
+    if (f.tp && cells[0].lp && !cells.some(function (c0) { return c0.lpt; }) && pts.some(function (p1) { return p1 && p1.tpi != null; })) cells[0].lpt = '역을 누르면 출발 시각을 바꿀 수 있어요';      // s584: 버스 안내 말풍선이 없는(지하철로 시작하는) 경로에 한 번
   }
   var node = { t: 'trk', pad: [14, 6, 14, 6], cells: cells };
   var mk = rheadTrkMark(lv, cells);
@@ -776,4 +821,4 @@ function rheadScreen(inp, factsIn) {
   return out;
 }
 
-if (typeof module !== 'undefined' && module.exports) module.exports = { rheadTrkPrep: rheadTrkPrep, rheadTrkPoints: rheadTrkPoints, rheadTrkColor: rheadTrkColor, rheadScreen: rheadScreen, rheadTrackScreen: rheadTrackScreen, rheadFacts: rheadFacts, rheadXferLine: rheadXferLine, rheadDoorLines: rheadDoorLines, rheadXferBox: rheadXferBox, rheadNmFix: rheadNmFix };
+if (typeof module !== 'undefined' && module.exports) module.exports = { rheadTrkTimes: rheadTrkTimes, rheadTrkAlign: rheadTrkAlign, rheadTrkPrep: rheadTrkPrep, rheadTrkPoints: rheadTrkPoints, rheadTrkColor: rheadTrkColor, rheadScreen: rheadScreen, rheadTrackScreen: rheadTrackScreen, rheadFacts: rheadFacts, rheadXferLine: rheadXferLine, rheadDoorLines: rheadDoorLines, rheadXferBox: rheadXferBox, rheadNmFix: rheadNmFix };

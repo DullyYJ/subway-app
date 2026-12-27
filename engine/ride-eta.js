@@ -169,6 +169,15 @@ function _reTtNext(nd, reachMs, planMsK, O) {
   }
   return best;
 }
+// ★ s584 (YJ 12-28: "18분 다음 열차는 28분인데 자기 맘대로 나와 — 지하철은 무조건 시간표 기준"): 그 역 시각표 열차들의 시각(ms, 예정 초 자리)을 시간순으로. 목록이 없으면 null.
+function _reTtAll(nd, planMsK) {
+  var tt = nd && nd.tt, pm = nd ? +nd.planMin : NaN, o = [], j;
+  if (!Array.isArray(tt) || !tt.length || !isFinite(pm)) return null;
+  for (j = 0; j < tt.length; j++) { var t = +tt[j]; if (isFinite(t)) o.push(planMsK + _reFold(t - pm) * 60000); }
+  return o.sort(function (a, b) { return a - b; });
+}
+function _reTtFrom(l, ms) { for (var j = 0; j < l.length; j++) if (l[j] >= ms) return l[j]; return null; }      // ms 뒤 처음 떠나는 열차
+var RE_TT_HOLD_MS = 120000;      // 떠날 시각이 지나도 이만큼은 그 열차로 둔다(지금 타는 중일 수 있다 — ride-standby RS_BL_HOLD_MIN 과 같다)
 function _reFold(d) { return d - Math.round(d / 1440) * 1440; }          // 자정 접힘: 차이를 ±12시간 안으로
 function _reHHMM(ms, tzMin, rounding) {
   var m = (ms + tzMin * 60000) / 60000;
@@ -444,7 +453,8 @@ function _rideEtaCore(input) {
       if (okN) { shiftFrom(boardIdx, wN * 60000); notes.push('다음 차 시각 ' + Math.round(wN * 10) / 10 + '분 반영(' + (bnx.src || '?') + ')'); }
     }
     // (2) 승강장 대기(예전 앱 _platformLateShift): 열차가 늦는 것으로 보고 승차역부터 시각을 민다. 처음 예정 기준 유예(platGraceMin)가 끝나면 '놓침' 판단은 앱의 몫이라 계산하지 않는다.
-    if (input.platformWaiting === true && bOk) {
+    var ttL = bOk && nodes[boardIdx].isSub && !nodes[boardIdx].isBus ? _reTtAll(nodes[boardIdx], planMs[boardIdx]) : null;      // s584: 첫 승차역 시각표 — 있으면 아래 (2)·(3) 대신 시각표 열차에만 맞춘다
+    if (!ttL && input.platformWaiting === true && bOk) {
       var overP = (nowMs - out[boardIdx]) / 60000, origP = (nowMs - planMs[boardIdx]) / 60000;
       if (overP >= O.platMinOverMin && origP < O.platGraceMin) {
         var addP = (overP + O.platExtraMin) * 60000;
@@ -453,7 +463,16 @@ function _rideEtaCore(input) {
       }
     }
     // (3) 승차역 시각은 내가 그 역에 닿는 시각보다 이를 수 없다(예전 앱 _htlBoardFixWait 불변식)
-    if (bOk && isFinite(+input.boardArriveMs)) {
+    if (ttL) {
+      var bnL = input.boardNext, lvOn = !!(bnL && bnL.lv != null && isFinite(+bnL.lv) && +bnL.lv > nowMs - 30000);      // 실시간이 '아직 안 떠났다'고 하는 연착 열차는 시각표 시각 그대로 둔다
+      var reT = Math.max(isFinite(+input.boardArriveMs) ? +input.boardArriveMs : -Infinity, (!lvOn && nowMs > out[boardIdx] + RE_TT_HOLD_MS) ? nowMs : -Infinity), cuT = out[boardIdx], wT = null;
+      for (var qT = 0; qT < ttL.length; qT++) if (Math.abs(ttL[qT] - cuT) <= 45000) { wT = ttL[qT]; break; }      // 이미 시각표 열차에 서 있다
+      if (wT == null) wT = _reTtFrom(ttL, cuT - 45000);
+      if (wT != null && !lvOn && reT > wT + 1200) wT = _reTtFrom(ttL, reT);
+      if (wT == null) { wT = cuT; if (reT > cuT + 1200) wT = reT; }
+      if (Math.abs(wT - cuT) > 500) { shiftFrom(boardIdx, wT - cuT); notes.push('승차역 시각을 시각표 열차에 맞춤 ' + Math.round((wT - cuT) / 1000) + '초'); }
+    }
+    if (!ttL && bOk && isFinite(+input.boardArriveMs)) {
       var dA = (+input.boardArriveMs - out[boardIdx]) / 60000;
       if (dA > 0.02) { shiftFrom(boardIdx, dA * 60000); notes.push('승차역 시각을 내가 닿는 시각(' + Math.round(dA * 10) / 10 + '분 뒤)에 맞춤'); }
     }
@@ -468,6 +487,7 @@ function _rideEtaCore(input) {
     var xfPre = _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, 0, -1, input, O, notes);      // s456: 첫 차(버스)를 기다리는 동안에도 뒤 환승 지하철은 시각표대로
     _reNxtFloor(out, nodes, input, O, notes);      // s543 [다음차 탑승]
     var rPre = _reFinish(out, tz, O, -1, 0, notes, n, nowMs);
+    _reLabel(rPre, nodes, tz, O);
     if (xfPre) rPre.xfer = xfPre;
     rPre.boardShiftMin = bOk ? Math.round(((rPre.etaMs[boardIdx] != null ? rPre.etaMs[boardIdx] : planMs[boardIdx]) - planMs[boardIdx]) / 600) / 100 : 0;      // 승차역 시각이 처음 예정보다 얼마나 밀렸나(분)
     return rPre;
@@ -716,6 +736,9 @@ function _rideEtaCore(input) {
   _reNxtFloor(out, nodes, input, O, notes);      // s543 [다음차 탑승]
   var rMain = _reFinish(out, tz, O, anchor.idx, level, notes, n, nowMs, input.frozen);
   if (xfMain) rMain.xfer = xfMain;
+  _reLabel(rMain, nodes, tz, O);
+  // s584: 승차역의 화면 시각은 늘 탄 열차의 시각표 출발 시각(pass.dep) — 늦게 떠난 만큼은 그 뒤 역에만 나타난다(YJ: "탑승 후 GPS 확인해서 밀린 시간만큼 앞으로의 도착역 시간을 뒤로 밀어").
+  for (var qd = 0; qd < (passesIn || []).length; qd++) { var pd = passesIn[qd]; if (pd && pd.dep != null && isFinite(+pd.dep) && rMain.arr[+pd.idx] != null) rMain.arr[+pd.idx] = _reHHMM(+pd.dep + (nodes[+pd.idx] && nodes[+pd.idx].lb ? 60000 : 0), tz, O.rounding); }
   return rMain;
 }
 
@@ -741,11 +764,13 @@ function _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, k0, liveHit,
   for (k = Math.max(0, k0); k < n; k++) {
     if (!valid[k] || out[k] == null || !isLegStart[k] || k <= boardIdx || !nodes[k].isSub || nodes[k].isBus || liveHit === k) continue;
     var pk = k - 1; while (pk >= 0 && (!valid[pk] || out[pk] == null)) pk--;
-    if (pk < 0 || !nodes[pk].isBus || nodes[pk].isSub) continue;
+    if (pk < 0) continue;
+    var ssX = nodes[pk].isSub && !nodes[pk].isBus, xm = ssX && Array.isArray(nodes[k].tt) && nodes[k].xm != null && isFinite(+nodes[k].xm) ? Math.max(0, +nodes[k].xm) : null;      // s584: 지하철 → 지하철도 시각표 열차에만 — 앞 구간 하차 + 갈아타는 걸음(xm 초)이 계획 열차 안이면 그대로, 넘으면 시각표의 다음 열차
+    if (ssX ? xm == null : (!nodes[pk].isBus || nodes[pk].isSub)) continue;
     var px = pxAll ? +pxAll[k] : NaN;
     // s535: 앞 구간에서 실제로 내렸고(통과 증거) 계획보다 일찍 내려 '하차 + 계획 환승 간격'이 계획 열차보다 이르면 시각표의 더 이른 열차로 당긴다.
     var alit = false, pq; for (pq = 0; pq < (input.passes || []).length; pq++) { var pp0 = input.passes[pq]; if (pp0 && +pp0.idx >= pk) { alit = true; break; } }
-    if (alit && planMs[pk] != null) {
+    if (!ssX && alit && planMs[pk] != null) {
       var rE = out[pk] + 5 * 60000, eW = _reTtEarly(nodes[k], rE, planMs[k]);
       if (eW != null) {
         var sE = eW - planMs[k], chE = false;
@@ -755,7 +780,7 @@ function _reXferTT(out, planMs, valid, isLegStart, nodes, boardIdx, k0, liveHit,
         continue;
       }
     }
-    var reach = out[pk] + O.xferPlatSec * 1000, keepX = reach <= planMs[k] + (px === 0 ? hy : (px === 1 ? -hy : 0)), want = keepX ? planMs[k] : _reTtNext(nodes[k], reach, planMs[k], O), known = want != null;
+    var reach = out[pk] + (ssX ? xm : O.xferPlatSec) * 1000, keepX = reach <= planMs[k] + (px === 0 ? hy : (px === 1 ? -hy : 0)), want = keepX ? planMs[k] : _reTtNext(nodes[k], reach, planMs[k], O), known = want != null;
     if (!known) want = Math.max(out[k], reach);
     var sX = want - planMs[k], chgX = false;
     for (j = k; j < n; j++) if (valid[j] && out[j] != null && Math.abs(out[j] - (planMs[j] + sX)) > 0.5) { out[j] = planMs[j] + sX; chgX = true; }
@@ -814,6 +839,8 @@ function _reNrtFreeze(out, nodes, passes, frozen, O, nowMs, notes, planMs, isLeg
 }
 
 // 표시 마지막 안전망: 시각이 거꾸로 가지 않게(앞 시각보다 이른 값은 앞 시각에 맞춘다) + 도착 예정이 이미 지난 시각이 되지 않게 + 서식
+// s584: lb 노드(시각표 출발 분이 도착보다 뒤) — 화면 글자만 한 분 뒤(시각표 분)로
+function _reLabel(r, nodes, tz, O) { for (var q = 0; q < nodes.length; q++) if (nodes[q] && nodes[q].lb && r.arr[q] != null && r.etaMs[q] != null) r.arr[q] = _reHHMM(r.etaMs[q] + 60000, tz, O.rounding); }
 function _reFinish(out, tz, O, anchorIdx, level, notes, n, nowMs, frozen) {
   var prev = null, mono = 0, arr = new Array(n), q, last = -1;
   // s456: 잠근(이미 지난) 역의 시각은 아래 순서 보정으로도 바꾸지 않는다 — 다른 역을 그 값에 맞춘다.
