@@ -393,10 +393,10 @@ public final class ShellCore {
     // ═════════════ 탭마다 보여 줄 것 ═════════════
     public static final String K_MODE = "cc_mode", K_SHOP_CAT = "shop_cat", K_NEWS_CAT = "news_cat";
     public static final String MODE_DEFAULT = "news";
-    public static final String[] MODES = { "chat", "board", "news", "vid", "set" };          // s580: vid = 길동무영상(뉴스와 설정 사이)
+    public static final String[] MODES = { "chat", "board", "news", "set" };          // s580 vid(길동무영상)는 s583 (YJ "커뮤니티에 유튜브 영상은 다시 없애줘")로 뺐다 — VideoPane 코드는 남겨 둠(다시 넣으려면 "vid" 를 news 뒤에)
     public static boolean isMode(String m) { for (String x : MODES) if (x.equals(m)) return true; return false; }
     /** 커뮤니티 머리(칩 줄)를 방식 m 으로 그려 달라는 본문과 그 캐시 열쇠(다른 방식을 눌러도 바로 뜨게 미리 받는 데 쓴다). */
-    public static String cchipsBody(String m) { return "{\"cap\":" + CAP + ",\"f\":{\"mode\":" + q("fam".equals(m) ? "chat" : isMode(m) ? m : MODE_DEFAULT) + ",\"fr\":1,\"vid\":1}}"; }          // s555 fr: 이 앱은 '길동무 친구' 칩을 연다 · s580 vid: 길동무영상 칸을 연다
+    public static String cchipsBody(String m) { return "{\"cap\":" + CAP + ",\"f\":{\"mode\":" + q("fam".equals(m) ? "chat" : isMode(m) ? m : MODE_DEFAULT) + ",\"fr\":1}}"; }          // s555 fr: 이 앱은 '길동무 친구' 칩을 연다 (s580 vid 는 s583 에서 뺌)
     public static String cchipsKey(String m) { return S_CCHIPS + "|" + ("fam".equals(m) ? "fam" : isMode(m) ? m : MODE_DEFAULT); }
     /** 길동무 패밀리와 연결돼 있으면 참 — 커뮤니티 맨 앞에 '가족대화'가 붙는다(연결 상태는 가족 엔진이 알려 준 것). */
     public static volatile boolean famOn = false;
