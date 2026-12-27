@@ -177,7 +177,8 @@ public final class RideCore {
     public void setBl(String resp) { if (resp != null && resp.length() > 2 && resp.length() < 4000) pendingBl = resp; }
     public void setRecoAd(RecoAd ad) { if (ad != null) { pendingAd = ad; lastAd = ad; rcDisAny = false; } }
     public RecoAd lastRecoAd() { return lastAd; }
-    public void queueAct(String a) { if (a != null && ("press".equals(a) || "undo".equals(a) || "open".equals(a) || "close".equals(a) || "pill".equals(a) || "detour".equals(a) || a.matches("next:\\d{1,3}"))) pendingAct = a; }      // s543: next:<노드> = [다음차 탑승]
+    public void queueAct(String a) { if (a != null && ("press".equals(a) || "undo".equals(a) || "open".equals(a) || "close".equals(a) || "pill".equals(a) || "detour".equals(a) || a.matches("next:\\d{1,3}") || a.matches("pick:\\d{1,3}:\\d{12,14}"))) pendingAct = a; }      // s584: pick:<노드>:<ms> = 역을 눌러 고른 시각표 열차
+         // s543: next:<노드> = [다음차 탑승]
     public void dismissReco(long at) { if (at > 0) rcDis = at; }
     private volatile boolean rcDisAny, rcRetry;        // s258: 팝업·알림에서 처리했으면 '지금 보이는 추천 줄 닫기'(-1) · 못 보냈으면 다시 판정(1) — 엔진이 오버레이 줄을 같이 정리한다
     public void dismissAnyReco() { rcDisAny = true; }
@@ -232,6 +233,10 @@ public final class RideCore {
 
     /** pickNo: 같은 구간을 가는 버스가 여러 번호일 때 사용자가 팝업에서 고른 번호(없으면 ""). 엔진이 그 번호로 안내하도록 r.pick.no 로 실어 보낸다(번호를 바꿔 계산하는 것은 엔진). */
     /** s511: 차량 이동 — 시작 본문의 r 에 경유지 노드 번호(car)를 싣는다(엔진이 그 경유지까지 차로 · 거기서부터 대중교통으로 안내). r 이 없으면 그대로. */
+    public static String withSeg(String body, int seg) {      // s584: 출발 시각 고르기 — 본문의 r 에 구간 번호를 싣는다
+        if (body == null || seg < 0 || !body.endsWith("}}") || body.indexOf("\"r\":null") >= 0) return "";
+        return body.substring(0, body.length() - 2) + ",\"seg\":" + seg + "}}";
+    }
     public static String withCar(String body, int carI) {
         if (body == null || carI < 1 || !body.endsWith("}}") || body.indexOf("\"r\":null") >= 0) return body;
         return body.substring(0, body.length() - 2) + ",\"car\":" + carI + "}}";
@@ -636,6 +641,7 @@ public final class RideCore {
             }
             // s456: 도착지 도착 예정 시각(엔진이 계산해 state.etaMs 에 둔 값의 마지막 칸, 분 단위) — 홈 브리핑이 '지금 + 소요시간' 대신 이 값을 그대로 쓴다. 앱은 옮겨 담기만 한다.
             long etaEnd = sceneEta(m.get("etaMs"));
+            { Object sh = m.get("sh"), sm = sh instanceof Map ? ((Map<?, ?>) sh).get("m") : null, em = m.get("etaMs"), sv = sm instanceof Map && em instanceof List ? ((Map<?, ?>) sm).get(String.valueOf(((List<?>) em).size() - 1)) : null; if (sv instanceof Number) etaEnd = (long) Math.floor(((Number) sv).doubleValue() / 60000.0) * 60000L; }      // s584: 화면(타임라인)에 보이는 도착 시각과 같은 값
             if (etaEnd > 0L) res.put("eta", Long.valueOf(etaEnd));
             return HomeSearchCore.toJson(res);
         } catch (ScreenCore.ParseError e) { return ""; }

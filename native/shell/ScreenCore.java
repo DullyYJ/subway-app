@@ -771,6 +771,7 @@ public final class ScreenCore {
                 c.time = optStr(im, "t", "", 40); c.sc = roleOrCss(im, "tc", "sub"); c.lh = optNum(im, "ts", 9f, 6f, 20f); c.big = optBool(im, "tb", false);
                 c.cols = (int) optNum(im, "ti", -1f, -1f, 9999f); c.ps = optBool(im, "ps", false); c.hr = optBool(im, "hr", false);
                 c.lpt = optStr(im, "lpt", "", 40);                                                       // s510: 꾹 누르기 안내 말풍선 글
+                c.act = act(im.get("tp"), false);                                                     // s584: 한 번 누르면 보낼 행동(지하철 역 — 출발 시각 고르기)
                 c.bact = act(im.get("lp"), false);                                                     // s508: 꾹 누르면 보낼 행동(버스 타는 정류장 — 탈 버스 다시 고르기)
                 if (im.get("lq") != null) { Map<String, Object> qm = asObj(im.get("lq"), "cell.lq"); c.eact = act(qm.get("f"), true); c.mact = act(qm.get("d"), false); c.nact = act(qm.get("n"), false); }      // s532: 2.5초 꾹 — [맛집 보기] · [목적지로 변경]
                 n.items.add(c); sc.nodes++;
@@ -1954,7 +1955,7 @@ public final class ScreenCore {
                     it.badgeTw = m.width(it.label, c.ssize, true);
                 }
                 it.lc = col(c.line, null); it.rc = col(c.accent, null); it.dk = c.dot; it.dc = col(c.onc, null); it.dc2 = col(c.onl, null);
-                it.time = ellipsize(c.time, c.max - 2f, c.lh, c.big, m); it.timec = col(c.sc, new Col("sub", 0)); it.tsz = c.lh; it.tb = c.big; it.ti = c.cols; it.ps = c.ps; it.hr = c.hr; it.act2 = c.bact; it.tipS = c.lpt; it.fqa = c.eact; it.dqa = c.mact; it.nqa = c.nact;
+                it.time = ellipsize(c.time, c.max - 2f, c.lh, c.big, m); it.timec = col(c.sc, new Col("sub", 0)); it.tsz = c.lh; it.tb = c.big; it.ti = c.cols; it.ps = c.ps; it.hr = c.hr; it.act2 = c.bact; it.tipS = c.lpt; it.fqa = c.eact; it.dqa = c.mact; it.nqa = c.nact; it.act = c.act;
                 it.band = true; it.cl = x0; it.cr = x0 + width;
                 out.add(it); tx += c.max;
             }

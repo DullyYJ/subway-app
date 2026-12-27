@@ -1934,6 +1934,7 @@ public class ShellActivity extends Activity {
             if (which != 2 && "call".equals(a.a) && "car.lp".equals(a.v)) { carAsk(); return; }
             if (which != 2 && "call".equals(a.a) && "gd.reset".equals(a.v)) { guideReset(); return; }          // s548: 설정 [사용 설명 다시 보기]
             if (which != 2 && "call".equals(a.a) && ("nd.food".equals(a.v) || "nd.dest".equals(a.v))) { nodeMenu(a); return; }
+            if (which != 2 && "call".equals(a.a) && "nd.time".equals(a.v)) { timeAsk(a); return; }          // s584: 지하철 역을 한 번 눌렀다 — 출발 시각 고르기(시각표)
             if (which != 2 && "call".equals(a.a) && "nd.next".equals(a.v)) { nextCar(a); return; }          // s543: 승차역 · 환승역 꾹 — [다음차 탑승]          // s532: 경유지 원 2.5초 꾹 — [맛집 보기] · [목적지로 변경]          // s511: 출발점을 꾹 눌렀다 — [차량 이동(경유지 선택)](첫 버스 고르기도 함께)          // s508: 타임라인의 버스 타는 정류장을 꾹 눌렀다 — 탈 버스 다시 고르기
             ShellCore.Effect e;
             if (which == 2) e = ShellCore.routeTabs(store, a.a, a.v);
@@ -5437,6 +5438,52 @@ public class ShellActivity extends Activity {
         if (i < 1 || i > 999 || !RideService.running) return;
         RideService.rsAct("next:" + i);
     }
+    // ── ★ s584 (YJ 12-28: "역을 한 번 누르면 출발시간 변경 가능토록 해줘(시간표 기반) · 기존에 꾹 누르고 나오는 이동수단 변경은 유지") ──
+    //   칸의 nd.time(구간 번호)을 엔진 /ride/trainpick 에 물어 시각표 열차 카드를 띄운다. 고르면: 확정 전에는 결과 사실(dp)에 넣어 다시 그리고(도착 시각 · 뒤 환승은 엔진이 맞춘다),
+    //   안내 중이면 안내 엔진에도 'pick:노드:ms' 로 알린다. 계산 · 글은 모두 엔진.
+    private boolean timeFly;
+    private void timeAsk(ScreenCore.Act a) {
+        final int seg; try { seg = Integer.parseInt(a.id == null ? "" : a.id.trim()); } catch (NumberFormatException e) { return; }
+        if (!home.hasRoute() || timeFly || (dlgD != null && dlgD.isShowing())) return;
+        final boolean riding = home.riding(); if (riding && !RideService.running) return;
+        final String body = RideCore.withSeg(RideCore.startBody(ShellCore.CAP, home.resultFacts(homeEnv(), ShellCore.theme(store)), null, false), seg);
+        if (body.length() == 0) return;
+        final int rid = home.routeId; final String tab = home.resTab;
+        timeFly = true;
+        Thread t = new Thread(new Runnable() { @Override public void run() {
+            NetPost.Res r = NetPost.post(ShellCore.BASE + "/ride/trainpick", body, 6000);
+            final String js = r.status == 200 && r.body != null ? r.body : "";
+            main.post(new Runnable() { @Override public void run() {
+                timeFly = false;
+                if (rid != home.routeId || !home.hasRoute() || riding != home.riding() || !tab.equals(home.resTab) || isFinishing()) return;
+                timeOpen(js, seg, tab, rid, riding);
+            } });
+        } }, "shell-trainpick");
+        t.setDaemon(true); t.start();
+    }
+    @SuppressWarnings("unchecked")
+    private void timeOpen(String js, final int seg, final String tab, final int rid, final boolean riding) {
+        final List<Long> ms = new ArrayList<Long>(); final List<String> hs = new ArrayList<String>(); int nd = -1; String msg = "";
+        try {
+            Object o = js.length() > 0 ? ScreenCore.parse(js) : null;
+            if (o instanceof Map) {
+                Map<String, Object> m = (Map<String, Object>) o; if (m.get("msg") instanceof String) msg = (String) m.get("msg"); if (m.get("i") instanceof Number) nd = ((Number) m.get("i")).intValue();
+                Object inf = m.get("info");
+                if (inf instanceof Map && ((Map<String, Object>) inf).get("items") instanceof List) for (Object x : (List<Object>) ((Map<String, Object>) inf).get("items")) if (x instanceof Map && ((Map<String, Object>) x).get("ms") instanceof Number) { ms.add(((Number) ((Map<String, Object>) x).get("ms")).longValue()); hs.add(String.valueOf(((Map<String, Object>) x).get("h"))); }
+            }
+        } catch (Throwable t) { }
+        if (ms.isEmpty()) { if (msg.length() > 0 && js.indexOf("\"dlg\"") >= 0) { dlgOpen(js, null, null, 0L); return; } toast(msg.length() > 0 ? msg : js.length() == 0 ? "시각표를 받지 못했어요. 잠시 뒤 다시 눌러 주세요" : "이 역은 시각표를 고를 수 없어요"); return; }
+        final int node = nd; dlgPick = -1;
+        boolean shown = dlgOpen(js, new Runnable() { @Override public void run() {
+            int ix = dlgPick; dlgPick = -1;
+            if (rid != home.routeId || !home.hasRoute() || riding != home.riding() || ix >= ms.size()) return;
+            long v = ix >= 0 ? ms.get(ix) : 0L;
+            if (riding) { if (v <= 0L || node < 1) return; RideService.rsAct("pick:" + node + ":" + v); }
+            home.setPick(tab, seg, v);
+            body.springChanges(5000L); reloadHome();
+        } }, new Runnable() { @Override public void run() { dlgPick = -1; } }, 0L);
+        if (!shown) toast("창을 띄우지 못했어요");
+    }
     private boolean rideLocked() {
         if (!home.riding()) return false;
         toast("경로를 확정해 안내 중이에요. 안내를 끝낸 뒤에 새로 찾을 수 있어요");
@@ -5496,7 +5543,8 @@ public class ShellActivity extends Activity {
             if (miss <= 0 || !(dobj instanceof Number)) return;
             try { Thread.sleep(Math.max(1000, Math.min(60000, ((Number) dobj).longValue()))); } catch (InterruptedException e) { return; }
             if (my != seqRoute || !home.hasRoute() || home.hasLdRoute()) return;
-            String u = url.replaceFirst("baseMs=\\d+", "baseMs=" + System.currentTimeMillis()) + "&pm=" + miss + "&pa=" + applied;
+            final long rb2 = System.currentTimeMillis();      // s584: 새 응답의 대기 · 시각은 이 시각이 기준이다 — 예전엔 처음 탐색 시각을 그대로 둬 출발 시각이 당겨져 보였다
+            String u = url.replaceFirst("baseMs=\\d+", "baseMs=" + rb2) + "&pm=" + miss + "&pa=" + applied;
             NetPost.Res r = NetPost.get(u, 30000);
             String body = r.status == 200 && r.body != null ? r.body.trim() : "";
             Map<String, Object> f2 = RouteFetchCore.extractFollow(body);
@@ -5504,7 +5552,7 @@ public class ShellActivity extends Activity {
             if (Boolean.TRUE.equals(f2.get("better"))) {
                 miss = RouteFetchCore.num(f2, "miss"); applied = RouteFetchCore.num(f2, "applied");
                 final String nb = body;
-                main.post(new Runnable() { @Override public void run() { if (my == seqRoute && home.replaceRoute(nb)) { ShellActivity.this.body.springChanges(5000L); reloadHome(); } } });
+                main.post(new Runnable() { @Override public void run() { if (my == seqRoute && home.replaceRouteSame(nb, rb2)) { ShellActivity.this.body.springChanges(5000L); reloadHome(); } } });
             }
         }
     }
@@ -5717,7 +5765,7 @@ public class ShellActivity extends Activity {
     private String rwWant = "", rwFly = "", rwKey = "", rwStart = "", rwPick = "";
     private long rwStartAt, rwPickAt;
     private String rwTriesKey = ""; private int rwTries;
-    private String rwKeyOf(int rid, String tab, List<String> off, boolean pfl, String theme) { return rid + "|" + tab + "|" + off + "|" + pfl + "|" + theme; }
+    private String rwKeyOf(int rid, String tab, List<String> off, boolean pfl, String theme) { return rid + "|" + tab + "|" + off + "|" + pfl + "|" + theme + home.dpJson(); }
     private void rideWarm() {
         if (!home.hasRoute() || home.riding() || RideService.running || !resumed) return;
         final List<String> off = RideCore.offKinds(store);

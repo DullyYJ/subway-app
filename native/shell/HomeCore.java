@@ -96,10 +96,29 @@ public final class HomeCore {
     public boolean setRoute(String raw, String a, String b, long bt, long rb) {
         String t = raw == null ? "" : raw.trim();
         if (t.length() < 2 || t.charAt(0) != '{' || t.charAt(t.length() - 1) != '}') return false;
-        routeRaw = t; resA = a == null ? "" : a; resB = b == null ? "" : b; resBt = bt; resRb = rb; resTab = "fast"; touch(); ld2Raw = ""; detOpen.clear(); routeId++;
+        routeRaw = t; resA = a == null ? "" : a; resB = b == null ? "" : b; resBt = bt; resRb = rb; resTab = "fast"; dpk.clear(); touch(); ld2Raw = ""; detOpen.clear(); routeId++;
         return true;
     }
-    public void clearRoute() { routeRaw = ""; ld2Raw = ""; lastQs = ""; touch(); }
+    public void clearRoute() { routeRaw = ""; ld2Raw = ""; lastQs = ""; dpk.clear(); touch(); }
+    /** s584 (YJ: 역을 한 번 누르면 출발시간 변경 — 시간표 기반): 탭마다 { 구간 번호: 고른 열차의 출발 ms }. 엔진이 준 값을 들고 있다가 결과 사실(dp)로 되돌려 줄 뿐이다. */
+    private final java.util.TreeMap<String, java.util.TreeMap<Integer, Long>> dpk = new java.util.TreeMap<String, java.util.TreeMap<Integer, Long>>();
+    public void setPick(String tab, int seg, long ms) {
+        java.util.TreeMap<Integer, Long> m = dpk.get(tab); if (m == null) { m = new java.util.TreeMap<Integer, Long>(); dpk.put(tab, m); }
+        if (ms > 0L) m.put(seg, ms); else m.remove(seg);
+        if (m.isEmpty()) dpk.remove(tab);
+        touch();
+    }
+    /** 고른 열차 { 탭: { 구간: ms } } JSON — 없으면 "". */
+    public String dpJson() {
+        if (dpk.isEmpty()) return "";
+        StringBuilder b = new StringBuilder("{");
+        for (Map.Entry<String, java.util.TreeMap<Integer, Long>> t : dpk.entrySet()) {
+            if (b.length() > 1) b.append(','); b.append(ShellCore.q(t.getKey())).append(":{"); boolean f = true;
+            for (Map.Entry<Integer, Long> e : t.getValue().entrySet()) { if (!f) b.append(','); f = false; b.append('"').append(e.getKey()).append("\":").append(e.getValue()); }
+            b.append('}');
+        }
+        return b.append('}').toString();
+    }
     /** 여정 종료(s309, YJ: [안내 종료] 는 도착지를 넣기 전 첫 홈 화면으로): 경로 · 고른 탭 · 기준시각 · 도착지를 비운다. 출발지(내 위치)는 그대로. */
     public void endJourney() {
         clearRoute(); resTab = "fast"; baseMs = -1; ldPending = ""; ldM = new ArrayList<String>(); ldG = new ArrayList<String>(); resSec = new ArrayList<String>(); detOpen.clear();
@@ -132,7 +151,7 @@ public final class HomeCore {
             + (rideJson.length() > 2 && rideRouteId == routeId ? ",\"ride\":" + rideJson + (lvJson.length() > 2 ? ",\"lv\":" + lvJson : "") : "")
             + (loc[DEST] != null && loc[DEST].ok() ? ",\"dl\":{\"la\":" + loc[DEST].lat + ",\"lo\":" + loc[DEST].lng + ",\"n\":" + ShellCore.q(loc[DEST].name) + "}" : "")
             + (loc[START] != null && loc[START].ok() ? ",\"me\":[" + loc[START].lat + "," + loc[START].lng + "]" : "")
-            + ",\"now\":" + env.nowMs + ",\"tz\":" + (-env.tzoMin) + ",\"th\":" + ShellCore.q("dark".equals(theme) ? "dark" : "pastel") + ",\"fav\":1}";
+            + ",\"now\":" + env.nowMs + ",\"tz\":" + (-env.tzoMin) + ",\"th\":" + ShellCore.q("dark".equals(theme) ? "dark" : "pastel") + ",\"tp\":1" + (dpk.isEmpty() ? "" : ",\"dp\":" + dpJson()) + ",\"fav\":1}";      // s584: tp = 역을 한 번 누르기를 안다 · dp = 고른 열차
     }
     /**
      * 탑승을 시작할 때 저장해 두는 결과 카드 재료(받은 경로 응답 그대로 + 고른 탭 · 출발/도착 이름 · 기준시각 · 도착 좌표). 앱이 죽었다 다시 열려도 같은 카드를 되살리려는 것이다.
@@ -141,7 +160,7 @@ public final class HomeCore {
     public String rideSnapshot() {
         if (!hasRoute()) return "";
         StringBuilder b = new StringBuilder("{\"raw\":").append(ShellCore.q(routeRaw)).append(",\"tab\":").append(ShellCore.q(resTab)).append(",\"a\":").append(ShellCore.q(resA)).append(",\"b\":").append(ShellCore.q(resB));
-        b.append(",\"bt\":").append(resBt).append(",\"rb\":").append(resRb);
+        b.append(",\"bt\":").append(resBt).append(",\"rb\":").append(resRb); if (!dpk.isEmpty()) b.append(",\"dp\":").append(dpJson());      // s584
         if (loc[DEST] != null && loc[DEST].ok()) b.append(",\"dl\":{\"la\":").append(loc[DEST].lat).append(",\"lo\":").append(loc[DEST].lng).append(",\"n\":").append(ShellCore.q(loc[DEST].name)).append('}');
         if (loc[START] != null && loc[START].ok()) b.append(",\"me\":[").append(loc[START].lat).append(',').append(loc[START].lng).append(']');
         return b.append('}').toString();
@@ -162,6 +181,7 @@ public final class HomeCore {
             String a = m.get("a") instanceof String ? (String) m.get("a") : "", b = m.get("b") instanceof String ? (String) m.get("b") : "";
             if (!setRoute((String) m.get("raw"), a, b, bt, rb)) return false;
             resTab = tab;
+            if (m.get("dp") instanceof Map) for (Map.Entry<String, Object> t : ((Map<String, Object>) m.get("dp")).entrySet()) if (t.getValue() instanceof Map) for (Map.Entry<String, Object> e : ((Map<String, Object>) t.getValue()).entrySet()) { try { if (e.getValue() instanceof Number) setPick(t.getKey(), Integer.parseInt(e.getKey()), ((Number) e.getValue()).longValue()); } catch (NumberFormatException ignored) { } }      // s584
             if (m.get("dl") instanceof Map) {
                 Map<String, Object> d = (Map<String, Object>) m.get("dl");
                 if (d.get("la") instanceof Number && d.get("lo") instanceof Number && d.get("n") instanceof String) {

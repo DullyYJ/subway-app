@@ -2674,6 +2674,8 @@ public class ScreenView extends View {
         return a != null && a.length() > 0;
     }
 
+    /** s584: 타임라인 칸(가로로 미는 띠) 안을 눌렀나 — 보이는 틀(cl~cr) 안에서만. */
+    private boolean trkIn(ScreenCore.Item it, float x, float by) { float bx = x + bandX; return x >= it.cl && x <= it.cr && bx >= it.x && bx < it.x + it.w && by >= it.y - 4f && by < it.y + it.h + 4f; }
     private ScreenCore.Item findItem(float px, float py) {
         float x = px / dpr, y = py / dpr;
         if (lay.footH > 0f && y >= footTop()) {
@@ -2690,7 +2692,7 @@ public class ScreenView extends View {
         }
         float by = y - lay.headH + scrollY;
         int[] r = lay.bodyRange(by, by + 0.01f);
-        for (int i = r[1] - 1; i >= r[0]; i--) { ScreenCore.Item it = lay.body[i]; if ((it.act != null || it.kind == ScreenCore.K_FIELD) && ScreenCore.Layout.hits(it, x, by)) return it; }      // 위에 그려진 것(바꾸기 단추)이 먼저
+        for (int i = r[1] - 1; i >= r[0]; i--) { ScreenCore.Item it = lay.body[i]; if (it.band && it.kind == ScreenCore.K_TRK) { if (it.act != null && trkIn(it, x, by)) return it; continue; } if ((it.act != null || it.kind == ScreenCore.K_FIELD) && ScreenCore.Layout.hits(it, x, by)) return it; }      // 위에 그려진 것(바꾸기 단추)이 먼저 · s584: 타임라인 칸은 가로로 민 만큼 옮겨 본다
         return null;
     }
 
