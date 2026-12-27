@@ -625,7 +625,7 @@ public class ShellJvmTest {
         ok(r2.setRoute("{\"result\":{\"path\":[]}}", "부평", "두정", -1, 1234L) && r2.hasRoute() && "fast".equals(r2.resTab), "경로 응답 보관");
         env.nowMs = 99L;
         String rreq = r2.resultRequest(env, 18, "dark", 0);
-        ok(rreq.equals("{\"cap\":18,\"r\":{\"data\":{\"result\":{\"path\":[]}},\"tab\":\"fast\",\"a\":\"부평\",\"b\":\"두정\",\"bt\":null,\"rb\":1234,\"now\":99,\"tz\":540,\"th\":\"dark\",\"fav\":1}}"), "결과 요청 본문: " + rreq);
+        ok(rreq.equals("{\"cap\":18,\"r\":{\"data\":{\"result\":{\"path\":[]}},\"tab\":\"fast\",\"a\":\"부평\",\"b\":\"두정\",\"bt\":null,\"rb\":1234,\"now\":99,\"tz\":540,\"th\":\"dark\",\"tp\":1,\"fav\":1}}"), "결과 요청 본문: " + rreq);
         // 같은 칸의 변형(방·방식)은 캐시 열쇠가 다르다 · 흐르는 문구 주소
         {
             ShellCore.MemStore ks = new ShellCore.MemStore();
