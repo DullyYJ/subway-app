@@ -30,9 +30,11 @@ function cchipsHash(s) {                              // djb2 — 같은 화면�
 // s580 (YJ 2026-12-24 "뉴스와 설정 사이에 길동무영상이라고 만들어서 유투브 영상도 스와이프로 골라서 재생할 수 있게"):
 //   앱이 영상 화면을 가졌다고 알리면(f.vid) 뉴스와 설정 사이에 '길동무영상' 칩을 넣는다. 옛 앱은 f.vid 를 보내지 않아 칩이 안 보인다(눌러도 못 여는 칩을 주지 않는다).
 var CCHIPS_VID = { id: 'vid', label: '길동무영상' };
+// s583 (YJ 2026-12-27 "커뮤니티에 유튜브 영상은 다시 없애줘. 이상해"): 칩을 숨긴다(앱 코드는 그대로 — 다시 보이려면 true).
+var CCHIPS_VID_SHOW = false;
 function cchipsFacts(f) {
   f = (f && typeof f === 'object') ? f : {};
-  var vid = f.vid === 1 || f.vid === true;
+  var vid = CCHIPS_VID_SHOW && (f.vid === 1 || f.vid === true);
   var mode = 'board';
   for (var i = 0; i < CCHIPS_LIST.length; i++) if (CCHIPS_LIST[i].id === f.mode) mode = f.mode;
   if (vid && f.mode === 'vid') mode = 'vid';
