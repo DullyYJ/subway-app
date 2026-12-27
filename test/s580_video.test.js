@@ -7,10 +7,10 @@ const R = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const E = require('../engine/cchips.js');
 {
   const it = E.cchipsScreen({ cap: 6 }, { mode: 'vid', vid: 1 }).head[0].items.map(x => x.label);
-  ok(it.join('|') === '🔴실시간소통|게시판|📰뉴스|길동무영상|⚙️설정', '칩 순서: 뉴스와 설정 사이에 길동무영상 ' + it.join('|'));
+  ok(it.join('|') === '🔴실시간소통|게시판|📰뉴스|⚙️설정', 's583 길동무영상 칩 숨김 ' + it.join('|'));
 }
 const sc = R('native', 'shell', 'ShellCore.java'), sa = R('native', 'shell', 'ShellActivity.java'), vp = R('native', 'shell', 'VideoPane.java');
-ok(/MODES = \{ "chat", "board", "news", "vid", "set" \}/.test(sc) && /\\"vid\\":1/.test(sc) && /"vid"\.equals\(m\) \? S_VID/.test(sc), '앱: 방식 vid · 칩 줄 요청에 vid · 칸 S_VID');
+ok(/MODES = \{ "chat", "board", "news", "set" \}/.test(sc) && !/\\"vid\\":1/.test(sc) && /"vid"\.equals\(m\) \? S_VID/.test(sc), 's583 앱: 방식 vid 뺌 · 칩 줄 요청에 vid 없음(VideoPane 코드는 남김)');
 ok(/ShellCore\.S_VID\.equals\(screen\)/.test(sa) && /vidPane\.setRunning\(show\)/.test(sa) && /if \(vidPane != null\) vidPane\.setRunning\(false\)/.test(sa), '앱: 본문 위에 VideoPane · 앱이 뒤로 가면 멈춤');
 ok(/onInterceptTouchEvent/.test(vp) && /VideoCore\.settle/.test(vp) && /loadDataWithBaseURL\(VideoCore\.ORIGIN \+ "\/"/.test(vp) && /setMediaPlaybackRequiresUserGesture\(false\)/.test(vp) && /VideoCore\.watch/.test(vp), '화면: 위아래로 넘기기 · 유튜브 공식 플레이어로 바로 재생 · 유튜브에서 보기');
 {

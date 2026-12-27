@@ -27,15 +27,13 @@ const EMOJI = /[\u{1F000}-\u{1FFFF}\u{2600}-\u{27BF}\u{FE0F}]/u;
   ok(E.cchipsScreen({ cap: 6 }, { mode: '없는칸' }).info.mode === 'board' && E.cchipsScreen({ cap: 6 }, null).info.mode === 'board', '모르는 값은 게시판');
   ok(E.cchipsScreen({ cap: 6 }, { mode: 'news' }).rev === s.rev && E.cchipsScreen({ cap: 6 }, { mode: 'set' }).rev !== s.rev, '같은 입력 → 같은 rev, 켜진 칸이 다르면 다름');
 }
-// ── s580 길동무영상 칩(f.vid 일 때만 · 뉴스와 설정 사이) ──
+// ── s580 길동무영상 칩 → s583 숨김(YJ "커뮤니티에 유튜브 영상은 다시 없애줘") ──
 {
-  const a = E.cchipsScreen({ cap: 6 }, { mode: 'news' }).head[0].items.map(x => x.label);
-  ok(a.indexOf('길동무영상') < 0, 's580 옛 앱(f.vid 없음)에는 영상 칩이 없다');
-  const v = E.cchipsScreen({ cap: 6 }, { mode: 'vid', vid: 1 }), it = v.head[0].items;
-  ok(it.length === 5 && it[3].label === '길동무영상' && it[2].act.v === 'cc.news' && it[3].act.v === 'cc.vid' && it[4].act.v === 'cc.set' && it[3].on && v.info.mode === 'vid', 's580 뉴스와 설정 사이에 길동무영상 · 켜짐');
-  ok(E.cchipsScreen({ cap: 6 }, { mode: 'vid' }).info.mode === 'board', 's580 f.vid 없이 vid 를 고르면 게시판');
+  const a = E.cchipsScreen({ cap: 6 }, { mode: 'news', vid: 1 }).head[0].items.map(x => x.label);
+  ok(a.length === 4 && a.indexOf('길동무영상') < 0, 's583 f.vid 를 보내도 영상 칩은 숨김');
+  ok(E.cchipsScreen({ cap: 6 }, { mode: 'vid', vid: 1 }).info.mode === 'board', 's583 vid 를 골라도 게시판');
   const al = E.cchipsScreens({ cap: 6 }, { mode: 'news', vid: 1 }, 'chips');
-  ok(al.alts.vid && al.alts.vid.info.mode === 'vid' && al.alts.news.head[0].items.length === 5, 's580 미리 받는 칸에도 영상 칸');
+  ok(!al.alts.vid && al.alts.news.head[0].items.length === 4, 's583 미리 받는 칸에도 영상 칸 없음');
 }
 // ── ④ 앱 검증기 ──
 {
