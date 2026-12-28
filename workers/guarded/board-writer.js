@@ -491,15 +491,16 @@ async function geminiUsed24h(env) {
 }
 __name(geminiUsed24h, "geminiUsed24h");
 var GEMINI_TALK_BUDGET = 40;   // \uc18c\ud1b5\ubc29\uc774 24\uc2dc\uac04\uc5d0 \uc4f8 \uc218 \uc788\ub294 gemini-* \ud638\ucd9c \uc218. \ubc30\ud3ec \ub4a4 \uc2e4\uce21: gemini-flash-lite-latest \uac00 \ub530\ub85c \uc7a1\ud78c \ud55c\ub3c4\ub85c \uc751\ub2f5(Gemma \ub294 \uc774 \ud0a4\uc5d0\uc11c \uc4f0\uc774\uc9c0 \uc54a\uc74c) \u2192 8\ud68c\ub294 \ub108\ubb34 \ube61\ube61\ud574 \uc18c\ud1b5\ubc29\uc774 \ub2e4\uc2dc \uba48\ucd9c \uc218 \uc788\ub2e4. \ubaa8\ub378\ubcc4 429 \ub294 \ub2e4\uc74c \ubaa8\ub378\ub85c \ub118\uc5b4\uac04\ub2e4
-async function gemFetch(env, ms, init, order, strict) {
+async function gemFetch(env, ms, init, order, strict, until) {          // until(\uc120\ud0dd) = \uc774 \uc2dc\uac01\uae4c\uc9c0\ub9cc \u2014 \ubaa8\ub378\uc744 \uc62e\uaca8 \uac00\uba70 \uae30\ub2e4\ub9ac\ub2e4 \uc571\uc774 \uba3c\uc800 \ub04a\uc9c0 \uc54a\uac8c
   let last = null, attempted = 0;
   const tried = [];
   for (const m of (strict && order ? order : gemOrder(order || GEM_MODELS))) {
     if ((_gemDownUntil[m] || 0) > Date.now()) continue;
+    if (until && until - Date.now() < 1500) break;
     attempted++;
     let r;
     try {
-      r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + env.GEMINI_KEY, ms, init);
+      r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + env.GEMINI_KEY, until ? Math.min(ms, until - Date.now()) : ms, init);
     } catch (e) {
       _gemDownUntil[m] = Date.now() + 30e3;
       tried.push(m.replace("gemini-", "") + ":timeout");
@@ -2395,7 +2396,7 @@ async function frGen(env, prompt, opt) {
     opt = Object.assign({}, opt, { order: opt.order.concat(_gemLite.filter(function(m) { return opt.order.indexOf(m) < 0; })) });
   }
   try {
-    const r = await gemFetch(env, 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: opt.temp || 0.85, maxOutputTokens: opt.tok || 300 } }) }, opt.order || GEM_BULK_ORDER, !!opt.order);
+    const r = await gemFetch(env, opt.ms || 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: opt.temp || 0.85, maxOutputTokens: opt.tok || 300 } }) }, opt.order || GEM_BULK_ORDER, !!opt.order, opt.until);
     if (!r.ok) return "";
     const d = await r.json();
     let txt = "";
@@ -2614,7 +2615,7 @@ var FR_HOW = "\n- \ub458\ub9cc\uc758 \ubb38\uc790\ucc98\ub7fc \uc870\uc6a9\ud558
   "\n- \uc4f0\uc9c0 \uc54a\ub294 \ub9d0: '\ud798\ub0b4', '\ud654\uc774\ud305', '\ub2e4 \uc798\ub420 \uac70\uc608\uc694', '\uc2dc\uac04\uc774 \ud574\uacb0\ud574 \uc918\uc694', \ub0a8\uacfc \ube44\uad50, \ud6c8\uacc4, \uc65c \uc548 \uc654\ub0d0\ub294 \uc11c\uc6b4\ud55c \ub9d0, \ub274\uc2a4 \u00b7 \uc5f0\uc608\uc778, \uc774\ubaa8\uc9c0, \ub530\uc634\ud45c, '\uc5ec\ub7ec\ubd84' \u00b7 '\uc0ac\uc6a9\uc790'." +
   "\n- \uc2e4\uc81c\ub85c \ub9cc\ub098\uac70\ub098 \uc9c0\ud558\ucca0\uc744 \ud0c4 \ucc99\ud558\uc9c0 \uc54a\ub294\ub2e4.";
 /** \uc548\ubd80 \ud55c\ub9c8\ub514\ub97c \uc0c8\ub85c \uc4f4\ub2e4 \u2192 \uae00 \ub610\ub294 "". */
-async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why) {
+async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why, until) {
   const care = st === "care", wx = care ? frWxLine(city, w) : "";
   const ok = [String(kst.getUTCHours()), String(kst.getUTCHours() % 12 || 12)];
   if (care) [w.temp, w.diff].forEach(function(n) { if (n != null) ok.push(String(Math.abs(n))); });
@@ -2630,7 +2631,7 @@ async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why) {
       "\n- \uc790\uae30\uc18c\uac1c \u00b7 \uc778\uc0ac\ub9d0\ub85c \uc2dc\uc791\ud558\uc9c0 \uc54a\ub294\ub2e4. \ub124 \uc598\uae30\ub294 \ud558\uc9c0 \uc54a\ub294\ub2e4(\ub124\uac00 \ubb58 \ud588\ub2e4 \u00b7 \ubd24\ub2e4 \u00b7 \uba39\uc5c8\ub2e4 \uae08\uc9c0) \u2014 \uc624\uc9c1 \uadf8 \uc0ac\ub78c \uc598\uae30\ub9cc. \uc22b\uc790\ub294 \uc544\ub77c\ube44\uc544 \uc22b\uc790\ub85c \uc4f4\ub2e4." +
       "\n[\uc774\ub7f0 \uacb0\ub85c \u2014 \ub0b1\ub9d0\uacfc \ubb38\uc7a5\uc744 \ubca0\ub07c\uc9c0 \ub9d0\uace0 \uc0c8 \uc18c\uc7ac\ub85c]\n- " + FR_TONE[st].join("\n- ") +
       (sent.length ? "\n[\uc694\uc998 \uc774\ubbf8 \ubcf4\ub0b8 \ubb38\uc790 \u2014 \uc18c\uc7ac\uc640 \uccab\ub9c8\ub514\ub97c \uacb9\uce58\uc9c0 \ub9c8\ub77c]\n- " + sent.map(function(x) { return city ? x.split(city.n).join("{\uacf3}") : x; }).join("\n- ") : "") + "\n\n\uc11c\ub85c \ub2e4\ub978 \ubb38\uc790 \uc5ec\uc12f \uac1c\ub97c '1. ' \ucc98\ub7fc \ubc88\ud638\ub97c \ubd99\uc5ec \ud55c \uc904\uc5d0 \ud558\ub098\uc529 \uc4f4\ub2e4. \uadf8\ub2e4\uc74c \uae4c\ub2e4\ub85c\uc6b4 \ud3b8\uc9d1\uc790\uac00 \ub418\uc5b4, \uc9c4\uc9dc \uce5c\uad6c\uac00 \ubcf4\ub0c8\ub2e4\uace0 \ubbff\uc744 \ub9cc\ud07c \uc790\uc5f0\uc2a4\ub7fd\uace0 \ub450 \ubb38\uc7a5\uc774 \uc798 \uc774\uc5b4\uc9c0\uace0 \ub9c8\uc74c\uc774 \uac00\ub294 \uc21c\uc11c\ub85c \ubc88\ud638\ub97c \uc14b \uace8\ub77c \ub9c8\uc9c0\ub9c9 \uc904\uc5d0 '\uc21c\uc704: 3,1,5' \ucc98\ub7fc \uc4f4\ub2e4.";
-    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1500, max: 1200, temp: 0.95 });
+    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1500, max: 1200, temp: 0.95, ms: 8e3, until: until });
     if (!raw) { why.push("ai:" + _gemLast.tried + " lite:" + _gemLite.join(",")); if (_gemLast.status !== 200) return ""; continue; }
     const L = raw.split("\n").filter(function(x) { return /^\s*\d+[.)]/.test(x); }), rk = ((raw.match(/\uc21c\uc704\s*[:\uff1a]\s*([\d,\s]+)/) || [])[1] || "").match(/\d+/g) || [];
     for (const line of rk.map(function(n) { return L[n - 1]; }).filter(Boolean)) {
@@ -2659,7 +2660,7 @@ function frLeak(lock, h) {
   return h.some(function(y) { return y[0] && (y[1].match(/[\uac00-\ud7a3]{2,}/g) || []).some(function(x) { return !okw.test(x) && lock.indexOf(x.slice(0, 2)) >= 0; }); });
 }
 /** \uc5b4\uc81c \ub300\ud654\uc5d0 \uace0\ubbfc\uc774 \uc788\uc5c8\uc73c\uba74 \uc5b4\ub5bb\uac8c \ub410\ub294\uc9c0 \ubb3b\ub294 \ub9d0 \u2192 { t \uc7a0\uae08 \ud654\uba74, c \ub300\ud654 } \u00b7 \ubb3c\uc744 \uac83\uc774 \uc5c6\uc73c\uba74 { none } \u00b7 AI \uac00 \ub2f5\ud558\uc9c0 \uc54a\uc73c\uba74 null. */
-async function frFollow(env, f, talk, kst, slot, why) {
+async function frFollow(env, f, talk, kst, slot, why, until) {
   const when = talk.d === 1 ? "\uc5b4\uc81c" : talk.d === 2 ? "\uadf8\uc800\uaed8" : "\uba70\uce60 \uc804";
   // \uc704\ud5d8\ud574 \ubcf4\uc774\ub294 \uc774\uc57c\uae30\ub294 '\ud574\uacb0\ub410\uc5b4\uc694?'\ub77c\uace0 \ubb3b\uc9c0 \uc54a\ub294\ub2e4. \uc774 \ub9d0\ub9cc\uc740 AI \uc5d0 \ub9e1\uae30\uc9c0 \uc54a\uace0 \uc815\ud574 \ub454\ub2e4.
   if (talk.h.some(function(y) { return y[0] && FR_CRISIS.test(y[1]); })) return { t: "\uc624\ub298\uc740 \ub9c8\uc74c\uc774 \uc880 \uc5b4\ub54c\uc694? \uc5b8\uc81c\ub4e0 \ub4e4\uc744\uac8c\uc694.", c: "\uc624\ub298\uc740 \ub9c8\uc74c\uc774 \uc880 \uc5b4\ub54c\uc694? " + when + " \ub4e4\ub824\uc900 \uc774\uc57c\uae30\uac00 \uacc4\uc18d \ub9c8\uc74c\uc5d0 \ub0a8\uc558\uc5b4\uc694. \ucc9c\ucc9c\ud788 \ub9d0\ud574\ub3c4 \ub3fc\uc694. \ud63c\uc790 \ubc84\ud2f0\uae30 \ud798\ub4e4\uba74 109(24\uc2dc\uac04)\uc5d0 \uc804\ud654\ud574\ub3c4 \uad1c\ucc2e\uc544\uc694." };
@@ -2675,7 +2676,7 @@ async function frFollow(env, f, talk, kst, slot, why) {
     "\n5) lock: \uc7a0\uae08 \ud654\uba74\uc5d0 \ub730 \ub9d0. \uc606 \uc0ac\ub78c\uc774 \ubcfc \uc218 \uc788\uc73c\ub2c8 \ubb34\uc2a8 \uc77c\uc778\uc9c0 \ub4dc\ub7ec\ub0b4\uc9c0 \uc54a\ub294\ub2e4. \ud55c\ub450 \ubb38\uc7a5 15~35\uc790." +
     "\n[\ub9d0\ud22c]" + FR_HOW + '\n\nJSON \ud558\ub098\ub9cc, \uc774 \uc21c\uc11c\ub85c \ucd9c\ub825\ud55c\ub2e4: {"topic":"","done":false,"time":"past","chat":"","lock":""}';
   for (let i = 0; i < 2; i++) {
-    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1200, max: 900, temp: 0.5 });
+    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1200, max: 900, temp: 0.5, ms: 8e3, until: until });
     if (!raw) { why.push("ai:" + _gemLast.tried); if (_gemLast.status !== 200) return null; continue; }
     let o = null;
     try { o = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); } catch (e) {}
@@ -2699,21 +2700,21 @@ async function friendHello(req, env, url, cors) {
     if (post) { try { b = await req.json() || {}; } catch (e) { b = {}; } }
     else b = { f: url.searchParams.get("f"), slot: url.searchParams.get("slot") };
     const f = frName(b.f) || NICKS[0], slot = /^(am|day|pm|night)$/.test(String(b.slot)) ? String(b.slot) : "day";
-    const kst = kstNow(), rest = isRestDay(kst) ? 1 : 0, why = [];
+    const kst = kstNow(), rest = isRestDay(kst) ? 1 : 0, why = [], until = Date.now() + 21e3;          // \uc571\uc740 25\ucd08\uae4c\uc9c0 \uae30\ub2e4\ub9b0\ub2e4
     const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
     if (!(await bumpLimit(env, "frh:" + ip, Math.floor(Date.now() / 864e5), 300))) return J({ ok: false, error: "rate limited" }, 429);
     const log = frLog(b.log), talk = frTalkIn(b.talk), sent = (Array.isArray(b.sent) ? b.sent : []).slice(-8).map(function(x) { return String(x || "").replace(/\s+/g, " ").slice(0, 80); }).filter(Boolean);
     await frLearnAdd(env, log);
     const o = { ok: true, f: f, t: "", st: "", rest: rest };
     if (talk) {
-      const q = await frFollow(env, f, talk, kst, slot, why);
+      const q = await frFollow(env, f, talk, kst, slot, why, until);
       if (q) o.fu = 1;
       if (q && q.t) { o.t = q.t; o.c = q.c; o.st = "follow"; return J(o); }
     }
     if (rest && b.nd) return J(o);                                          // \uc26c\ub294 \ub0a0\uc758 \uc54c\ub9bc\uc740 \uc9c0\ub09c \uace0\ubbfc \ubb3b\uae30\ub9cc
     const city = frCity(b.r), w = city && !rest && (slot === "am" || slot === "pm") ? await frCityWx(city) : null;          // \ub0a0\uc528 \ub9d0\uc740 \uc624\uac00\ub294 \uae38\uc5d0\ub9cc
     o.st = frStyle(slot, post ? await frLearn(env) : {}, log, !!w, Math.random);
-    o.t = await frWrite(env, f, slot, o.st, kst, rest, city, w, sent, why);
+    o.t = await frWrite(env, f, slot, o.st, kst, rest, city, w, sent, why, until);
     if (!o.t) o.why = why.slice(-3);                                        // \ubabb \uc37c\ub2e4 \u2014 \uc571\uc740 \uc870\uc6a9\ud788 \uc788\ub2e4\uac00 \uc870\uae08 \ub4a4 \ub2e4\uc2dc \ubb3b\ub294\ub2e4
     return J(o);
   } catch (e) {
@@ -2748,7 +2749,7 @@ async function friendChat(req, env, cors) {
       (rwx ? "\n[\uc0ac\uc2e4] " + rwx : "") +
       (hot.length ? "\n[\uc624\ub298 \ub9ce\uc774 \ubcf4\ub294 \uc18c\uc2dd \u2014 \uc0ac\uc2e4\uc774\ub2e4. \uc774 \ubaa9\ub85d\uc5d0 \uc788\ub294 \uac83\ub9cc \ub9d0\ud558\uace0 \ub367\ubd99\uc774\uc9c0 \ub9c8\ub77c]\n- " + hot.join("\n- ") : "") +
       FR_RULES + FR_CHAT_RULES + "\n\n\uc9c0\uae08\uae4c\uc9c0 \ub300\ud654:\n" + (hist || "(\ucc98\uc74c)") + "\n\uc0c1\ub300: " + text + "\n\n" + f + "\uc758 \ub2e4\uc74c \ub9d0 \ud55c \ubc88\ub9cc \ucd9c\ub825\ud55c\ub2e4(\uc774\ub984 \u00b7 \ub530\uc634\ud45c \uc5c6\uc774).";
-    let t = await frGen(env, prompt, { order: FR_GEM_LITE, tok: 600, max: 320, temp: 0.7 });
+    let t = await frGen(env, prompt, { order: FR_GEM_LITE, tok: 600, max: 320, temp: 0.7, ms: 10e3, until: Date.now() + 21e3 });
     if (t) t = t.replace(new RegExp("^" + f + "\\s*[:\uff1a]\\s*"), "");
     if (!t) return J({ ok: true, t: FR_LIMIT_MSG, fb: 1, lim: 1 });
     return J({ ok: true, t: t });
