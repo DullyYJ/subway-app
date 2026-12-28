@@ -491,15 +491,16 @@ async function geminiUsed24h(env) {
 }
 __name(geminiUsed24h, "geminiUsed24h");
 var GEMINI_TALK_BUDGET = 40;   // 소통방이 24시간에 쓸 수 있는 gemini-* 호출 수. 배포 뒤 실측: gemini-flash-lite-latest 가 따로 잡힌 한도로 응답(Gemma 는 이 키에서 쓰이지 않음) → 8회는 너무 빡빡해 소통방이 다시 멈출 수 있다. 모델별 429 는 다음 모델로 넘어간다
-async function gemFetch(env, ms, init, order, strict) {
+async function gemFetch(env, ms, init, order, strict, until) {          // until(선택) = 이 시각까지만 — 모델을 옮겨 가며 기다리다 앱이 먼저 끊지 않게
   let last = null, attempted = 0;
   const tried = [];
   for (const m of (strict && order ? order : gemOrder(order || GEM_MODELS))) {
     if ((_gemDownUntil[m] || 0) > Date.now()) continue;
+    if (until && until - Date.now() < 1500) break;
     attempted++;
     let r;
     try {
-      r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + env.GEMINI_KEY, ms, init);
+      r = await fetchT("https://generativelanguage.googleapis.com/v1beta/models/" + m + ":generateContent?key=" + env.GEMINI_KEY, until ? Math.min(ms, until - Date.now()) : ms, init);
     } catch (e) {
       _gemDownUntil[m] = Date.now() + 30e3;
       tried.push(m.replace("gemini-", "") + ":timeout");
@@ -2395,7 +2396,7 @@ async function frGen(env, prompt, opt) {
     opt = Object.assign({}, opt, { order: opt.order.concat(_gemLite.filter(function(m) { return opt.order.indexOf(m) < 0; })) });
   }
   try {
-    const r = await gemFetch(env, 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: opt.temp || 0.85, maxOutputTokens: opt.tok || 300 } }) }, opt.order || GEM_BULK_ORDER, !!opt.order);
+    const r = await gemFetch(env, opt.ms || 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: opt.temp || 0.85, maxOutputTokens: opt.tok || 300 } }) }, opt.order || GEM_BULK_ORDER, !!opt.order, opt.until);
     if (!r.ok) return "";
     const d = await r.json();
     let txt = "";
@@ -2614,7 +2615,7 @@ var FR_HOW = "\n- 둘만의 문자처럼 조용하고 따뜻한 해요체. 문�
   "\n- 쓰지 않는 말: '힘내', '화이팅', '다 잘될 거예요', '시간이 해결해 줘요', 남과 비교, 훈계, 왜 안 왔냐는 서운한 말, 뉴스 · 연예인, 이모지, 따옴표, '여러분' · '사용자'." +
   "\n- 실제로 만나거나 지하철을 탄 척하지 않는다.";
 /** 안부 한마디를 새로 쓴다 → 글 또는 "". */
-async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why) {
+async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why, until) {
   const care = st === "care", wx = care ? frWxLine(city, w) : "";
   const ok = [String(kst.getUTCHours()), String(kst.getUTCHours() % 12 || 12)];
   if (care) [w.temp, w.diff].forEach(function(n) { if (n != null) ok.push(String(Math.abs(n))); });
@@ -2630,7 +2631,7 @@ async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why) {
       "\n- 자기소개 · 인사말로 시작하지 않는다. 네 얘기는 하지 않는다(네가 뭘 했다 · 봤다 · 먹었다 금지) — 오직 그 사람 얘기만. 숫자는 아라비아 숫자로 쓴다." +
       "\n[이런 결로 — 낱말과 문장을 베끼지 말고 새 소재로]\n- " + FR_TONE[st].join("\n- ") +
       (sent.length ? "\n[요즘 이미 보낸 문자 — 소재와 첫마디를 겹치지 마라]\n- " + sent.map(function(x) { return city ? x.split(city.n).join("{곳}") : x; }).join("\n- ") : "") + "\n\n서로 다른 문자 여섯 개를 '1. ' 처럼 번호를 붙여 한 줄에 하나씩 쓴다. 그다음 까다로운 편집자가 되어, 진짜 친구가 보냈다고 믿을 만큼 자연스럽고 두 문장이 잘 이어지고 마음이 가는 순서로 번호를 셋 골라 마지막 줄에 '순위: 3,1,5' 처럼 쓴다.";
-    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1500, max: 1200, temp: 0.95 });
+    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1500, max: 1200, temp: 0.95, ms: 8e3, until: until });
     if (!raw) { why.push("ai:" + _gemLast.tried + " lite:" + _gemLite.join(",")); if (_gemLast.status !== 200) return ""; continue; }
     const L = raw.split("\n").filter(function(x) { return /^\s*\d+[.)]/.test(x); }), rk = ((raw.match(/순위\s*[:：]\s*([\d,\s]+)/) || [])[1] || "").match(/\d+/g) || [];
     for (const line of rk.map(function(n) { return L[n - 1]; }).filter(Boolean)) {
@@ -2659,7 +2660,7 @@ function frLeak(lock, h) {
   return h.some(function(y) { return y[0] && (y[1].match(/[가-힣]{2,}/g) || []).some(function(x) { return !okw.test(x) && lock.indexOf(x.slice(0, 2)) >= 0; }); });
 }
 /** 어제 대화에 고민이 있었으면 어떻게 됐는지 묻는 말 → { t 잠금 화면, c 대화 } · 물을 것이 없으면 { none } · AI 가 답하지 않으면 null. */
-async function frFollow(env, f, talk, kst, slot, why) {
+async function frFollow(env, f, talk, kst, slot, why, until) {
   const when = talk.d === 1 ? "어제" : talk.d === 2 ? "그저께" : "며칠 전";
   // 위험해 보이는 이야기는 '해결됐어요?'라고 묻지 않는다. 이 말만은 AI 에 맡기지 않고 정해 둔다.
   if (talk.h.some(function(y) { return y[0] && FR_CRISIS.test(y[1]); })) return { t: "오늘은 마음이 좀 어때요? 언제든 들을게요.", c: "오늘은 마음이 좀 어때요? " + when + " 들려준 이야기가 계속 마음에 남았어요. 천천히 말해도 돼요. 혼자 버티기 힘들면 109(24시간)에 전화해도 괜찮아요." };
@@ -2675,7 +2676,7 @@ async function frFollow(env, f, talk, kst, slot, why) {
     "\n5) lock: 잠금 화면에 뜰 말. 옆 사람이 볼 수 있으니 무슨 일인지 드러내지 않는다. 한두 문장 15~35자." +
     "\n[말투]" + FR_HOW + '\n\nJSON 하나만, 이 순서로 출력한다: {"topic":"","done":false,"time":"past","chat":"","lock":""}';
   for (let i = 0; i < 2; i++) {
-    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1200, max: 900, temp: 0.5 });
+    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1200, max: 900, temp: 0.5, ms: 8e3, until: until });
     if (!raw) { why.push("ai:" + _gemLast.tried); if (_gemLast.status !== 200) return null; continue; }
     let o = null;
     try { o = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); } catch (e) {}
@@ -2699,21 +2700,21 @@ async function friendHello(req, env, url, cors) {
     if (post) { try { b = await req.json() || {}; } catch (e) { b = {}; } }
     else b = { f: url.searchParams.get("f"), slot: url.searchParams.get("slot") };
     const f = frName(b.f) || NICKS[0], slot = /^(am|day|pm|night)$/.test(String(b.slot)) ? String(b.slot) : "day";
-    const kst = kstNow(), rest = isRestDay(kst) ? 1 : 0, why = [];
+    const kst = kstNow(), rest = isRestDay(kst) ? 1 : 0, why = [], until = Date.now() + 21e3;          // 앱은 25초까지 기다린다
     const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
     if (!(await bumpLimit(env, "frh:" + ip, Math.floor(Date.now() / 864e5), 300))) return J({ ok: false, error: "rate limited" }, 429);
     const log = frLog(b.log), talk = frTalkIn(b.talk), sent = (Array.isArray(b.sent) ? b.sent : []).slice(-8).map(function(x) { return String(x || "").replace(/\s+/g, " ").slice(0, 80); }).filter(Boolean);
     await frLearnAdd(env, log);
     const o = { ok: true, f: f, t: "", st: "", rest: rest };
     if (talk) {
-      const q = await frFollow(env, f, talk, kst, slot, why);
+      const q = await frFollow(env, f, talk, kst, slot, why, until);
       if (q) o.fu = 1;
       if (q && q.t) { o.t = q.t; o.c = q.c; o.st = "follow"; return J(o); }
     }
     if (rest && b.nd) return J(o);                                          // 쉬는 날의 알림은 지난 고민 묻기만
     const city = frCity(b.r), w = city && !rest && (slot === "am" || slot === "pm") ? await frCityWx(city) : null;          // 날씨 말은 오가는 길에만
     o.st = frStyle(slot, post ? await frLearn(env) : {}, log, !!w, Math.random);
-    o.t = await frWrite(env, f, slot, o.st, kst, rest, city, w, sent, why);
+    o.t = await frWrite(env, f, slot, o.st, kst, rest, city, w, sent, why, until);
     if (!o.t) o.why = why.slice(-3);                                        // 못 썼다 — 앱은 조용히 있다가 조금 뒤 다시 묻는다
     return J(o);
   } catch (e) {
@@ -2748,7 +2749,7 @@ async function friendChat(req, env, cors) {
       (rwx ? "\n[사실] " + rwx : "") +
       (hot.length ? "\n[오늘 많이 보는 소식 — 사실이다. 이 목록에 있는 것만 말하고 덧붙이지 마라]\n- " + hot.join("\n- ") : "") +
       FR_RULES + FR_CHAT_RULES + "\n\n지금까지 대화:\n" + (hist || "(처음)") + "\n상대: " + text + "\n\n" + f + "의 다음 말 한 번만 출력한다(이름 · 따옴표 없이).";
-    let t = await frGen(env, prompt, { order: FR_GEM_LITE, tok: 600, max: 320, temp: 0.7 });
+    let t = await frGen(env, prompt, { order: FR_GEM_LITE, tok: 600, max: 320, temp: 0.7, ms: 10e3, until: Date.now() + 21e3 });
     if (t) t = t.replace(new RegExp("^" + f + "\\s*[:：]\\s*"), "");
     if (!t) return J({ ok: true, t: FR_LIMIT_MSG, fb: 1, lim: 1 });
     return J({ ok: true, t: t });
