@@ -39,9 +39,32 @@ public final class FriendJvmTest {
         ok(FriendCore.cityNow("인천", nw - 3600000L, nw).equals("인천") && FriendCore.cityNow("인천", nw - 4 * 86400000L, nw).equals("") && FriendCore.cityNow("인천", 0, nw).equals(""), "사흘 넘게 묵은 위치는 쓰지 않는다");
         String lg = FriendCore.logAdd("", "am", "listen");
         ok(lg.equals("am,listen,0,0") && FriendCore.logOpen(lg).equals("am,listen,1,0") && FriendCore.logOpen(FriendCore.logOpen(lg)).equals("am,listen,1,0"), "누르면 한 번만 적는다");
-        String l2 = FriendCore.logAdd(FriendCore.logSent(FriendCore.logOpen(lg)), "pm", "care_mon3");
-        ok(l2.equals("am,listen,1,1;pm,care_mon3,0,0") && FriendCore.logSent(l2).equals("am,listen,1,1;pm,care_mon3,0,1") && FriendCore.logOpen(FriendCore.logSent(l2)).endsWith("care_mon3,0,1"), "이미 알린 줄은 바꾸지 않는다 " + l2);
-        ok(FriendCore.helloBody("챙", "pm", "인천", l2).equals("{\"f\":\"챙\",\"slot\":\"pm\",\"r\":\"인천\",\"log\":[[\"am\",\"listen\",1,0],[\"pm\",\"care_mon3\",0,1]]}"), "인사 본문 " + FriendCore.helloBody("챙", "pm", "인천", l2));
+        String l2 = FriendCore.logAdd(FriendCore.logSent(FriendCore.logOpen(lg)), "pm", "care");
+        ok(l2.equals("am,listen,1,1;pm,care,0,0") && FriendCore.logSent(l2).equals("am,listen,1,1;pm,care,0,1") && FriendCore.logOpen(FriendCore.logSent(l2)).endsWith("care,0,1"), "이미 알린 줄은 바꾸지 않는다 " + l2);
+        String hb = FriendCore.helloBody("챙", "pm", "인천", l2, true, "가\n나\"다", "{\"d\":1,\"h\":[]}");
+        ok(hb.equals("{\"f\":\"챙\",\"slot\":\"pm\",\"nd\":1,\"r\":\"인천\",\"log\":[[\"am\",\"listen\",1,0],[\"pm\",\"care\",0,1]],\"sent\":[\"가\",\"나\\\"다\"],\"talk\":{\"d\":1,\"h\":[]}}"), "인사 본문 " + hb);
+        ok(FriendCore.helloBody("챙", "am", null, null, false, null, null).equals("{\"f\":\"챙\",\"slot\":\"am\",\"r\":\"\",\"log\":[],\"sent\":[]}"), "처음 만난 인사 본문");
+        String sn = ""; for (int i = 0; i < 12; i++) sn = FriendCore.sentAdd(sn, "말\n" + i);
+        ok(sn.split("\n").length == 8 && sn.endsWith("말 11") && FriendCore.sentAdd(sn, " ").equals(sn), "요즘 받은 글 8개");
+        // 지난 고민 묻기 — 다음 날 저녁에 한 번(쉬는 날이어도) · 살펴본 대화는 다시 보내지 않는다
+        {
+            long fri = kst(2026, 12, 25, 21, 0), satE = kst(2026, 12, 26, 19, 0);
+            List<String[]> hh = new ArrayList<String[]>();
+            hh.add(new String[] { "1", "안녕", String.valueOf(kst(2026, 12, 20, 9, 0)) });
+            hh.add(new String[] { "0", "반가워요", String.valueOf(kst(2026, 12, 20, 9, 0)) });
+            hh.add(new String[] { "1", "내일 \"면접\"이라 떨려", String.valueOf(fri) });
+            hh.add(new String[] { "0", "떨리겠어요", String.valueOf(fri + 1000) });
+            long mk = kst(2026, 12, 20, 9, 0), mine = FriendCore.lastMine(hh, mk);
+            ok(mine == fri && FriendCore.lastMine(hh, fri) == 0 && FriendCore.lastMine(null, 0) == 0, "살펴보지 않은 마지막 내 말");
+            ok(!FriendCore.followDue(fri, kst(2026, 12, 25, 23, 50)) && FriendCore.followDue(fri, kst(2026, 12, 26, 0, 10)) && FriendCore.followDue(fri, kst(2026, 12, 28, 19, 0)) && !FriendCore.followDue(fri, kst(2026, 12, 29, 19, 0)) && !FriendCore.followDue(0, fri), "다음 날부터 사흘 안");
+            ok(FriendCore.followAt(fri, fri + 5000, "18:30") == satE && FriendCore.followAt(fri, satE, "18:30") == satE + 86400000L && FriendCore.followAt(fri, kst(2026, 12, 28, 19, 0), "18:30") == 0 && FriendCore.followAt(0, fri, "18:30") == 0 && FriendCore.followAt(fri, fri, "") == satE, "다음 날 저녁(토요일이어도)");
+            String tj = FriendCore.talkJson(hh, mk, satE);
+            ok(tj != null && tj.equals("{\"d\":1,\"h\":[[1,\"안녕\"],[0,\"반가워요\"],[1,\"내일 \\\"면접\\\"이라 떨려\"],[0,\"떨리겠어요\"]]}"), "보낼 대화 " + tj);
+            ok(FriendCore.talkJson(hh, fri, satE) == null, "살펴본 대화는 보내지 않는다");
+            for (int i = 0; i < 40; i++) hh.add(new String[] { i % 2 == 0 ? "1" : "0", "말" + i, String.valueOf(fri + 2000 + i) });
+            String t2 = FriendCore.talkJson(hh, mk, satE);
+            ok(t2.split("\\],\\[").length == FriendCore.FU_LINES && t2.contains("말39"), "최근 16줄만");
+        }
         for (int i = 0; i < 60; i++) l2 = FriendCore.logAdd(l2, "am", "ask");
         ok(l2.split(";").length == FriendCore.LOG_MAX && FriendCore.logAdd(l2, "am", "").equals(l2) && FriendCore.logAdd(null, "am", "a;b").equals(""), "최근 40개만");
         ok(FriendCore.NAMES.length == 8 && FriendCore.IDS.length == 8 && FriendCore.ABOUT.length == 8, "8명");
