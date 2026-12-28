@@ -11,7 +11,7 @@ const R = (...p) => fs.readFileSync(path.join(__dirname, '..', ...p), 'utf8');
 const w = R('workers', 'src', 'board-writer.js');
 const grab = (name) => { const i = w.indexOf('function ' + name + '('); const j = w.indexOf('\n}\n', i); return w.slice(i, j + 2); };
 ok(/var TALK_NICKS = LEGACY_AI_NICKS;/.test(w) && /nick: talkNick\(x\.n\)/.test(w) && /const personas = TALK_NICKS\.slice\(\)/.test(w) && /nick: rnd\(TALK_NICKS\)/.test(w), '실시간소통 · 반응은 예전 AI 이름 30개');
-ok((w.match(/ctxBlock\(kst, (?:w, wcat|rw, weatherCat\(rw\)|w, weatherCat\(w\)), true(?:, city && city\.n)?\)/g) || []).length === 5, '실시간소통 · 친구 · 게시판(s563) 프롬프트에는 캐릭터 규칙(FRIEND_RULE)을 넣지 않는다');
+ok((w.match(/ctxBlock\(kst, (?:w, wcat|rw, weatherCat\(rw\)|w, weatherCat\(w\)), true(?:, "상대가 있는 곳")?\)/g) || []).length === 5, '실시간소통 · 친구 · 게시판(s563) 프롬프트에는 캐릭터 규칙(FRIEND_RULE)을 넣지 않는다');
 const pv = {}; new Function('ctx', 'function isRestDay(k){var d=k.getUTCDay();return d===0||d===6;}' + grab('lineTalkPerHour') + 'ctx.f = lineTalkPerHour;')(pv);
 const at = (d, h) => new Date(Date.UTC(2026, 11, d, h, 10));
 ok(pv.f(at(23, 8)) === 100 && pv.f(at(23, 18)) === 100 && pv.f(at(23, 12)) === 60 && pv.f(at(23, 3)) === 2 && pv.f(at(26, 8)) === 40, '시간당 합계: 출퇴근 100 · 낮 60 · 새벽 2 · 주말 아침 40');
@@ -29,7 +29,7 @@ ok(!/INSERT[^"]*friend_chat|INSERT INTO friend_msgs/.test(w) && !/friendChat[\s\
 const per = w.match(/var FRIEND_PERSONA = \{[\s\S]*?\n\};/)[0];
 ['히푸', '챙', '둘숑', '두덩', '죽순', '러블', '뽀푸', '독슐'].forEach((n) => ok(per.indexOf('"' + n + '":') >= 0, '성격: ' + n));
 ok(/실제 사람인 척하지 마라/.test(w) && /자살예방상담전화 109/.test(w) && /이모지 · 이모티콘 기호는 쓰지 않는다/.test(w), '친구 규칙: 사람 행세 금지 · 위기 때 109 · 이모지 없음');
-ok(/rest = isRestDay\(kst\) \? 1 : 0/.test(w) && /frPick\(slot, st, band, kst, rest, log, dn \+ fi\)/.test(w), '인사: 쉬는 날 표시 · 날 · 칸 · 친구로 돌아가며 고른다');
+ok(/rest = isRestDay\(kst\) \? 1 : 0/.test(w) && /if \(rest && b\.nd\) return J\(o\);/.test(w), '인사: 쉬는 날 표시 · 날 · 쉬는 날 알림은 지난 고민 묻기만');
 ok(/사망\|숨져/.test(w) && /대통령\|국회/.test(w), '오늘 이슈: 사건 · 사고 · 정치 머리기사는 뺀다');
 
 // ── 엔진 ──
@@ -52,7 +52,7 @@ ok(/if \("call"\.equals\(a\) && "cc\.friend"\.equals\(v\)\) return new Effect\(E
 ok(/case ShellCore\.E_FRIEND: FriendActivity\.open\(this, null\); break;/.test(act) && /FriendNudge\.schedule\(this\);/.test(act), '앱: 화면 열기 · 앱을 열 때 먼저 말 걸기 다시 걸기');
 ok(/android:name="\.FriendActivity"[\s\S]{0,200}android:exported="false"/.test(man) && /android:name="\.FriendNudge"[\s\S]{0,300}com\.dullyyj\.subway\.FRIEND_NUDGE/.test(man), '매니페스트: 화면 · 알람 수신');
 ok(/K_HIST \+ FriendCore\.IDS\[i\]/.test(fa) && /\/friend\/chat/.test(fa) && !/BOARD_BASE \+ "\/friend\/log/.test(fa), '대화는 폰 저장소에만 · 답만 서버에서');
-ok(/FriendCore\.quiet\(open, now\)/.test(fn) && /optInt\("rest", 0\) == 1\) return;/.test(fn) && /CmCore\.morn\(st\), CmCore\.eve\(st\), CmCore\.days\(st\)/.test(fn) && /setAndAllowWhileIdle/.test(fn), '먼저 말 걸기: 3시간 안 열었으면 · 쉬는 날 · 출퇴근 시각 + 30분');
+ok(/FriendCore\.quiet\(open, now\)/.test(fn) && /optInt\("rest", 0\) == 1 && !"follow"\.equals/.test(fn) && /CmCore\.morn\(st\), CmCore\.eve\(st\), CmCore\.days\(st\)/.test(fn) && /setAndAllowWhileIdle/.test(fn), '먼저 말 걸기: 3시간 안 열었으면 · 쉬는 날 · 출퇴근 시각 + 30분');
 ok(/FriendNudge\.schedule\(c\);/.test(R('native', 'shell', 'CommuteAlarm.java')), '출퇴근 시각을 바꾸면 따라간다');
 ok(!/import\s+android\.|HttpURLConnection|System\.currentTimeMillis|SystemClock|Random|java\.io\.File/.test(fc), 'FriendCore 는 순수 계산');
 ok(!/[\u2600-\u27BF]|[\uD83C-\uD83E][\uDC00-\uDFFF]/.test(fa + fn + fc), '앱 글자에 그림말 없음');

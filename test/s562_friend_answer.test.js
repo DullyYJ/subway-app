@@ -30,7 +30,7 @@ t("지역 날씨를 물으면 그 지역 실제 예보를 사실로", () => {
   assert.ok(/const rwx = await frRegionWx\(text, city\)/.test(src) && /"\\n\[사실\] " \+ rwx/.test(src));
 });
 t("답이 잘리지 않게(320자 · 600토큰)", () => { assert.ok(/tok: 600, max: 320/.test(src) && /slice\(0, max \|\| 160\)/.test(src)); });
-t("먼저 거는 말(s585)은 AI 를 부르지 않는다", () => { const a = src.indexOf("async function friendHello("); assert.ok(a > 0 && !/frGen|friendHot/.test(src.slice(a, src.indexOf("__name(friendHello", a)))); });
+t("먼저 거는 말(s585)도 가장 낮은 모델만", () => { const a = src.indexOf("async function frWrite("), b = src.indexOf("async function friendChat("), x = src.slice(a, b); assert.ok((x.match(/frGen\(/g) || []).length === 2 && (x.match(/order: FR_GEM_LITE/g) || []).length === 2 && !/friendHot/.test(x)); });
 t("감싼 사본에도 들어갔다", () => { assert.ok(g.indexOf("FR_CHAT_RULES") >= 0 && g.indexOf("frRegionWx") >= 0); });
 console.log("\n" + ok + " 통과 / " + bad + " 실패");
 process.exit(bad ? 1 : 0);
