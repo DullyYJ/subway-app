@@ -450,7 +450,7 @@ var _gemDownUntil = {};
 var _gemLast = { status: 0, model: "", tried: "" };
 var _gemUse = {};          // 이 실행에서 성공 호출한 모델별 횟수(끝나면 bw_diag 'gemuse' 로 기록 → 하루 예산 계산)
 var _gemExtra = [];        // ListModels 로 찾은 추가 모델
-var _gemDiscAt = 0;
+var _gemDiscAt = 0, _gemLite = [];
 function gemOrder(base) {
   const out = base.slice();
   _gemExtra.forEach((m) => { if (out.indexOf(m) < 0) out.push(m); });
@@ -466,6 +466,7 @@ async function gemDiscover(env) {
     const d = await r.json();
     const names = (d.models || []).filter((m) => (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0).map((m) => String(m.name || "").replace(/^models\//, ""));
     const usable = names.filter((n) => /^(gemini-[\d.]+-flash(-lite)?|gemini-flash(-lite)?-latest|gemma-3-(27b|12b|4b)-it)$/.test(n));
+    _gemLite = names.filter((n) => /^gemini-[\d.]+-flash-lite(-preview[\w-]*)?$/.test(n)).sort().reverse().concat(names.filter((n) => /^gemma-[\w.-]+-it$/.test(n)).sort().reverse()).slice(0, 8);          // s585: 친구 말 · 대화의 예비 모델(가장 낮은 급만)
     usable.forEach((n) => { if (GEM_MODELS.indexOf(n) < 0 && _gemExtra.indexOf(n) < 0) _gemExtra.push(n); });
     await bwDiag(env, "gemmodels", { n: names.length, use: usable.join(",").slice(0, 400) });
   } catch (e) { await bwDiag(env, "gemmodels", { err: String((e && e.message) || e).slice(0, 80) }); }
@@ -2389,6 +2390,10 @@ var FR_LIMIT_MSG = "오늘 대화 한도가 끝났어요. 내일 다시 이야�
 async function frGen(env, prompt, opt) {
   if (!env.GEMINI_KEY) return "";
   opt = opt || {};
+  if (opt.order) {                                                          // s585: 이 키에서 실제로 되는 가장 낮은 급 모델을 뒤에 붙인다(적어 둔 이름은 대부분 404 — flash-lite-latest 하나가 막히면 모두 멈췄다)
+    if (!_gemDiscAt) await gemDiscover(env);
+    opt = Object.assign({}, opt, { order: opt.order.concat(_gemLite.filter(function(m) { return opt.order.indexOf(m) < 0; })) });
+  }
   try {
     const r = await gemFetch(env, 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: opt.temp || 0.85, maxOutputTokens: opt.tok || 300 } }) }, opt.order || GEM_BULK_ORDER, !!opt.order);
     if (!r.ok) return "";
@@ -2466,13 +2471,6 @@ function frNear(t, list) {
   return list.some(function(x) { const b = n(x); for (let i = 0; i + 8 <= b.length; i++) if (a.indexOf(b.slice(i, i + 8)) >= 0) return true; return false; });
 }
 var FR_WHEN = { am: "출근길 — 지하철 · 버스를 타고 가는 중일 때", day: "한낮", pm: "퇴근길 — 집에 가는 중일 때", night: "잠들기 전 밤" };
-// 매번 다른 말이 나오게 소재를 몇 개씩 뽑아 준다.
-var FR_STUFF = {
-  am: "알람|이불|이어폰|커피 첫 모금|가방끈|엘리베이터 거울|신발끈|창가 자리|손잡이|하품|아침 공기|주머니 속 손|첫 곡".split("|"),
-  day: "물 한 잔|기지개|점심 메뉴|창밖 구름|의자|키보드 소리|햇빛 한 칸|산책 다섯 걸음|간식|책상 위 컵|졸음|어깨".split("|"),
-  pm: "현관 불빛|신발 벗는 순간|저녁 냄새|편의점 불빛|창문에 비친 얼굴|따뜻한 물|이어폰 속 노래|무거운 가방|집 앞 골목|소파|굳은 어깨|삼킨 말|엘리베이터 숫자".split("|"),
-  night: "베개|스탠드 불빛|창밖 불 꺼진 집들|발끝|내일 알람|숨소리|이불 끝|못다 한 말|조용한 냉장고 소리|달".split("|")
-};
 // 시 · 군(광역시 · 세종 · 제주는 하나로) → 날씨를 물을 자리. 이름은 앱 FriendCore.cityOf 가 만드는 꼴("인천" · "경기 수원").
 var FR_CITY = (function() {
   const o = { "서울": [37.57, 126.98], "인천": [37.49, 126.68], "부산": [35.18, 129.08], "대구": [35.87, 128.6], "광주": [35.16, 126.85], "대전": [36.35, 127.38], "울산": [35.54, 129.31], "세종": [36.5, 127.27], "제주": [33.45, 126.55] };
@@ -2518,7 +2516,7 @@ function frTemp(t) { return t < 0 ? "영하 " + -t : String(t); }
 function frWxLine(city, w) {
   if (!city || !w) return "";
   const a = [frEunNeun(city.n) + " 지금 " + frTemp(w.temp) + "도, " + skyWord(w)];
-  if (w.feel != null && Math.abs(w.feel - w.temp) >= 3) a.push("몸으로 느끼기엔 " + frTemp(w.feel) + "도");
+  if (w.feel != null && w.temp <= 10 && w.feel <= w.temp - 3) a.push("바람 때문에 더 춥게 느껴진다");
   if (w.diff != null && Math.abs(w.diff) >= 4) a.push("어제 이맘때보다 " + Math.abs(w.diff) + "도 " + (w.diff < 0 ? "낮다" : "높다"));
   const c = weatherCat(w);
   if (c !== "rain" && c !== "snow" && w.wet >= 60) a.push("몇 시간 안에 " + (w.temp <= 1 ? "눈이" : "비가") + " 올 것 같다");
@@ -2541,7 +2539,7 @@ function frHelloBad(t, o) {
   const nums = s.match(/\d+/g) || [];
   if (nums.some(function(n) { return (o.ok || []).indexOf(n) < 0; })) return "지어낸 숫자";
   if (/\d+ ?도/.test(s) && !o.city) return "날씨 모름";
-  if (o.city && new RegExp("영하 ?\\d").test(s) !== (/\d ?도/.test(s) && o.temp < 0 && new RegExp("(^|\\D)" + -o.temp + " ?도").test(s))) return "영하";
+  if (o.care && (/영하/.test(s) ? o.temp >= 0 : o.temp < 0 && new RegExp("(^|\\D)" + -o.temp + " ?도").test(s))) return "영하";
   if (!o.long && /서울/.test(s) && (!o.city || o.city !== "서울")) return "서울";
   if (o.care && s.indexOf(o.city) < 0) return "지역 이름 없음";
   if (!/(요|죠|까)[.?!~]*$/.test(s)) return "해요체";
@@ -2597,7 +2595,6 @@ function frStyle(slot, learn, log, hasWx, rnd) {
   return best;
 }
 function frEunNeun(n) { const c = n.charCodeAt(n.length - 1); return n + (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0 ? "은" : "는"); }
-function frPickN(a, n) { const b = a.slice(), o = []; while (o.length < n && b.length) o.push(b.splice(Math.floor(Math.random() * b.length), 1)[0]); return o; }
 /** 지금 형편 — 시각 · 요일 · 내일 · 한 해의 때. */
 function frNow(kst, slot, rest) {
   const h = kst.getUTCHours(), m = kst.getUTCMinutes(), md = (kst.getUTCMonth() + 1) * 100 + kst.getUTCDate(), d = kst.getUTCDay(), tr = isRestDay(dayShift(kst, 1));
@@ -2614,22 +2611,23 @@ var FR_HOW = "\n- 둘만의 문자처럼 조용하고 따뜻한 해요체. 문�
 async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why) {
   const care = st === "care", wx = care ? frWxLine(city, w) : "";
   const ok = [String(kst.getUTCHours()), String(kst.getUTCHours() % 12 || 12)];
-  if (care) [w.temp, w.feel, w.diff].forEach(function(n) { if (n != null) ok.push(String(Math.abs(n))); });
+  if (care) [w.temp, w.diff].forEach(function(n) { if (n != null) ok.push(String(Math.abs(n))); });
   const base = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이고, 단 한 사람만 돌보는 다정한 위로 비서다. 그 사람 휴대폰에 네가 먼저 문자 한 통을 보낸다.\n[지금] " + frNow(kst, slot, rest) + " 계절: " + seasonText(dayInfo(kst).md) +
     (wx ? "\n[지금 날씨 — 사실. 지역 이름을 꼭 넣고, 숫자는 이대로만] " + wx : "\n날씨 · 기온 · 지역 이름은 쓰지 마라.");
   const tone = [].concat.apply([], Object.keys(FR_TONE).map(function(k) { return FR_TONE[k]; }));
   for (let i = 0; i < 2; i++) {
     const p = base + "\n[이번 문자의 방향] " + FR_DIR[st] +
-      (care ? "" : "\n[소재로 써도 되는 것 — 어울리는 하나만] " + frPickN(FR_STUFF[slot], 3).join(", ")) +
-      "\n[쓰는 법]\n- 딱 두 문장, 합쳐 25~48자. 첫 문장은 20자 안쪽 — 잠금 화면에서 그 한 줄만 보고도 '내 얘기네' 하고 눌러 보고 싶게." +
-      "\n- 친한 사람이 실제로 보낼 법한 쉬운 말. 소리 내어 읽어 어색하거나, 앞뒤가 이어지지 않거나, 뜻이 모호하면 실패다." +
+      "\n[쓰는 법]\n- 딱 두 문장, 합쳐 22~46자. 첫 문장은 20자 안쪽 — 잠금 화면에서 그 한 줄만 보고도 '내 얘기네' 하고 눌러 보고 싶게." +
+      "\n- 친한 친구가 실제로 카톡으로 보낼 법한 쉬운 말. 시처럼 꾸미지 마라. 비유 · 은유 · 멋 부린 표현 금지. 한 번 읽고 바로 뜻이 와야 한다." +
+      "\n- 지금 시각에 맞는 말만 한다(저녁에 '출근' · '내일 아침', 아침에 '오늘 하루 수고했어요'는 틀린 말)." +
       "\n- 두 번째 문장은 첫 문장을 받아 주는 말이어야 한다. '짧게만 말해도 다 들어줄게요' 같은 뻔한 마무리는 쓰지 않는다." + FR_HOW +
       "\n- 자기소개 · 인사말로 시작하지 않는다. 네가 동물이라는 티(대나무 · 땅굴 · 날개 등)도 내지 않는다. 숫자는 아라비아 숫자로 쓴다." +
       "\n[이런 결로 — 낱말과 문장을 베끼지 말고 새 소재로]\n- " + FR_TONE[st].join("\n- ") +
-      (sent.length ? "\n[요즘 이미 보낸 문자 — 소재와 첫마디를 겹치지 마라]\n- " + sent.join("\n- ") : "") + "\n\n서로 소재가 다른 문자 다섯 개를 한 줄에 하나씩, 번호 없이 출력한다. 가장 마음에 드는 것을 맨 위에.";
-    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1200, max: 900, temp: 0.9 });
-    if (!raw) { why.push("ai:" + _gemLast.tried); if (_gemLast.status !== 200) return ""; continue; }
-    for (const line of raw.split("\n")) {
+      (sent.length ? "\n[요즘 이미 보낸 문자 — 소재와 첫마디를 겹치지 마라]\n- " + sent.join("\n- ") : "") + "\n\n서로 다른 문자 여섯 개를 '1. ' 처럼 번호를 붙여 한 줄에 하나씩 쓴다. 그다음 까다로운 편집자가 되어, 진짜 친구가 보냈다고 믿을 만큼 자연스럽고 두 문장이 잘 이어지고 마음이 가는 순서로 번호를 셋 골라 마지막 줄에 '순위: 3,1,5' 처럼 쓴다.";
+    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1500, max: 1200, temp: 0.95 });
+    if (!raw) { why.push("ai:" + _gemLast.tried + " lite:" + _gemLite.join(",")); if (_gemLast.status !== 200) return ""; continue; }
+    const L = raw.split("\n").filter(function(x) { return /^\s*\d+[.)]/.test(x); }), rk = ((raw.match(/순위\s*[:：]\s*([\d,\s]+)/) || [])[1] || "").match(/\d+/g) || [];
+    for (const line of rk.map(function(n) { return L[n - 1]; }).filter(Boolean)) {
       const t = line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^["'“”]+|["'“”]+$/g, "").replace(/\s+/g, " ").trim();
       if (!t) continue;
       const bad = frHelloBad(t, { ok: ok, care: care, city: care ? city.n : "", temp: care ? w.temp : 0 }) || (frNear(t, tone.concat(sent)) ? "되풀이" : "") || ctxReject(t, kst, care ? w : null);
