@@ -322,7 +322,7 @@ public final class FriendCore {
     }
     /** 마지막 위치를 안 지 사흘 안이면 저장해 둔 시 · 군 이름, 아니면 "". locAt = 마지막 위치를 안 시각(ms). */
     public static String cityNow(String saved, long locAt, long now) { return saved == null || locAt <= 0 || now - locAt > CITY_MS ? "" : saved.trim(); }
-    // 알림 기록 "칸,말투,눌렀나,알렸나;…"(최근 40개 · 말투 = 서버가 준 "praise3" 같은 이름) — 어떤 말투를 누르는지 배우고, 받은 글을 또 받지 않는 데 쓴다.
+    // 알림 기록 "칸,말투,눌렀나,알렸나;…"(최근 40개 · 글 내용은 적지 않는다) — 어떤 말투를 누르는지 배우는 데만 쓴다.
     public static String logAdd(String raw, String slot, String style) {
         if (style == null || !style.matches("[a-z0-9_]{2,14}")) return raw == null ? "" : raw;
         String[] a = raw == null || raw.length() == 0 ? new String[0] : raw.split(";");
@@ -347,9 +347,63 @@ public final class FriendCore {
         }
         return b.append(']').toString();
     }
-    /** POST /friend/hello 본문. */
-    public static String helloBody(String name, String slot, String city, String log) {
-        return "{\"f\":" + ShellCore.q(name) + ",\"slot\":" + ShellCore.q(slot) + ",\"r\":" + ShellCore.q(city == null ? "" : city) + ",\"log\":" + logJson(log) + "}";
+    /** POST /friend/hello 본문. nudge = 알림(먼저 말 걸기) · sent = 요즘 받은 글("\n" 으로 이음) · talk = talkJson(없으면 null). */
+    public static String helloBody(String name, String slot, String city, String log, boolean nudge, String sent, String talk) {
+        StringBuilder s = new StringBuilder("[");
+        if (sent != null) for (String x : sent.split("\n")) if (x.trim().length() > 0) { if (s.length() > 1) s.append(','); s.append(ShellCore.q(x.trim())); }
+        return "{\"f\":" + ShellCore.q(name) + ",\"slot\":" + ShellCore.q(slot) + (nudge ? ",\"nd\":1" : "") + ",\"r\":" + ShellCore.q(city == null ? "" : city) + ",\"log\":" + logJson(log)
+            + ",\"sent\":" + s.append(']') + (talk == null || talk.length() == 0 ? "" : ",\"talk\":" + talk) + "}";
+    }
+    /** 요즘 받은 글 8개를 폰에 둔다(같은 말을 또 하지 않게). */
+    public static String sentAdd(String raw, String t) {
+        String x = t == null ? "" : t.replace('\n', ' ').trim();
+        if (x.length() == 0) return raw == null ? "" : raw;
+        String[] a = raw == null || raw.length() == 0 ? new String[0] : raw.split("\n");
+        StringBuilder b = new StringBuilder();
+        for (int i = Math.max(0, a.length - 7); i < a.length; i++) b.append(a[i]).append('\n');
+        return b.append(x).toString();
+    }
+    // ── 지난 고민 묻기(YJ 2026-12-28 "사용자가 고민상담을 하면 다음날에 잘 해결됐는지 딱 한 번만 물어봐 줘") ──
+    //   친구마다 '여기까지 살펴봤다'(K_FU + id = 그때 마지막 내 말의 시각)를 폰에 적어, 같은 대화는 한 번만 살펴보고 한 번만 묻는다.
+    //   무엇이 고민인지 · 물을 만한지는 서버(Gemini)가 판단한다. 어제 ~ 사흘 전 대화만 본다.
+    public static final String K_SENT = "fr_sent", K_FU = "fr_fu_";
+    public static final int FU_DAYS = 3, FU_LINES = 16;
+    static long dayOf(long ms) { return Math.floorDiv(ms + KST_MS, DAY_MS); }
+    static long tsOf(String[] r) { try { return r == null || r.length < 3 ? 0L : Long.parseLong(r[2]); } catch (NumberFormatException e) { return 0L; } }
+    /** 이 친구와의 대화에서 아직 살펴보지 않은 마지막 내 말의 시각(없으면 0). */
+    public static long lastMine(List<String[]> hist, long mark) {
+        long t = 0;
+        if (hist != null) for (String[] r : hist) if (r != null && r.length > 2 && "1".equals(r[0])) { long x = tsOf(r); if (x > mark && x > t) t = x; }
+        return t;
+    }
+    /** 오늘 저녁에 물어볼 대화인가: 마지막 내 말이 어제 ~ 사흘 전. */
+    public static boolean followDue(long lastMine, long now) { long d = dayOf(now) - dayOf(lastMine); return lastMine > 0 && d >= 1 && d <= FU_DAYS; }
+    /** 서버에 보낼 어제 대화: 살펴보지 않은 첫 내 말(바로 앞 두 줄 포함)부터 최근 16줄. 없으면 null. */
+    public static String talkJson(List<String[]> hist, long mark, long now) {
+        long last = lastMine(hist, mark);
+        if (last <= 0) return null;
+        int from = 0;
+        while (from < hist.size() && !("1".equals(hist.get(from)[0]) && tsOf(hist.get(from)) > mark)) from++;
+        from = Math.max(Math.max(0, from - 2), hist.size() - FU_LINES);
+        StringBuilder b = new StringBuilder("{\"d\":").append(Math.max(1, dayOf(now) - dayOf(last))).append(",\"h\":[");
+        boolean first = true;
+        for (int i = from; i < hist.size(); i++) {
+            String[] r = hist.get(i);
+            if (r == null || r.length < 2) continue;
+            String t = r[1].length() > 160 ? r[1].substring(0, 160) : r[1];
+            if (!first) b.append(',');
+            first = false;
+            b.append('[').append("1".equals(r[0]) ? 1 : 0).append(',').append(ShellCore.q(t)).append(']');
+        }
+        return b.append("]}").toString();
+    }
+    /** 지난 고민을 물을 저녁 시각(쉬는 날에도): 마지막 내 말 다음 날부터 사흘 안, 퇴근 시각 + 30분(모르면 19:00). 없으면 0. */
+    public static long followAt(long lastMine, long now, String eve) {
+        if (lastMine <= 0) return 0L;
+        int m = minutes(eve);
+        long mm = ((m < 0 ? 18 * 60 + 30 : m) + AFTER_MIN) * 60000L;
+        for (int d = 1; d <= FU_DAYS; d++) { long t = (dayOf(lastMine) + d) * DAY_MS - KST_MS + mm; if (t > now + 60000L) return t; }
+        return 0L;
     }
     /** POST /friend/chat 본문. hist = { 나(1)/친구(0), 말 } 최근 줄들. */
     public static String chatBody(String dev, String name, List<String[]> hist, String text) { return chatBody(dev, name, hist, text, ""); }

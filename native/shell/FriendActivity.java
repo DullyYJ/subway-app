@@ -335,7 +335,8 @@ public final class FriendActivity extends Activity {
     }
 
     // ───────────── 대화 ─────────────
-    private List<String[]> hist(int i) {
+    private List<String[]> hist(int i) { return hist(store, i); }
+    static List<String[]> hist(ShellCore.Store store, int i) {
         List<String[]> out = new ArrayList<String[]>();
         try {
             JSONArray a = new JSONArray(store.get(FriendCore.K_HIST + FriendCore.IDS[i], "[]"));
@@ -375,7 +376,7 @@ public final class FriendActivity extends Activity {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/friend/hello", FriendCore.helloBody(FriendCore.NAMES[i], FriendCore.slotOf(System.currentTimeMillis()), city(store), ""), 20000);
+                    NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/friend/hello", FriendCore.helloBody(FriendCore.NAMES[i], FriendCore.slotOf(System.currentTimeMillis()), city(store), "", false, "", null), 25000);
                     if (r.status != 200 || r.body == null) return;
                     JSONObject o = new JSONObject(r.body);
                     final String t = o.optString("t", "").trim();
@@ -436,6 +437,7 @@ public final class FriendActivity extends Activity {
         List<String[]> h = new ArrayList<String[]>(before);
         h.add(new String[] { "1", s, String.valueOf(System.currentTimeMillis()) });
         save(i, h);
+        FriendNudge.schedule(this);                                                     // 고민을 털어놓았으면 내일 저녁에 한 번 물어볼 수 있게(쉬는 날이어도)
         input.setText("");
         busy = true;
         sendBtn.setAlpha(0.5f);
