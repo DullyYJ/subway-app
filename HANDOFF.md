@@ -5091,3 +5091,10 @@ YJ: "빠진것도 해줘" (s553 에서 빠진 두 가지)
 - 안내(ride-standby/ride-eta = RideStandbyJ/RideEtaJ): nodes.tt(시각표) · xm(환승 걸음 초) · lb(화면 글자 +1분: 계획은 도착 = 출발 35초 앞). 승차가 적히는 순간 rsBoardPin 이 탄 열차를 정하고 rsReplan 으로 계획을 옮긴다(passes.dep = 시각표 출발 — 승차역 시각은 늘 이 값). rsTtStill(4분 뒤에도 역 → 못 탐, 다음 열차) · rsTtFix(뒤 역 통과로 다른 열차 판정) · rsShowHold(1분 40초 안은 시각표 그대로 · 늦으면 위치 지연 30초 빼고 민다). 서울 실시간 답은 tb:1 요청이면 시각표 ms + 실제 lv.
 - 역 누르기: 칸 tp(nd.time) → POST /ride/trainpick(카드 tpick) → 확정 전 r.dp[탭][구간]=ms, 안내 중 act 'pick:<노드>:<ms>'(rsPickTrain · st.nxt pk · st.nxq). 꾹 누르기(lp · lq)는 그대로. 앱은 r.tp=1 을 보낸다(옛 앱에는 tp · lb 를 안 준다).
 - 시험: test/s584_subway_tt.test.js(하루 따라가기 + 자바 = JS), test/sim/s584_sub_day.js · s584_xfer_day.js.
+
+## s585 (2026-12-28) — 길동무 친구 먼저 말 걸기: 위로 비서 문구 · 이용자 지역 날씨 · 눌림 학습
+- YJ: "서울 말고 사용자의 위치기반으로 말해줘 · 저런 소식 말고 시간에 따라 감성을 자극하는 문구로 전용 위로 비서 느낌 · 사람들이 어떻게 하면 클릭하고 앱을 켤지 데이터를 기반으로 학습해서 적용".
+- 서버(board-writer) POST /friend/hello { f, slot, r, log } → { ok, f, t, st, rest }. 글은 직접 쓴 묶음(FR_LINES · FR_DAYS 요일·연말 · FR_REST · FR_CARE 날씨) — flash-lite 에 시켜 봤으나 어색하고 무료 한도에 자주 걸려 쓰지 않는다. 뉴스 없음. 줄 번호가 '받은 글' 표시라 지우거나 순서를 바꾸지 말고 뒤에 더한다.
+- 말투 6가지(listen · praise · ease · scene · ask · care)를 friend_learn(칸:말투별 보냄 · 누름 합계)로 톰슨 표본 뽑기. 방금 받은 말투는 쉬고, 최근 40번 안에 받은 글은 또 보내지 않는다. 예전 앱(GET)은 날씨 없이 같은 묶음에서 돌아가며.
+- 위치: 앱이 화면을 쓰는 동안 이미 묻던 동 이름 답(coord2regioncode)에서 시 · 군 이름만 저장(fr_city)해 보낸다. 알림을 만들 때 새 위치를 찾지 않는다(백그라운드 위치 없음) · 좌표 · 구 · 동은 보내지 않는다. 사흘 묵으면 쓰지 않는다. 1:1 대화(/friend/chat)의 날씨도 같은 r — 모르면 서울로 짐작하지 않는다.
+- 앱: FriendNudge 알림에 친구 얼굴(setLargeIcon) · 눌렀는지 폰 기록(fr_nlog)을 다음 번 요청에 실어 보낸다(누구인지 · 글 내용 없음). 시험: test/s585_friend_care.test.js(글 규칙 · 석 달 받아 보기).
