@@ -5092,9 +5092,9 @@ YJ: "빠진것도 해줘" (s553 에서 빠진 두 가지)
 - 역 누르기: 칸 tp(nd.time) → POST /ride/trainpick(카드 tpick) → 확정 전 r.dp[탭][구간]=ms, 안내 중 act 'pick:<노드>:<ms>'(rsPickTrain · st.nxt pk · st.nxq). 꾹 누르기(lp · lq)는 그대로. 앱은 r.tp=1 을 보낸다(옛 앱에는 tp · lb 를 안 준다).
 - 시험: test/s584_subway_tt.test.js(하루 따라가기 + 자바 = JS), test/sim/s584_sub_day.js · s584_xfer_day.js.
 
-## s585 (2026-12-28) — 길동무 친구 먼저 말 걸기: 위로 비서 문구 · 이용자 지역 날씨 · 눌림 학습
-- YJ: "서울 말고 사용자의 위치기반으로 말해줘 · 저런 소식 말고 시간에 따라 감성을 자극하는 문구로 전용 위로 비서 느낌 · 사람들이 어떻게 하면 클릭하고 앱을 켤지 데이터를 기반으로 학습해서 적용".
-- 서버(board-writer) POST /friend/hello { f, slot, r, log } → { ok, f, t, st, rest }. 글은 직접 쓴 묶음(FR_LINES · FR_DAYS 요일·연말 · FR_REST · FR_CARE 날씨) — flash-lite 에 시켜 봤으나 어색하고 무료 한도에 자주 걸려 쓰지 않는다. 뉴스 없음. 줄 번호가 '받은 글' 표시라 지우거나 순서를 바꾸지 말고 뒤에 더한다.
-- 말투 6가지(listen · praise · ease · scene · ask · care)를 friend_learn(칸:말투별 보냄 · 누름 합계)로 톰슨 표본 뽑기. 방금 받은 말투는 쉬고, 최근 40번 안에 받은 글은 또 보내지 않는다. 예전 앱(GET)은 날씨 없이 같은 묶음에서 돌아가며.
-- 위치: 앱이 화면을 쓰는 동안 이미 묻던 동 이름 답(coord2regioncode)에서 시 · 군 이름만 저장(fr_city)해 보낸다. 알림을 만들 때 새 위치를 찾지 않는다(백그라운드 위치 없음) · 좌표 · 구 · 동은 보내지 않는다. 사흘 묵으면 쓰지 않는다. 1:1 대화(/friend/chat)의 날씨도 같은 r — 모르면 서울로 짐작하지 않는다.
-- 앱: FriendNudge 알림에 친구 얼굴(setLargeIcon) · 눌렀는지 폰 기록(fr_nlog)을 다음 번 요청에 실어 보낸다(누구인지 · 글 내용 없음). 시험: test/s585_friend_care.test.js(글 규칙 · 석 달 받아 보기).
+## s585 (2026-12-28) — 길동무 친구 먼저 말 걸기: 그때그때 쓰는 위로 · 이용자 지역 날씨 · 어제 고민 한 번 묻기 · 눌림 학습
+- YJ: "서울 말고 사용자의 위치기반으로 · 전용 위로 비서 느낌 · 클릭하고 앱을 켤지 학습해서" → "미리 써두지 말고 재미나이 api 활용해서 그때그때 시간, 상황에 따라 작성 · 고민상담을 하면 다음날에 잘 해결됐는지 딱 한 번만 물어봐줘".
+- 서버(board-writer) POST /friend/hello { f, slot, nd, r, log, sent, talk } → { t, c, st, rest, fu }. frWrite: 시각 · 요일 · 내일 휴일 · 연말 · 시군 날씨(어제와 비교 · 곧 비)를 주고 여섯 개 쓰게 한 뒤 스스로 순위를 매겨 고른다. frHelloBad 가 거르고(뉴스 · 상처 주는 위로 · 죄책감 · 지어낸 숫자 · 반말) 못 쓰면 t="" (앱이 10분 뒤 두 번까지 다시). 담아 두는 글은 없다.
+- 고민 묻기 frFollow: 앱이 다음 날(~사흘) 저녁, 살펴보지 않은 대화 최근 16줄을 보내면 topic · done · time 을 판단해 한 번만 묻는다. t = 잠금 화면(무슨 일인지 드러내지 않음 — frLeak) · c = 대화 화면. fu=1 이면 폰이 fr_fu_<친구> 에 적고 다시 보내지 않는다. 위험한 이야기(FR_CRISIS)는 AI 없이 정해 둔 말 + 109. 서버에 대화를 남기지 않는다. 쉬는 날에도 이 알림만은 온다(followAt).
+- Gemini: maxOutputTokens 가 작으면(160) 빈 답이 온다. 이 키는 gemini-flash-lite-latest 만 되고 2.5-flash-lite · gemma-3 은 404 → ListModels 로 찾은 flash-lite · gemma 를 예비로 붙인다(_gemLite). 429 는 분당 한도면 40초만 쉰다(전에는 20분).
+- 말투 6가지 학습(friend_learn, 톰슨 표본) · 위치는 시 · 군 이름만(fr_city, 앱을 쓰는 동안 알아 둔 것) — Gemini 에는 이름도 주지 않고 {곳} 자리표로 쓰게 한 뒤 서버가 채운다 · 백그라운드 위치 없음 · 알림에 친구 얼굴. 시험: test/s585_friend_care.test.js.
