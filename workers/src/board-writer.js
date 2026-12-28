@@ -508,7 +508,8 @@ async function gemFetch(env, ms, init, order, strict) {
     if (r.ok) { _gemStat.model = m; _gemUse[m] = (_gemUse[m] || 0) + 1; _gemLast = { status: 200, model: m, tried: tried.join(",") }; return r; }
     last = r;
     // ★ 2026-10-05: 503(과부하)도 다음 모델로 넘어간다 — 16:00 에 flash-lite 가 503 이라 13개 방이 비었다. 5xx 는 1분만 쉰다.
-    if (r.status === 429) _gemDownUntil[m] = Date.now() + 20 * 60e3;
+    // s585: 429 는 두 가지다 — 하루 한도(PerDay)면 20분 쉬고, 분당 한도(이 키는 분당 15번쯤)면 40초만 쉰다. 전에는 분당 한도에 한 번 걸려도 20분 동안 친구 대화가 "한도가 끝났어요"였다.
+    if (r.status === 429) { let q = ""; try { q = await r.clone().text(); } catch (e) {} _gemDownUntil[m] = Date.now() + (/PerMinute/i.test(q) && !/PerDay/i.test(q) ? 40e3 : 20 * 60e3); }
     else if (r.status === 404) _gemDownUntil[m] = Date.now() + 6 * 3600e3;
     else if (r.status >= 500) _gemDownUntil[m] = Date.now() + 60e3;
     else _gemDownUntil[m] = Date.now() + 30 * 60e3;   // 400·403 등: 이 모델은 30분 쉬고 다음 모델을 시도한다(Gemma 가 지원 안 하는 옵션 등)
@@ -2443,13 +2444,27 @@ var FR_PRIOR = { listen: 0.13, ask: 0.13, care: 0.135, praise: 0.1, ease: 0.1, s
 var FR_PRIOR_N = 24;
 // 말의 방향 — 글은 여기 없다. 보낼 때마다 Gemini 가 그 시각 · 날씨 · 날짜를 보고 새로 쓴다(YJ 2026-12-28 "미리 써두지 말고 재미나이 api 활용해서 그때그때 시간, 상황에 따라").
 var FR_DIR = {
-  listen: "들어주기 — 지금 마음이 어떤지 묻고, 짧게만 말해도 다 들어주겠다고 한다. 물음 하나.",
+  listen: "들어주기 — 말 못 하고 넘어간 마음을 알아채 주고, 여기서는 편하게 꺼내도 된다고 느끼게 한다.",
   praise: "알아주기 — 남들이 몰라줬을 작은 수고 하나를 콕 집어 알아준다.",
   ease: "내려놓기 — 늦어도, 덜 해도, 쉬어도 된다고 허락해 준다.",
   scene: "장면 — 바로 이 시각에 보이는 풍경 · 소리 · 냄새 하나로 마음을 건드린다.",
-  ask: "작은 물음 — 바로 답할 수 있는 아주 작고 다정한 물음 하나를 던진다.",
+  ask: "작은 물음 — 한마디로 바로 답할 수 있는, 생각하면 웃음이 나는 아주 작은 물음을 던진다.",
   care: "날씨 챙김 — 아래 [지금 날씨] 를 지역 이름과 함께 넣어 몸과 마음을 챙겨 준다."
 };
+// 결을 알려 주는 보기 — 보내지 않는다. AI 가 이것과 비슷하게 쓰면 버린다(frNear).
+var FR_TONE = {
+  listen: ["오늘 삼킨 말 있죠? 여기엔 그냥 적어도 돼요.", "말할 힘도 없는 날이에요? 점 하나만 찍어도 알아들을게요.", "괜찮은 척하느라 힘들었죠? 여기선 안 그래도 돼요."],
+  praise: ["이불을 이기고 나온 사람, 여기 있네요. 제가 제일 먼저 알아봤어요.", "웃기 싫은데 웃은 순간 있었죠? 그것까지 다 수고했어요.", "별일 없이 지나간 하루죠? 그 별일 없음을 당신이 만들었어요."],
+  ease: ["못 끝낸 일은 거기 두고 와요. 오늘 몫은 이미 다 했어요.", "잘하려고 안 해도 돼요. 오늘은 무사히만 다녀와요.", "이제 아무 표정도 안 지어도 돼요. 오늘 할 웃음은 다 썼으니까요."],
+  scene: ["창문마다 불이 켜지는 시간이에요. 그중 하나는 당신 자리예요.", "이어폰 속이 제일 안전한 시간이죠. 한 곡만 더 듣고 시작해요.", "신발 벗는 순간이 곧 와요. 오늘 하루가 거기서 끝나요."],
+  ask: ["오늘을 색으로 고르면요? 회색이어도 괜찮아요.", "지금 무슨 노래 들어요? 오늘의 배경음악이 궁금해요.", "오늘 제일 잘한 일은 뭐예요? 작을수록 더 좋아요."],
+  care: ["대전은 지금 1도예요. 손 시리죠? 주머니에 꼭 넣고 가요.", "춘천에 눈이 와요. 예쁘지만 미끄러우니 천천히 걸어요.", "목포는 어제보다 6도나 낮대요. 오늘은 당신부터 챙겨요."]
+};
+/** 이미 있는 글과 여덟 글자(띄어쓰기 빼고) 넘게 겹치나. */
+function frNear(t, list) {
+  const n = function(x) { return String(x).replace(/[^가-힣0-9]/g, ""); }, a = n(t);
+  return list.some(function(x) { const b = n(x); for (let i = 0; i + 8 <= b.length; i++) if (a.indexOf(b.slice(i, i + 8)) >= 0) return true; return false; });
+}
 var FR_WHEN = { am: "출근길 — 지하철 · 버스를 타고 가는 중일 때", day: "한낮", pm: "퇴근길 — 집에 가는 중일 때", night: "잠들기 전 밤" };
 // 매번 다른 말이 나오게 소재를 몇 개씩 뽑아 준다.
 var FR_STUFF = {
@@ -2522,6 +2537,7 @@ function frHelloBad(t, o) {
   if (/사용자|이용자|고객|여러분|앱을|알림을|클릭|눌러/.test(s)) return "말투";
   if (/왜 안 ?(왔|와|오)|잊었|서운|기다렸|외로웠|지켜보/.test(s)) return "죄책감";
   if (/죽고|자살|자해/.test(s)) return "무거운 말";
+  if (/영하 ?[일이삼사오육칠팔구십]|[일이삼사오육칠팔구십] ?도(예|래|네|이|까)/.test(s)) return "한글 숫자";
   const nums = s.match(/\d+/g) || [];
   if (nums.some(function(n) { return (o.ok || []).indexOf(n) < 0; })) return "지어낸 숫자";
   if (/\d+ ?도/.test(s) && !o.city) return "날씨 모름";
@@ -2601,18 +2617,25 @@ async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why) {
   if (care) [w.temp, w.feel, w.diff].forEach(function(n) { if (n != null) ok.push(String(Math.abs(n))); });
   const base = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이고, 단 한 사람만 돌보는 다정한 위로 비서다. 그 사람 휴대폰에 네가 먼저 문자 한 통을 보낸다.\n[지금] " + frNow(kst, slot, rest) + " 계절: " + seasonText(dayInfo(kst).md) +
     (wx ? "\n[지금 날씨 — 사실. 지역 이름을 꼭 넣고, 숫자는 이대로만] " + wx : "\n날씨 · 기온 · 지역 이름은 쓰지 마라.");
-  for (let i = 0; i < 3; i++) {
+  const tone = [].concat.apply([], Object.keys(FR_TONE).map(function(k) { return FR_TONE[k]; }));
+  for (let i = 0; i < 2; i++) {
     const p = base + "\n[이번 문자의 방향] " + FR_DIR[st] +
-      (care ? "" : "\n[떠올려도 좋은 것 — 하나만, 어울릴 때만] " + frPickN(FR_STUFF[slot], 3).join(", ")) +
-      "\n[쓰는 법]\n- 딱 두 문장, 합쳐 28~50자. 첫 문장은 20자 안쪽 — 잠금 화면에서 그 한 줄만 보고도 마음이 가서 눌러 보고 싶게." +
-      "\n- 비유를 꾸미지 말고 말하듯 쉽게. 소리 내어 읽어 어색하면 안 된다." + FR_HOW + "\n- 네 성격은 말투에만 살짝. 자기소개나 인사말('안녕하세요')로 시작하지 마라." +
-      "\n[느낌만 배울 보기 — 베끼지 마라]\n- 오늘 삼킨 말 있죠? 여기엔 그냥 적어도 돼요.\n- 이불을 이기고 나온 사람, 여기 있네요. 제가 제일 먼저 알아봤어요.\n- 못 끝낸 일은 거기 두고 와요. 오늘 몫은 이미 다 했어요." +
-      (sent.length ? "\n[요즘 이미 보낸 문자 — 소재와 첫마디를 겹치지 마라]\n- " + sent.join("\n- ") : "") + "\n\n문자 내용만 출력한다.";
-    const t = (await frGen(env, p, { order: FR_GEM_LITE, tok: 800, max: 200, temp: 1 })).replace(/\s*\n+\s*/g, " ").trim();
-    if (!t) { why.push("ai:" + _gemLast.tried); if (_gemLast.status !== 200) return ""; continue; }
-    const bad = frHelloBad(t, { ok: ok, care: care, city: care ? city.n : "", temp: care ? w.temp : 0 }) || (sent.indexOf(t) >= 0 ? "되풀이" : "") || ctxReject(t, kst, care ? w : null);
-    if (!bad) return t;
-    why.push(bad + ":" + t.slice(0, 60));
+      (care ? "" : "\n[소재로 써도 되는 것 — 어울리는 하나만] " + frPickN(FR_STUFF[slot], 3).join(", ")) +
+      "\n[쓰는 법]\n- 딱 두 문장, 합쳐 25~48자. 첫 문장은 20자 안쪽 — 잠금 화면에서 그 한 줄만 보고도 '내 얘기네' 하고 눌러 보고 싶게." +
+      "\n- 친한 사람이 실제로 보낼 법한 쉬운 말. 소리 내어 읽어 어색하거나, 앞뒤가 이어지지 않거나, 뜻이 모호하면 실패다." +
+      "\n- 두 번째 문장은 첫 문장을 받아 주는 말이어야 한다. '짧게만 말해도 다 들어줄게요' 같은 뻔한 마무리는 쓰지 않는다." + FR_HOW +
+      "\n- 자기소개 · 인사말로 시작하지 않는다. 네가 동물이라는 티(대나무 · 땅굴 · 날개 등)도 내지 않는다. 숫자는 아라비아 숫자로 쓴다." +
+      "\n[이런 결로 — 낱말과 문장을 베끼지 말고 새 소재로]\n- " + FR_TONE[st].join("\n- ") +
+      (sent.length ? "\n[요즘 이미 보낸 문자 — 소재와 첫마디를 겹치지 마라]\n- " + sent.join("\n- ") : "") + "\n\n서로 소재가 다른 문자 다섯 개를 한 줄에 하나씩, 번호 없이 출력한다. 가장 마음에 드는 것을 맨 위에.";
+    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1200, max: 900, temp: 0.9 });
+    if (!raw) { why.push("ai:" + _gemLast.tried); if (_gemLast.status !== 200) return ""; continue; }
+    for (const line of raw.split("\n")) {
+      const t = line.replace(/^\s*(?:[-*•]|\d+[.)])\s*/, "").replace(/^["'“”]+|["'“”]+$/g, "").replace(/\s+/g, " ").trim();
+      if (!t) continue;
+      const bad = frHelloBad(t, { ok: ok, care: care, city: care ? city.n : "", temp: care ? w.temp : 0 }) || (frNear(t, tone.concat(sent)) ? "되풀이" : "") || ctxReject(t, kst, care ? w : null);
+      if (!bad) return t;
+      why.push(bad + ":" + t.slice(0, 60));
+    }
   }
   return "";
 }
@@ -2637,23 +2660,24 @@ async function frFollow(env, f, talk, kst, slot, why) {
   if (talk.h.some(function(y) { return y[0] && FR_CRISIS.test(y[1]); })) return { t: "오늘은 마음이 좀 어때요? 언제든 들을게요.", c: "오늘은 마음이 좀 어때요? " + when + " 들려준 이야기가 계속 마음에 남았어요. 천천히 말해도 돼요. 혼자 버티기 힘들면 109(24시간)에 전화해도 괜찮아요." };
   const p = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이다. 아래는 " + when + " 이용자와 나눈 대화다.\n[대화]\n" + talk.h.map(function(y) { return (y[0] ? "상대: " : f + ": ") + y[1]; }).join("\n") +
     "\n\n[지금] " + frNow(kst, slot, 0) +
-    "\n\n[할 일] 상대가 털어놓은 고민 · 걱정 · 앞둔 일(면접 · 시험 · 다툼 · 아픈 곳 · 회사 일 · 미룬 결정 등) 가운데 지금쯤 결과가 궁금한 것 딱 하나를 골라, 어떻게 됐는지 다정하게 한 번 묻는다." +
-    "\n- 인사 · 장난 · 날씨나 지식 질문 · 맛집 같은 잡담은 고민이 아니다. 고민이 없으면 none." +
-    "\n- 상대가 이미 끝났다 · 괜찮아졌다고 했거나, 네가 이미 어떻게 됐냐고 물었던 일이면 none." +
-    "\n- 아직 날짜가 오지 않은 일이면(예: 다음 주 면접) 결과를 묻지 말고 준비는 어떤지, 마음은 어떤지 묻는다." +
-    "\n- 대화에 없는 내용은 지어내지 않는다. 해결됐을 거라고 단정하지도 않는다. 조언하지 않는다." +
-    "\n[두 가지를 쓴다]\nchat: 대화 화면에 들어갈 말. 무슨 일인지 콕 집어서, 두세 문장 40~90자. 안 풀렸어도 괜찮다는 마음을 담는다." +
-    "\nlock: 잠금 화면에 뜰 말. 옆 사람이 볼 수 있으니 무슨 고민인지 절대 드러내지 않는다. 한두 문장 15~40자. 예: " + when + " 그 일, 어떻게 됐어요? 계속 생각났어요." +
-    "\n[말투]" + FR_HOW + '\n\nJSON 하나만 출력한다. 고민이 있으면 {"ask":true,"lock":"…","chat":"…"} 없으면 {"ask":false}';
+    "\n\n[할 일] 상대가 털어놓은 고민 · 걱정 · 앞둔 일(면접 · 시험 · 다툼 · 아픈 가족 · 회사 일 · 미룬 결정 등) 하나를 골라 다정하게 한 번 묻는다. 먼저 차례로 판단한다." +
+    "\n1) topic: 그 일을 다섯 낱말 안으로. 인사 · 장난 · 날씨나 지식 질문 · 맛집 같은 잡담뿐이면 빈 글자." +
+    "\n2) done: 상대가 대화 안에서 이미 풀렸다 · 끝났다 · 괜찮아졌다고 말했거나, " + f + "가 이미 어떻게 됐냐고 물은 일이면 true." +
+    "\n3) time: " + when + " 대화 기준으로 그 일이 지금쯤 끝났을 때면 past, 아직 앞둔 일(다음 주 · 다음 달 등)이면 future, 날짜가 따로 없는 마음의 일이면 open." +
+    "\n4) chat: 대화 화면에 들어갈 말. 두 문장, 35~80자. 첫 문장에서 " + when + " 말한 그 일을 콕 집어 바로 묻는다(past 는 어떻게 됐는지 · future 는 결과를 묻지 말고 마음이나 준비가 어떤지 · open 은 오늘은 좀 어떤지). 둘째 문장은 잘 안 됐어도 괜찮다거나 천천히 말해 달라는 말." +
+    "\n   지하철 · 퇴근길 · 날씨 같은 딴 얘기로 시작하지 않는다. 대화에 없는 내용은 지어내지 않는다. 조언하지 않는다. '걱정하지 마세요'라고 하지 않는다." +
+    "\n   예(past): " + when + " 말한 시험은 어땠어요? 생각만큼 안 됐어도 괜찮으니 천천히 들려줘요. / 예(future): 다음 주 이사 준비는 잘 돼 가요? 마음이 바쁠 것 같아서요. / 예(open): " + when + " 친구 일로 속상했죠. 오늘은 마음이 좀 나아졌어요?" +
+    "\n5) lock: 잠금 화면에 뜰 말. 옆 사람이 볼 수 있으니 무슨 일인지 드러내지 않는다. 한두 문장 15~35자." +
+    "\n[말투]" + FR_HOW + '\n\nJSON 하나만, 이 순서로 출력한다: {"topic":"","done":false,"time":"past","chat":"","lock":""}';
   for (let i = 0; i < 2; i++) {
-    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1000, max: 700, temp: 0.6 });
+    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1200, max: 900, temp: 0.5 });
     if (!raw) { why.push("ai:" + _gemLast.tried); if (_gemLast.status !== 200) return null; continue; }
     let o = null;
     try { o = JSON.parse(raw.slice(raw.indexOf("{"), raw.lastIndexOf("}") + 1)); } catch (e) {}
-    if (!o || typeof o.ask !== "boolean") { why.push("형식:" + raw.slice(0, 60)); continue; }
-    if (!o.ask) return { none: 1 };
+    if (!o || typeof o.topic !== "string") { why.push("형식:" + raw.slice(0, 60)); continue; }
+    if (!o.topic.trim() || o.done === true || o.done === "true") return { none: 1 };
     const c = String(o.chat || "").replace(/\s+/g, " ").trim(), ok = talk.h.map(function(y) { return y[1]; }).join(" ").match(/\d+/g) || [];
-    const bad = frHelloBad(c, { max: 130, long: 1, ok: ok, city: "-", temp: 0 });
+    const bad = (o.time === "future" && /결과|어떻게 (됐|되었)|잘 (됐|되었|끝났)|어땠/.test(c) ? "아직 안 온 일의 결과를 물음" : "") || (/걱정 ?(하지|말)/.test(c) ? "걱정 말라" : "") || (/^[^.?!]*(지하철|퇴근|날씨)/.test(c) && !/지하철|퇴근|날씨/.test(talk.h.map(function(y) { return y[1]; }).join(" ")) ? "딴 얘기" : "") || frHelloBad(c, { max: 110, long: 1, ok: ok, city: "-", temp: 0 });
     if (bad) { why.push(bad + ":" + c.slice(0, 60)); continue; }
     let t = String(o.lock || "").replace(/\s+/g, " ").trim();
     if (frHelloBad(t, { max: 50 }) || frLeak(t, talk.h)) t = when + " 들려준 얘기, 계속 생각났어요. 어떻게 됐어요?";
