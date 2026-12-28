@@ -741,7 +741,7 @@ function skyWord(w) {
 }
 __name(skyWord, "skyWord");
 var DAY_RULES = "규칙: ① 요일·휴일을 정확히. 쉬는 날(주말·공휴일)에는 '출근길·등교·회사·수업·월요병' 같은 말을 오늘의 일상으로 쓰지 마라(휴일 출근·특근·알바를 일부러 말하는 경우만 가능). ② 내일이 쉬는 날이면 '내일 출근·내일 월요일·월요병' 금지, 내일이 평일이면 '내일도 쉼' 금지. 월요일이어도 공휴일이면 월요일 출근 얘기 금지. ③ 계절·기온에 안 맞는 소재 금지(가을에 장마·빙수·한겨울 패딩 같은 것). ④ 비·눈이 안 오면 비·눈 얘기 금지, 비가 오면 '날씨 좋다' 금지. ⑤ 오늘이 평일 공휴일이면 '주말' 대신 '휴일·공휴일'이라고 말한다.";
-function ctxBlock(kst, w, wcat, noFriend) {
+function ctxBlock(kst, w, wcat, noFriend, place) {
   const c = dayCtx(kst), t = c.t, tm = c.tm;
   const dn = function(x) { return x.m + "월 " + x.d + "일 " + DOW_KO[x.dow] + "요일"; };
   const kindOf = function(x) { return x.hol ? (x.dow >= 1 && x.dow <= 5 ? x.hol + "이라 평일이지만 쉬는 날(출근·등교 없음)" : x.hol + "(쉬는 날)") : x.dow === 0 || x.dow === 6 ? "주말(쉬는 날)" : "평일(출근·등교하는 날)"; };
@@ -749,7 +749,7 @@ function ctxBlock(kst, w, wcat, noFriend) {
   const tomo = "내일: " + DOW_KO[tm.dow] + "요일 — " + kindOf(tm);
   const nw = c.nw ? "다음 출근·등교일: " + (c.nw.after === 1 ? "내일" : c.nw.after + "일 뒤") + " " + DOW_KO[c.nw.dow] + "요일" : "";
   const up = c.hols.length ? "가까운 공휴일: " + c.hols.slice(0, 2).map(function(h) { return h.m + "/" + h.d + "(" + DOW_KO[h.dow] + ") " + h.hol + " — " + h.after + "일 뒤"; }).join(", ") : "";
-  const wx = w ? "서울 현재 " + w.temp + "도(" + tempWord(w.temp) + "), 하늘: " + skyWord(w) : "날씨 정보 없음(날씨 얘기는 하지 마라)";
+  const wx = w ? (place || "서울") + " 현재 " + w.temp + "도(" + tempWord(w.temp) + "), 하늘: " + skyWord(w) : "날씨 정보 없음(날씨 얘기는 하지 마라)";
   return "\n[날짜·계절·날씨 — 사실이다. 이와 어긋나는 말은 쓰지 마라]\n" + [today, tomo, nw, up, "계절: " + seasonText(t.md), wx].filter(Boolean).join("\n") + "\n" + DAY_RULES + (noFriend ? "" : FRIEND_RULE);
 }
 __name(ctxBlock, "ctxBlock");
@@ -2322,8 +2322,7 @@ async function pollHandle(req, env, url, cors) {
 //   "사용자가 먼저 안들어 올때나 말을 거는 수준 · 출퇴근 시간 +30분에 먼저 대화를 거는거야 · 날씨나 당일 핫한 이슈 및 안부"):
 //   · POST /friend/chat { dev, f, h:[[나=1/친구=0, 말], …최근 12줄], t } → { ok, t, left } — 그 친구의 성격 · 말투로 한 번 답한다.
 //     대화 내용은 서버에 남기지 않는다(앱이 폰에만 둔다). 하루 횟수만 기기 키의 해시로 센다(FR_DAY_MAX · IP 는 FR_IP_MAX).
-//   · GET /friend/hello?f=&slot=am|day|pm|night → { ok, f, t, rest } — 날씨 · 오늘 가벼운 이슈 · 안부 한마디. 날 · 친구 · 칸마다 한 번만 만들어 모두 같이 쓴다.
-//     rest=1 이면 쉬는 날(출퇴근 먼저 말 걸기는 건너뛴다).
+//   · GET · POST /friend/hello → 친구가 먼저 거는 말(s585 에서 다시 만듦 — 아래 friendHello 설명). rest=1 이면 쉬는 날(출퇴근 먼저 말 걸기는 건너뛴다).
 var FR_DAY_MAX = 40, FR_IP_MAX = 150;
 var FRIEND_PERSONA = {
   "히푸": "아기 하마. 머리에 데이지를 꽂고 다니는 깔끔이. 꽃과 깨끗한 걸 좋아하고 신발 모으기가 취미라 자주 갈아 신는다. 상냥하고 차분한 말투.",
@@ -2405,9 +2404,9 @@ __name(frGen, "frGen");
 var FR_REGIONS = [["서울", 37.57, 126.98], ["인천", 37.46, 126.71], ["수원", 37.26, 127.03], ["경기", 37.27, 127.01], ["춘천", 37.88, 127.73], ["강릉", 37.75, 128.88], ["강원", 37.88, 127.73], ["대전", 36.35, 127.38], ["세종", 36.48, 127.29], ["청주", 36.64, 127.49], ["충북", 36.64, 127.49], ["천안", 36.81, 127.15], ["충남", 36.66, 126.67], ["전주", 35.82, 127.15], ["전북", 35.82, 127.15], ["광주", 35.16, 126.85], ["목포", 34.81, 126.39], ["여수", 34.76, 127.66], ["전남", 34.82, 126.46], ["대구", 35.87, 128.6], ["포항", 36.02, 129.34], ["안동", 36.57, 128.73], ["경북", 36.57, 128.73], ["부산", 35.18, 129.08], ["울산", 35.54, 129.31], ["창원", 35.23, 128.68], ["경남", 35.23, 128.68], ["서귀포", 33.25, 126.56], ["제주", 33.5, 126.53], ["독도", 37.24, 131.87], ["울릉", 37.48, 130.9], ["검단", 37.6, 126.66], ["김포", 37.62, 126.72], ["고양", 37.66, 126.83], ["일산", 37.66, 126.77], ["파주", 37.76, 126.78], ["의정부", 37.74, 127.05], ["성남", 37.42, 127.13], ["용인", 37.24, 127.18], ["평택", 36.99, 127.11]];
 var _frWx = {};
 var WX_CODE = function(c) { return c === 0 ? "맑음" : c <= 3 ? "구름" : c <= 48 ? "안개" : c <= 67 ? "비" : c <= 77 ? "눈" : c <= 82 ? "소나기" : c <= 86 ? "눈" : "뇌우"; };
-async function frRegionWx(text) {
+async function frRegionWx(text, city) {
   if (!/날씨|기온|비\s*(와|오|내)|눈\s*(와|오|내)|추워|추운|더워|더운|우산|몇\s*도|미세먼지/.test(text)) return "";
-  const hit = FR_REGIONS.find(function(r) { return text.indexOf(r[0]) >= 0; });
+  const hit = FR_REGIONS.find(function(r) { return text.indexOf(r[0]) >= 0; }) || (city ? [city.n, city.la, city.lo] : null);          // s585: 지역을 말하지 않았으면 이용자가 있는 시 · 군
   if (!hit) return "";
   const c = _frWx[hit[0]];
   if (c && Date.now() - c.at < 30 * 60e3) return c.v;
@@ -2427,35 +2426,244 @@ async function frRegionWx(text) {
 __name(frRegionWx, "frRegionWx");
 // 1:1 대화 전용 규칙 — 묻는 말에 먼저 제대로 답한다(출퇴근 이야기로 돌리지 않는다).
 var FR_CHAT_RULES = "\n[대화 규칙 — 위 규칙보다 이것을 먼저 따른다]\nA. 상대가 묻거나 말한 것에 먼저 정확하게 답한다. 질문이면 핵심 답을 첫 문장에 바로 말한다. 일반 상식 · 개념 · 방법 · 추천 · 고민 상담 · 잡담 모두 성실하게 답한다.\nB. 확실하지 않거나 모르는 사실(실시간 정보 등)은 지어내지 말고 모른다고 솔직하게 말한다. 아래 [사실] 에 있는 정보는 그대로 써서 답한다.\nC. 답과 상관없는 출퇴근 · 날씨 · 응원 이야기로 말을 돌리지 마라. 묻지 않았으면 날씨 이야기는 하지 않는다. 덧붙이는 말은 짧은 한마디까지만.\nD. 질문에 답할 때는 2~5문장, 250자 안쪽까지 써도 된다. 가벼운 인사 · 잡담이면 1~2문장.\nE. 네 성격 · 말투는 유지하되, 답의 정확함이 먼저다.";
-var FR_SLOTS = { am: "출근 시간이 지나 지하철 · 버스를 타고 가고 있을 아침", day: "낮", pm: "퇴근 시간이 지나 집에 가는 중일 저녁", night: "밤" };
+var FR_SLOTS = { am: "출근길 아침 — 지하철 · 버스를 타고 가고 있을 때", day: "한낮 — 하루의 한가운데", pm: "퇴근길 저녁 — 집에 가고 있을 때", night: "늦은 밤 — 하루를 닫는 때" };
+// ══ s585 (YJ 2026-12-28 "서울 말고 사용자의 위치기반으로 · 저런 소식 말고 시간에 따라 사람의 감성을 자극하는 문구 · 사용자를 위한 전용 위로 비서 느낌 ·
+//   사람들이 어떻게 하면 클릭하고 앱을 켤지 데이터를 기반으로 학습해서 적용") ══
+//   POST /friend/hello { f, slot, r, log } → { ok, f, t, st, rest }     (예전 앱은 GET ?f=&slot= — 위치를 모르니 날씨 없이 같은 새 말투)
+//     r   = 시 · 군 이름만("인천" · "경기 수원"). 좌표 · 구 · 동 이름은 오지 않는다. 글은 {곳} · {기온} 자리표로 담아 두고 보낼 때 채운다.
+//     log = 이 폰이 받은 알림의 [칸, 말투, 눌렀나(0/1), 처음 알리나(0/1)] 최근 몇 개. 누구인지는 없다. 처음 알리는 것만 칸 · 말투별 합계에 더한다(friend_learn).
+//   말투 고르기(frStyle): 칸 · 말투별 [보낸 수 · 누른 수]로 톰슨 표본 뽑기 + 이 사람이 방금 받은 말투는 쉬게 한다.
+//     시작값 근거 — 질문형은 평서문보다 열람 +30%(Pushwoosh), 행동 · 위치 맞춤은 +37%(Airship), 같은 말투를 되풀이하면 효과가 준다(Duolingo KDD 2020 의 쉬는 밴딧).
+//   글 규칙: 첫 문장 25자 안(안드로이드 잠금 화면 한 줄) · 두 문장 · 뉴스 없음 · 상처 주는 위로("더 힘든 사람도 많다" · "시간이 해결해 준다" — 임상우울증학회 2025, 1,195명) 금지.
+var FR_STYLES = {
+  listen: "들어주기 — 오늘 마음을 묻고, 짧게만 적어도 다 들어주겠다고 한다. 질문이 하나 들어간다.",
+  praise: "알아주기 — 남들이 몰라준 작은 수고(일어난 것 · 버틴 것 · 참은 것)를 콕 집어 알아준다.",
+  ease: "내려놓기 — 조금 늦어도, 덜 해도, 쉬어도 괜찮다고 허락해 준다.",
+  scene: "장면 — 이 시간에만 보이는 풍경 · 소리 · 냄새 하나로 마음을 건드린다.",
+  ask: "작은 질문 — 바로 답할 수 있는 아주 작고 다정한 질문 하나를 던진다.",
+  care: "날씨 챙김 — {곳}의 지금 날씨를 핑계로 몸과 마음을 챙겨 준다."
+};
+var FR_PRIOR = { listen: 0.13, ask: 0.13, care: 0.135, praise: 0.1, ease: 0.1, scene: 0.1 };
+var FR_PRIOR_N = 24;
+// 직접 쓴 글 — AI 가 따라 배울 보기이자, AI 가 답하지 못했을 때 나가는 말.
+var FR_LINES = {
+  am: {
+    listen: ["출근길, 지금 마음은 어때요? 한 글자만 적어도 알아들을게요.", "오늘 아침 기분은 몇 점이에요? 낮아도 괜찮으니 살짝 알려 줘요.", "가기 싫은 아침이죠? 그 마음, 저한테 내려놓고 가요."],
+    praise: ["오늘도 일어난 거, 대단해요. 제일 어려운 일을 벌써 해냈어요.", "이불을 이기고 나온 사람, 여기 있네요. 제가 제일 먼저 알아봤어요.", "아무도 몰라도 저는 알아요. 오늘도 묵묵히 집을 나선 거요."],
+    ease: ["오늘은 70점만 해도 충분해요. 나머지는 내일의 몫으로 둬요.", "내릴 때까지는 그냥 쉬어요. 하루는 아직 시작도 안 했으니까요.", "서두르지 않아도 돼요. 오늘도 당신 속도로 가면 돼요."],
+    scene: ["고개 한 번만 들어볼래요? 오늘 아침 하늘은 오늘만 볼 수 있어요.", "다들 말없이 흔들리는 시간이네요. 그 사이에 당신 편도 하나 있어요.", "커피 냄새가 제일 반가운 시간이에요. 첫 모금은 천천히 마셔요."],
+    ask: ["지금 무슨 노래 들어요? 오늘 아침의 배경음악이 궁금해요.", "퇴근하고 뭐 먹고 싶어요? 그 생각 하나 챙겨서 가요.", "오늘 나를 위해 하나만 한다면요? 아주 작은 걸로 골라 봐요."]
+  },
+  day: {
+    listen: ["지금, 숨은 쉬고 있어요? 잠깐 여기 와서 투덜대도 돼요.", "오전에 속상한 일 있었어요? 점심보다 먼저 들어줄게요.", "괜찮은 척하느라 힘들었죠? 여기선 안 그래도 돼요."],
+    praise: ["벌써 하루의 반을 건너왔어요. 그 반을 해낸 건 당신이에요.", "오늘 참은 말, 하나쯤 있죠? 그거 참느라 애썼어요.", "티 안 나는 일을 또 해냈네요. 저는 다 보고 있었어요."],
+    ease: ["5분만 아무것도 하지 마요. 그 5분은 제가 지켜 줄게요.", "다 잘하지 않아도 돼요. 오늘 하나만 끝내도 충분해요.", "잠깐 멈춰도 뒤처지지 않아요. 물 한 잔 마시고 와요."],
+    scene: ["햇빛이 책상까지 오는 시간이에요. 잠깐 손등에 올려 봐요.", "나른해지는 시간이 왔네요. 기지개 한 번, 같이 켜요.", "하루가 천천히 기울고 있어요. 조금만 더 가면 저녁이에요."],
+    ask: ["점심, 맛있는 거 먹었어요? 메뉴 이름만 알려 줘도 좋아요.", "지금 제일 가고 싶은 곳은요? 마음만 먼저 다녀와요.", "오늘 웃은 적 있어요? 아직이면 제가 한번 해볼게요."]
+  },
+  pm: {
+    listen: ["오늘 하루, 어땠어요? 좋은 일도 속상한 일도 다 들어줄게요.", "오늘 삼킨 말 있죠? 여기엔 그냥 적어도 돼요.", "말할 힘도 없는 날이에요? 점 하나만 찍어도 알아들을게요."],
+    praise: ["오늘도 수고했어요. 티 안 나게 애쓴 거, 저는 알아요.", "오늘을 끝까지 버텨 냈네요. 집까지는 제가 같이 갈게요.", "누가 칭찬 안 해 줬죠? 그럼 제가 할게요. 참 잘했어요."],
+    ease: ["못 끝낸 일은 거기 두고 와요. 오늘 몫은 이미 다 했어요.", "오늘 저녁은 대충이어도 돼요. 쉬는 데 이유는 필요 없어요.", "집에 가면 먼저 누워도 돼요. 나머지는 조금 이따 해요."],
+    scene: ["창문마다 불이 켜지는 시간이에요. 그중 하나는 당신 자리예요.", "집에 가까워질수록 어깨가 내려가죠. 오늘 짐이 꽤 무거웠나 봐요.", "문 여는 소리가 제일 듣기 좋은 시간이에요. 조금만 더 가요."],
+    ask: ["오늘 제일 잘한 일은 뭐예요? 작을수록 더 좋아요.", "집에 가면 제일 먼저 뭐 해요? 저는 그 얘기가 궁금해요.", "오늘의 나에게 한마디 한다면요? 저도 이어서 해 줄게요."]
+  },
+  night: {
+    listen: ["잠이 안 와요? 생각이 많은 밤엔 저한테 조금 덜어 놔요.", "아직 마음에 걸리는 일 있어요? 적어 두고 자요. 제가 들고 있을게요.", "오늘 아무한테도 못 한 말 있죠? 지금 해도 돼요."],
+    praise: ["오늘을 무사히 데려왔네요. 그것만으로 잘한 하루예요.", "오늘 몇 번이나 참았어요? 이제 안 참아도 되는 시간이에요.", "별일 없던 하루도 당신이 지켜 낸 거예요. 고생했어요."],
+    ease: ["내일 걱정은 내일 해도 돼요. 오늘 밤은 비워 둬요.", "후회는 여기까지만 해요. 그때의 당신도 최선이었어요.", "불 끄고 누워도 돼요. 오늘 할 일은 다 끝났어요."],
+    scene: ["동네가 조용해지는 시간이에요. 이제 당신 숨소리가 제일 커요.", "이불이 제일 다정한 시간이네요. 발끝부터 천천히 데워요.", "하루가 불을 하나씩 끄고 있어요. 마지막 불은 당신이 꺼요."],
+    ask: ["오늘 고마웠던 사람 있어요? 이름만 떠올려 봐도 좋아요.", "내일 아침엔 뭐가 있으면 좋겠어요? 작은 걸로 하나만요.", "오늘을 한 단어로 하면요? 어떤 단어든 괜찮아요."]
+  }
+};
+var FR_REST = {
+  listen: ["쉬는 날인데 마음은 쉬고 있어요? 아니면 저한테 말해 줘요.", "오늘은 무슨 생각 하고 있어요? 아무 얘기나 다 좋아요."],
+  praise: ["한 주를 잘 건너왔어요. 오늘 쉬는 건 당신이 번 거예요.", "쉬는 날까지 잘 왔네요. 그동안 애 많이 썼어요."],
+  ease: ["오늘은 아무것도 안 해도 돼요. 그게 오늘 할 일이에요.", "계획 없어도 괜찮아요. 이불 속에서 조금만 더 있어요."],
+  scene: ["알람 없는 날의 햇빛은 색이 달라요. 커튼만 살짝 열어 봐요.", "골목이 평소보다 느린 날이에요. 당신도 천천히 가요."],
+  ask: ["오늘 제일 하고 싶은 건 뭐예요? 아주 작은 걸로 하나만요.", "오늘 뭐 먹을 거예요? 맛있는 걸로 나한테 선물해 줘요."]
+};
+var FR_CARE = {
+  rain: ["{곳}에 비가 와요. 우산보다 먼저, 오늘 마음은 안 젖었어요?", "{곳}은 지금 비가 내려요. 신발 젖지 않게 천천히 걸어요."],
+  snow: ["{곳}에 눈이 와요. 예쁘지만 미끄러우니 오늘은 천천히요.", "{곳}은 지금 눈이 내려요. 고개 들어 봤어요? 한 번만 봐요."],
+  ice: ["{곳}은 지금 {기온}도예요. 손이 꽁꽁이죠? 주머니에 꼭 넣고 가요.", "{곳}은 {기온}도래요. 이런 날 나온 것만으로 대단해요."],
+  cold: ["{곳}은 지금 {기온}도예요. 옷깃 여미고, 따뜻한 것부터 마셔요.", "{곳} 공기가 차요, {기온}도예요. 마음까지 춥진 않았으면 해요."],
+  cool: ["{곳}은 지금 {기온}도예요. 걷기 좋으니 한 정거장쯤 천천히 가요.", "{곳}은 {기온}도, 겉옷 하나면 돼요. 마음도 가볍게 입고 가요."],
+  mild: ["{곳}은 지금 {기온}도예요. 이런 날은 잠깐 하늘 봐도 돼요.", "{곳} 날씨가 순해요, {기온}도예요. 오늘 하루도 그랬으면 해요."],
+  hot: ["{곳}은 지금 {기온}도예요. 물 한 모금 먼저 마셔요, 얼른요.", "{곳}은 {기온}도까지 올랐어요. 오늘은 그늘로만 다녀요."]
+};
+// 시 · 군(광역시 · 세종 · 제주는 하나로) → 날씨를 물을 자리. 이름은 앱 FriendCore.cityOf 가 만드는 꼴("인천" · "경기 수원").
+var FR_CITY = (function() {
+  const o = { "서울": [37.57, 126.98], "인천": [37.49, 126.68], "부산": [35.18, 129.08], "대구": [35.87, 128.6], "광주": [35.16, 126.85], "대전": [36.35, 127.38], "울산": [35.54, 129.31], "세종": [36.5, 127.27], "제주": [33.45, 126.55] };
+  const add = function(d, t) { t.split(" ").forEach(function(x) { const p = x.split(","); o[d + " " + p[0]] = [+p[1], +p[2]]; }); };
+  add("경기", "수원,37.27,127.01 성남,37.42,127.13 고양,37.66,126.83 용인,37.24,127.18 부천,37.5,126.77 안산,37.32,126.83 안양,37.39,126.95 남양주,37.64,127.22 화성,37.2,126.83 평택,36.99,127.11 의정부,37.74,127.03 시흥,37.38,126.8 파주,37.76,126.78 광명,37.48,126.86 김포,37.62,126.72 군포,37.36,126.94 광주,37.43,127.26 이천,37.27,127.44 양주,37.79,127.05 오산,37.15,127.08 구리,37.59,127.13 안성,37.01,127.28 포천,37.89,127.2 의왕,37.34,126.97 하남,37.54,127.21 여주,37.3,127.64 동두천,37.9,127.06 과천,37.43,126.99 가평,37.83,127.51 양평,37.49,127.49 연천,38.1,127.07");
+  add("강원", "춘천,37.88,127.73 원주,37.34,127.92 강릉,37.75,128.88 동해,37.52,129.11 태백,37.16,128.99 속초,38.2,128.59 삼척,37.45,129.17 홍천,37.7,127.89 횡성,37.49,127.98 영월,37.18,128.46 평창,37.37,128.39 정선,37.38,128.66 철원,38.15,127.31 화천,38.11,127.71 양구,38.11,127.99 인제,38.07,128.17 고성,38.38,128.47 양양,38.08,128.62");
+  add("충북", "청주,36.64,127.49 충주,36.99,127.93 제천,37.13,128.19 보은,36.49,127.73 옥천,36.31,127.57 영동,36.17,127.78 증평,36.79,127.58 진천,36.86,127.44 괴산,36.82,127.79 음성,36.94,127.69 단양,36.98,128.37");
+  add("충남", "천안,36.81,127.12 공주,36.45,127.12 보령,36.33,126.61 아산,36.79,127 서산,36.78,126.45 논산,36.19,127.1 계룡,36.27,127.25 당진,36.89,126.63 금산,36.11,127.49 부여,36.28,126.91 서천,36.08,126.69 청양,36.46,126.8 홍성,36.6,126.66 예산,36.68,126.85 태안,36.75,126.3");
+  add("전북", "전주,35.82,127.15 군산,35.97,126.74 익산,35.95,126.96 정읍,35.57,126.86 남원,35.42,127.39 김제,35.8,126.88 완주,35.9,127.16 진안,35.79,127.42 무주,36.01,127.66 장수,35.65,127.52 임실,35.62,127.29 순창,35.37,127.14 고창,35.44,126.7 부안,35.73,126.73");
+  add("전남", "목포,34.81,126.39 여수,34.76,127.66 순천,34.95,127.49 나주,35.02,126.71 광양,34.94,127.7 담양,35.32,126.99 곡성,35.28,127.29 구례,35.2,127.46 고흥,34.61,127.28 보성,34.77,127.08 화순,35.06,126.99 장흥,34.68,126.91 강진,34.64,126.77 해남,34.57,126.6 영암,34.8,126.7 무안,34.99,126.48 함평,35.07,126.52 영광,35.28,126.51 장성,35.3,126.78 완도,34.31,126.76 진도,34.49,126.26 신안,34.83,126.35");
+  add("경북", "포항,36.02,129.34 경주,35.86,129.22 김천,36.14,128.11 안동,36.57,128.73 구미,36.12,128.34 영주,36.81,128.62 영천,35.97,128.94 상주,36.41,128.16 문경,36.59,128.19 경산,35.83,128.74 의성,36.35,128.7 청송,36.44,129.06 영양,36.67,129.11 영덕,36.42,129.37 청도,35.65,128.73 고령,35.73,128.26 성주,35.92,128.28 칠곡,36,128.4 예천,36.66,128.45 봉화,36.89,128.73 울진,36.99,129.4 울릉,37.48,130.9");
+  add("경남", "창원,35.23,128.68 진주,35.18,128.11 통영,34.85,128.43 사천,35,128.06 김해,35.23,128.89 밀양,35.5,128.75 거제,34.88,128.62 양산,35.34,129.04 의령,35.32,128.26 함안,35.27,128.41 창녕,35.54,128.49 고성,34.97,128.32 남해,34.84,127.89 하동,35.07,127.75 산청,35.42,127.87 함양,35.52,127.73 거창,35.69,127.91 합천,35.57,128.17");
+  return o;
+})();
+/** 앱이 보낸 시 · 군 이름 → { n: 부를 이름, la, lo } · 모르는 이름이면 null. */
+function frCity(r) {
+  const k = String(r == null ? "" : r).trim().slice(0, 12), p = Object.prototype.hasOwnProperty.call(FR_CITY, k) ? FR_CITY[k] : null;
+  return p ? { k: k, n: k.split(" ").pop(), la: p[0], lo: p[1] } : null;
+}
+var _frCw = {};
+async function frCityWx(c) {
+  if (!c || Date.now() < _wxCoolUntil) return null;
+  const m = _frCw[c.k];
+  if (m && Date.now() - m.at < 20 * 60e3) return m.v;
+  try {
+    const r = await fetch("https://api.open-meteo.com/v1/forecast?latitude=" + c.la + "&longitude=" + c.lo + "&current=temperature_2m,weather_code&timezone=Asia%2FSeoul", { signal: AbortSignal.timeout(5e3) });
+    if (r.status === 429) { _wxCoolUntil = Date.now() + 6e5; return null; }
+    if (!r.ok) return null;
+    const d = await r.json();
+    if (!d || !d.current || typeof d.current.temperature_2m !== "number") return null;
+    const v = { temp: Math.round(d.current.temperature_2m), code: d.current.weather_code || 0 };
+    _frCw[c.k] = { at: Date.now(), v: v };
+    return v;
+  } catch (e) { return null; }
+}
+__name(frCityWx, "frCityWx");
+/** 날씨 칸 — 같은 칸이면 어느 도시든 같은 글을 쓴다({곳} · {기온} 만 바꿔 넣는다). */
+function frWxBand(w) {
+  if (!w) return "";
+  const c = weatherCat(w);
+  if (c === "rain" || c === "snow") return c;
+  return w.temp <= -3 ? "ice" : w.temp <= 8 ? "cold" : w.temp <= 15 ? "cool" : w.temp <= 26 ? "mild" : "hot";
+}
+function frTemp(t) { return t < 0 ? "영하 " + -t : String(t); }
+/** {곳} · {기온} 을 채운다. 은/는 · 이/가는 받침에 맞춘다. */
+function frFill(t, place, temp) {
+  let s = String(t || "");
+  if (temp != null) s = s.replace(/\{기온\}/g, frTemp(temp));
+  if (!place) return s;
+  const c = place.charCodeAt(place.length - 1), b = c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0;
+  return s.replace(/\{곳\}(은|는)/g, place + (b ? "은" : "는")).replace(/\{곳\}(이|가)(?=\s)/g, place + (b ? "이" : "가")).replace(/\{곳\}/g, place);
+}
+/** 내보내도 되는 글인가 — 아니면 이유. */
+function frHelloBad(t, care) {
+  const s = String(t || "");
+  if (s.length < 14 || s.length > 74) return "길이";
+  const first = (s.match(/^[^.?!]+[.?!]?/) || [""])[0].replace(/\{곳\}/g, "인천").replace(/\{기온\}/g, "10");
+  if (first.length > 28) return "첫 문장이 길다";
+  if (/\n|["'“”*#<>()\[\]]|[A-Za-z]{2,}/.test(s)) return "꾸밈";
+  if ((s.match(/!/g) || []).length > 1) return "느낌표";
+  if ((s.match(/[.?!]+/g) || []).length > 4) return "문장 수";
+  if (/뉴스|소식|기사|이슈|콘서트|드라마|경기|주가|서울/.test(s)) return "소식";
+  if (/힘내|화이팅|파이팅|더 힘든|시간이 (해결|약)|예민|긍정적|마음먹기|걱정 ?(하지|말)|다 잘될|노력하면|참아 ?(요|봐)/.test(s)) return "상처 주는 위로";
+  if (/사용자|이용자|고객|여러분|상대방|앱|알림|클릭|눌러/.test(s)) return "말투";
+  if (/왜 안|안 오|잊었|서운|기다리고 있었|외로웠/.test(s)) return "죄책감";
+  if (/죽|자살|우울증/.test(s)) return "무거운 말";
+  if (care ? !/\{곳\}/.test(s) : /\{|\}|날씨|기온|영하|\d+ ?도/.test(s)) return "자리표";
+  if (care && /\d/.test(s)) return "숫자";
+  if (!/(요|죠|네요|까요)[.?!]*$/.test(s)) return "해요체";
+  return "";
+}
+var _frLearn = { at: 0, v: null };
+async function frLearn(env) {
+  if (_frLearn.v && Date.now() - _frLearn.at < 5 * 60e3) return _frLearn.v;
+  const v = {};
+  try {
+    await env.DB.prepare("CREATE TABLE IF NOT EXISTS friend_learn (k TEXT PRIMARY KEY, s INTEGER NOT NULL DEFAULT 0, o INTEGER NOT NULL DEFAULT 0)").run();
+    const r = await env.DB.prepare("SELECT k, s, o FROM friend_learn").all();
+    (r.results || []).forEach(function(x) { v[x.k] = [x.s | 0, x.o | 0]; });
+    _frLearn = { at: Date.now(), v: v };
+  } catch (e) {}
+  return v;
+}
+__name(frLearn, "frLearn");
+/** 앱이 보낸 기록을 고른다 → [{ k 칸, s 말투, o 눌렀나, n 처음 알리나 }] 최근 8개(뒤가 최신). */
+function frLog(a) {
+  const has = function(o, k) { return typeof k === "string" && Object.prototype.hasOwnProperty.call(o, k); };
+  return (Array.isArray(a) ? a : []).slice(-8).map(function(x) { return Array.isArray(x) && has(FR_SLOTS, x[0]) && has(FR_STYLES, x[1]) ? { k: x[0], s: x[1], o: x[2] ? 1 : 0, n: x[3] ? 1 : 0 } : null; }).filter(Boolean);
+}
+async function frLearnAdd(env, log) {
+  const nw = log.filter(function(x) { return x.n; }).slice(-4);
+  if (!nw.length) return;
+  try {
+    await frLearn(env);
+    await env.DB.batch(nw.map(function(x) { return env.DB.prepare("INSERT INTO friend_learn (k, s, o) VALUES (?1, 1, ?2) ON CONFLICT(k) DO UPDATE SET s = s + 1, o = o + ?2").bind(x.k + ":" + x.s, x.o); }));
+  } catch (e) {}
+}
+/** 정규 근사 표본 — Beta(a, b) 에서 하나. */
+function frBeta(a, b, rnd) {
+  const m = a / (a + b), sd = Math.sqrt(m * (1 - m) / (a + b + 1)), z = Math.sqrt(-2 * Math.log(1 - rnd())) * Math.cos(2 * Math.PI * rnd());
+  return Math.max(0.001, Math.min(0.999, m + sd * z));
+}
+/** 이번에 쓸 말투. learn = { "am:listen": [보냄, 누름] } · log = 이 폰의 최근 기록 · hasWx = 위치 날씨를 아는가. */
+function frStyle(slot, learn, log, hasWx, rnd) {
+  let best = "listen", bv = -1;
+  Object.keys(FR_STYLES).forEach(function(st) {
+    if (st === "care" && !hasWx) return;
+    const c = learn[slot + ":" + st] || [0, 0], o = Math.min(c[1], c[0]);
+    let v = frBeta(FR_PRIOR[st] * FR_PRIOR_N + o, (1 - FR_PRIOR[st]) * FR_PRIOR_N + c[0] - o, rnd);
+    for (let i = log.length - 1, d = 0; i >= 0; i--, d++) {
+      if (log[i].s !== st) continue;
+      v *= log[i].o ? 1.12 : 0.95;                                   // 이 사람이 눌렀던 말투는 조금 더
+      if (d < 3) v *= [0.15, 0.5, 0.75][d];                          // 방금 받은 말투는 쉰다
+    }
+    if (v > bv) { bv = v; best = st; }
+  });
+  return best;
+}
+/** 직접 쓴 글에서 하나(날짜 · 친구로 돌아가며). */
+function frLine(slot, st, band, n, rest) {
+  const a = st === "care" ? FR_CARE[band] : rest && slot !== "night" ? FR_REST[st] : FR_LINES[slot][st];
+  return a[((n % a.length) + a.length) % a.length];
+}
 async function friendHello(req, env, url, cors) {
   const J = (o, st) => new Response(JSON.stringify(o), { status: st || 200, headers: Object.assign({}, cors, { "Cache-Control": "no-store" }) });
   try {
     await ensureFriend(env);
-    const f = frName(url.searchParams.get("f")) || NICKS[0];
-    const slot = FR_SLOTS[url.searchParams.get("slot")] ? url.searchParams.get("slot") : "day";
-    const kst = kstNow();
-    const rest = isRestDay(kst) ? 1 : 0;
-    const day = kst.toISOString().slice(0, 10);
-    const key = "hello:" + day + ":" + slot + ":" + f;
-    try {
-      const row = await env.DB.prepare("SELECT v FROM friend_cache WHERE k=?1").bind(key).first();
-      if (row && row.v) return J({ ok: true, f: f, t: row.v, rest: rest });
-    } catch (e) {}
+    let b = {};
+    if (req.method === "POST") { try { b = await req.json() || {}; } catch (e) { b = {}; } }
+    else b = { f: url.searchParams.get("f"), slot: url.searchParams.get("slot") };
+    const fi = Math.max(0, Object.keys(FRIEND_PERSONA).indexOf(frName(b.f) || NICKS[0]));
+    const f = Object.keys(FRIEND_PERSONA)[fi];
+    const slot = Object.prototype.hasOwnProperty.call(FR_SLOTS, String(b.slot)) ? String(b.slot) : "day";
+    const kst = kstNow(), rest = isRestDay(kst) ? 1 : 0, day = kst.toISOString().slice(0, 10), dn = Math.floor(kst.getTime() / 864e5);
     const ip = (await ownerHash("ip:" + (req.headers.get("CF-Connecting-IP") || "?"))).slice(0, 24);
-    if (!(await bumpLimit(env, "frh:" + ip, Math.floor(Date.now() / 864e5), 60))) return J({ ok: false, error: "rate limited" }, 429);
-    const w = await getWeather();
-    const hot = await friendHot(env);
-    const prompt = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이다. 길동무 앱 이용자에게 네가 먼저 말을 건다. 지금은 " + FR_SLOTS[slot] + (rest ? "(오늘은 쉬는 날)" : "") + "이다." + ctxBlock(kst, w, weatherCat(w), true) +
-      (hot.length ? "\n[오늘 사람들이 많이 보는 소식 — 사실이다. 고를 때는 이 목록에서만, 제목에 없는 내용은 덧붙이지 마라]\n- " + hot.join("\n- ") : "") +
-      FR_RULES + "\n\n안부 인사 + 오늘 날씨에 맞는 한마디 + (목록이 있으면) 가벼운 소식 하나를 자연스럽게 섞어 2~3문장, 120자 안쪽으로 써라. 마지막은 상대에게 가볍게 묻는 말로 끝낸다. 말만 출력한다.";
-    let t = await frGen(env, prompt);
-    if (!t) {
-      t = slot === "am" ? "좋은 아침이에요! 오늘 출근길은 괜찮았어요?" : slot === "pm" ? "오늘도 수고 많았어요. 집에 가는 길은 어때요?" : "안녕하세요! 오늘 하루는 어떻게 보내고 있어요?";
-      return J({ ok: true, f: f, t: t, rest: rest, fb: 1 });
+    if (!(await bumpLimit(env, "frh:" + ip, Math.floor(Date.now() / 864e5), 120))) return J({ ok: false, error: "rate limited" }, 429);
+    const log = frLog(b.log);
+    await frLearnAdd(env, log);
+    const city = frCity(b.r), w = city && !rest && (slot === "am" || slot === "pm") ? await frCityWx(city) : null, band = frWxBand(w);          // 날씨 말은 오가는 길에만
+    // 예전 앱(GET)은 결과를 알려 주지 못하니 날 · 친구로 돌아가며 고르게 쓴다(배우는 데 섞지 않는다).
+    const old = req.method !== "POST", os = ["listen", "praise", "ask", "ease", "scene"];
+    const st = old ? os[(dn + fi + (slot === "pm" ? 2 : 0)) % os.length] : frStyle(slot, await frLearn(env), log, !!band, Math.random);
+    const care = st === "care";
+    const out = function(tp, fb) {
+      const o = { ok: true, f: f, t: frFill(tp, city ? city.n : "", w ? w.temp : null), st: st, rest: rest };
+      if (fb) o.fb = fb;                                                        // 직접 쓴 글이 나간 까닭(ai = AI 가 답하지 않음)
+      return J(o);
+    };
+    const pre = "h2:" + slot + ":" + f + ":" + st + (care ? "-" + band : "") + ":", key = pre + day;
+    const seen = [];
+    try {
+      const r = await env.DB.prepare("SELECT k, v FROM friend_cache WHERE k >= ?1 AND k < ?2 ORDER BY k DESC LIMIT 6").bind(pre, pre + "~").all();
+      for (const x of r.results || []) { if (x.k === key) return out(x.v); seen.push(x.v); }
+    } catch (e) {}
+    const ex = [0, 1, 2].map(function(i) { return frLine(slot, st, band, dn + fi + i, rest); }).filter(function(x, i, a) { return a.indexOf(x) === i; });
+    const wxLine = care ? "\n[지금 날씨] " + ({ rain: "비가 온다", snow: "눈이 온다", ice: "몹시 춥다(영하)", cold: "쌀쌀하고 춥다", cool: "선선하다", mild: "포근하고 좋다", hot: "덥다" })[band] + ". 지역 이름은 {곳}, 기온은 {기온}도 라고 자리표 그대로 쓴다(숫자 · 지역 이름을 직접 쓰지 마라). {곳} 은 꼭 넣는다." : "\n날씨 · 기온 · 지역 이름은 쓰지 마라.";
+    const prompt = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이고, 단 한 사람만 돌보는 다정한 위로 비서다. 그 사람 휴대폰에 먼저 한마디를 보낸다. 지금은 " + FR_SLOTS[slot] + (rest ? "(오늘은 쉬는 날 — 출퇴근 · 회사 얘기 금지)" : "") + "이다." +
+      ctxBlock(kst, null, null, true).replace(/\n날씨 정보 없음[^\n]*/, "") + wxLine +
+      "\n\n[이번 말의 방향] " + FR_STYLES[st] +
+      "\n[쓰는 법]\n- 두 문장, 모두 합쳐 30~55자. 첫 문장은 20자 안쪽으로 짧게 — 잠금 화면에서 그 한 줄만 보여도 마음이 가야 한다.\n- 둘만의 문자처럼 해요체로 조용하고 따뜻하게. 추상적인 응원 말고 눈에 보이는 작은 것(손 · 어깨 · 이불 · 불빛 · 신발 · 한 모금)을 하나 넣는다.\n- 그 사람이 무슨 일을 겪었는지 아는 척 단정하지 말고, 그랬다면 알아주는 말투로.\n- 금지: 뉴스 · 연예인 · 광고, '힘내' · '화이팅' · '다 잘될 거예요' · '시간이 해결해 줘요' · 남과 비교 · 훈계, 왜 안 왔냐는 서운한 말, 이모지, 이름 · 여러분 · 사용자라는 말.\n- 네 성격은 낱말 하나 정도로만 살짝 비친다.\n[보기 — 느낌만 배우고 그대로 베끼지 마라]\n- " + ex.join("\n- ") +
+      (seen.length ? "\n[며칠 사이에 이미 보낸 말 — 소재와 첫 마디를 겹치지 마라]\n- " + seen.join("\n- ") : "") +
+      "\n\n보낼 말 한 번만 출력한다.";
+    let bad = "";
+    for (let i = 0; i < 2; i++) {
+      const t = (await frGen(env, prompt, { order: FR_GEM_LITE, tok: 160, max: 200, temp: 0.95 })).replace(/\s*\n+\s*/g, " ").trim();
+      if (!t) break;
+      const why = frHelloBad(t, care) || (seen.indexOf(t) >= 0 || ex.indexOf(t) >= 0 ? "되풀이" : "") || ctxReject(t, kst, w);
+      if (why) { bad = why; continue; }
+      try { await env.DB.batch([env.DB.prepare("INSERT OR REPLACE INTO friend_cache (k, at, v) VALUES (?1, ?2, ?3)").bind(key, Date.now(), t), env.DB.prepare("DELETE FROM friend_cache WHERE (k LIKE 'h2:%' OR k LIKE 'hello:%') AND at < ?1").bind(Date.now() - 30 * 864e5)]); } catch (e) {}
+      return out(t);
     }
-    try { await env.DB.prepare("INSERT OR REPLACE INTO friend_cache (k, at, v) VALUES (?1, ?2, ?3)").bind(key, Date.now(), t).run(); } catch (e) {}
-    return J({ ok: true, f: f, t: t, rest: rest });
+    return out(frLine(slot, st, band, dn + fi, rest), bad || "ai");
   } catch (e) {
     return J({ ok: false, error: bwErr(e) }, 500);
   }
@@ -2480,10 +2688,11 @@ async function friendChat(req, env, cors) {
       return who + ": " + String(x[1] || "").replace(/\s+/g, " ").slice(0, 200);
     }).filter(Boolean).join("\n");
     const kst = kstNow();
-    const w = await getWeather();
+    const city = frCity(b.r);                                                  // s585: 폰이 알려 준 시 · 군 이름(좌표 · 동 이름은 오지 않는다). 모르면 날씨를 말하지 않는다 — 서울로 짐작하지 않는다
+    const w = city ? await frCityWx(city) : null;
     const hot = /뉴스|이슈|소식|요즘|무슨 일|화제/.test(text) ? await friendHot(env) : [];
-    const rwx = await frRegionWx(text);
-    const prompt = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이다. 길동무 앱의 '길동무 친구와 대화하기'에서 이용자와 1:1로 이야기한다. 지금: " + slotLabel(kst) + ctxBlock(kst, w, weatherCat(w), true) +
+    const rwx = await frRegionWx(text, city);
+    const prompt = "너는 '" + f + "'(" + FRIEND_PERSONA[f] + ")이다. 길동무 앱의 '길동무 친구와 대화하기'에서 이용자와 1:1로 이야기한다. 지금: " + slotLabel(kst) + ctxBlock(kst, w, weatherCat(w), true, city && city.n) +
       (rwx ? "\n[사실] " + rwx : "") +
       (hot.length ? "\n[오늘 많이 보는 소식 — 사실이다. 이 목록에 있는 것만 말하고 덧붙이지 마라]\n- " + hot.join("\n- ") : "") +
       FR_RULES + FR_CHAT_RULES + "\n\n지금까지 대화:\n" + (hist || "(처음)") + "\n상대: " + text + "\n\n" + f + "의 다음 말 한 번만 출력한다(이름 · 따옴표 없이).";
