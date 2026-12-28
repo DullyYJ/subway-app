@@ -11,9 +11,9 @@ t("대화는 Gemini 가장 낮은 모델(flash-lite)만 — 위 모델 없음", 
   assert.ok(!/gemini-2\.5-flash"|gemini-2\.0-flash/.test(m[1]));
 });
 t("strict 순서 — 찾아낸 추가 모델을 붙이지 않는다", () => {
-  assert.ok(/async function gemFetch\(env, ms, init, order, strict\)/.test(src));
+  assert.ok(/async function gemFetch\(env, ms, init, order, strict, until\)/.test(src));
   assert.ok(/strict && order \? order : gemOrder\(order \|\| GEM_MODELS\)/.test(src));
-  assert.ok(/opt\.order \|\| GEM_BULK_ORDER, !!opt\.order\)/.test(src));
+  assert.ok(/opt\.order \|\| GEM_BULK_ORDER, !!opt\.order, opt\.until\)/.test(src));
 });
 t("서버 하루 상한 없음 · 답이 안 오면 한도가 끝났다고만", () => {
   assert.ok(!/FR_GEMINI_DAY|"frgem"/.test(src));
