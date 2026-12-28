@@ -288,9 +288,72 @@ public final class FriendCore {
         }
         return null;
     }
-    public static String helloPath(String name, String slot) { return "/friend/hello?f=" + ShellCore.enc(name) + "&slot=" + ShellCore.enc(slot); }
+    // ── s585 (YJ 2026-12-28 "서울 말고 사용자의 위치기반으로 · 위로 비서 같은 문구 · 어떻게 하면 누르는지 학습해서"):
+    //   서버에는 시 · 군 이름만 보낸다("인천" · "경기 수원"). 좌표 · 구 · 동 이름은 보내지 않는다.
+    //   새 위치를 찾지 않는다 — 앱을 쓰는 동안 이미 알아 둔 이름만 쓴다(백그라운드 위치 없음).
+    public static final String K_CITY = "fr_city", K_LOG = "fr_nlog";
+    public static final long CITY_MS = 3L * DAY_MS;
+    public static final int LOG_MAX = 40;
+    /** 카카오 행정구역 1단계 · 2단계 이름 → "인천" · "경기 수원"(구 · 동은 버린다). 못 알아보면 "". */
+    public static String cityOf(String d1, String d2) {
+        String a = d1 == null ? "" : d1.trim(), b = d2 == null ? "" : d2.trim();
+        if (a.length() < 2) return "";
+        String p = a.startsWith("충청북") ? "충북" : a.startsWith("충청남") ? "충남" : a.startsWith("전라북") ? "전북" : a.startsWith("전라남") ? "전남"
+            : a.startsWith("경상북") ? "경북" : a.startsWith("경상남") ? "경남" : a.substring(0, 2);
+        if (" 서울 인천 부산 대구 광주 대전 울산 세종 제주 ".indexOf(" " + p + " ") >= 0) return p;
+        if (" 경기 강원 충북 충남 전북 전남 경북 경남 ".indexOf(" " + p + " ") < 0) return "";
+        int sp = b.indexOf(' ');
+        if (sp > 0) b = b.substring(0, sp);
+        if (b.length() < 2 || !(b.endsWith("시") || b.endsWith("군"))) return "";
+        return p + " " + b.substring(0, b.length() - 1);
+    }
+    /** 카카오 좌표→행정구역 답(HcardsCore.dongUrl)에서 시 · 군 이름만("인천" · "경기 수원", s585 친구 말의 날씨용). 못 읽으면 "". */
+    @SuppressWarnings("unchecked")
+    public static String parseCity(String body) {
+        try {
+            Object d = ((java.util.Map<String, Object>) ScreenCore.parse(body)).get("documents");
+            for (Object x : (java.util.List<Object>) d) {
+                java.util.Map<String, Object> m = (java.util.Map<String, Object>) x;
+                String c = cityOf(String.valueOf(m.get("region_1depth_name")), String.valueOf(m.get("region_2depth_name")));
+                if (c.length() > 0) return c;
+            }
+        } catch (Exception e) { /* 없음 */ }
+        return "";
+    }
+    /** 마지막 위치를 안 지 사흘 안이면 저장해 둔 시 · 군 이름, 아니면 "". locAt = 마지막 위치를 안 시각(ms). */
+    public static String cityNow(String saved, long locAt, long now) { return saved == null || locAt <= 0 || now - locAt > CITY_MS ? "" : saved.trim(); }
+    // 알림 기록 "칸,말투,눌렀나,알렸나;…"(최근 40개 · 말투 = 서버가 준 "praise3" 같은 이름) — 어떤 말투를 누르는지 배우고, 받은 글을 또 받지 않는 데 쓴다.
+    public static String logAdd(String raw, String slot, String style) {
+        if (style == null || !style.matches("[a-z0-9_]{2,14}")) return raw == null ? "" : raw;
+        String[] a = raw == null || raw.length() == 0 ? new String[0] : raw.split(";");
+        StringBuilder b = new StringBuilder();
+        for (int i = Math.max(0, a.length - LOG_MAX + 1); i < a.length; i++) b.append(a[i]).append(';');
+        return b.append(slot).append(',').append(style).append(",0,0").toString();
+    }
+    /** 방금 알림을 눌렀다 — 마지막 줄(아직 알리지 않은 것만)에 적는다. */
+    public static String logOpen(String raw) {
+        if (raw == null || !raw.endsWith(",0,0")) return raw == null ? "" : raw;
+        return raw.substring(0, raw.length() - 4) + ",1,0";
+    }
+    /** 서버가 받았다 — 모두 알린 것으로. */
+    public static String logSent(String raw) { return raw == null ? "" : raw.replaceAll(",([01]),0(?=;|$)", ",$1,1"); }
+    static String logJson(String raw) {
+        StringBuilder b = new StringBuilder("[");
+        if (raw != null) for (String x : raw.split(";")) {
+            String[] p = x.split(",");
+            if (p.length != 4 || !p[0].matches("[a-z]{2,6}") || !p[1].matches("[a-z0-9_]{2,14}")) continue;
+            if (b.length() > 1) b.append(',');
+            b.append("[\"").append(p[0]).append("\",\"").append(p[1]).append("\",").append("1".equals(p[2]) ? 1 : 0).append(',').append("0".equals(p[3]) ? 1 : 0).append(']');
+        }
+        return b.append(']').toString();
+    }
+    /** POST /friend/hello 본문. */
+    public static String helloBody(String name, String slot, String city, String log) {
+        return "{\"f\":" + ShellCore.q(name) + ",\"slot\":" + ShellCore.q(slot) + ",\"r\":" + ShellCore.q(city == null ? "" : city) + ",\"log\":" + logJson(log) + "}";
+    }
     /** POST /friend/chat 본문. hist = { 나(1)/친구(0), 말 } 최근 줄들. */
-    public static String chatBody(String dev, String name, List<String[]> hist, String text) {
+    public static String chatBody(String dev, String name, List<String[]> hist, String text) { return chatBody(dev, name, hist, text, ""); }
+    public static String chatBody(String dev, String name, List<String[]> hist, String text, String city) {
         StringBuilder h = new StringBuilder("[");
         int from = hist == null ? 0 : Math.max(0, hist.size() - SEND_LINES);
         if (hist != null) for (int i = from; i < hist.size(); i++) {
@@ -300,6 +363,6 @@ public final class FriendCore {
             h.append('[').append("1".equals(r[0]) ? 1 : 0).append(',').append(ShellCore.q(r[1])).append(']');
         }
         h.append(']');
-        return "{\"dev\":" + ShellCore.q(dev) + ",\"f\":" + ShellCore.q(name) + ",\"h\":" + h + ",\"t\":" + ShellCore.q(text) + "}";
+        return "{\"dev\":" + ShellCore.q(dev) + ",\"f\":" + ShellCore.q(name) + ",\"h\":" + h + ",\"t\":" + ShellCore.q(text) + (city == null || city.length() == 0 ? "" : ",\"r\":" + ShellCore.q(city)) + "}";
     }
 }

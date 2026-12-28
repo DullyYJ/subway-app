@@ -34,7 +34,7 @@ import java.util.List;
  *   대화 내용은 이 폰(설정 저장소)에만 둔다 — 서버(board-writer /friend/chat)는 답만 만들고 남기지 않는다.
  */
 public final class FriendActivity extends Activity {
-    static final String EX_F = "fr_f", EX_GREET = "fr_greet";
+    static final String EX_F = "fr_f", EX_GREET = "fr_greet", EX_NUDGE = "fr_nd";
 
     /** 친구 대화 화면을 연다. name = 고를 친구(없으면 마지막 친구) · greet = 친구가 먼저 건 말(알림에서 왔을 때). */
     static Intent intent(Context c, String name, String greet) {
@@ -96,6 +96,7 @@ public final class FriendActivity extends Activity {
         if (i >= 0) cur = i;
         String g = it.getStringExtra(EX_GREET);
         it.removeExtra(EX_GREET);
+        if (it.getBooleanExtra(EX_NUDGE, false)) { it.removeExtra(EX_NUDGE); store.put(FriendCore.K_LOG, FriendCore.logOpen(store.get(FriendCore.K_LOG, ""))); }          // s585: 알림을 눌러 왔다(어떤 말투가 통하는지)
         if (g != null && g.trim().length() > 0) {
             List<String[]> h = hist(cur);
             if (h.isEmpty() || !g.equals(h.get(h.size() - 1)[1])) { h.add(new String[] { "0", g.trim(), String.valueOf(System.currentTimeMillis()) }); save(cur, h); }
@@ -367,12 +368,14 @@ public final class FriendActivity extends Activity {
         render();
         info.setText(FriendCore.ABOUT[i]);                                        // s564: 남은 대화 횟수는 보이지 않는다(제한 없음)
     }
-    /** 처음 만난 친구: 오늘의 인사(날씨 · 가벼운 소식 · 안부)를 받아 한 줄 더 건넨다. */
+    /** 저장해 둔 시 · 군 이름(새 위치를 찾지 않는다 — 앱을 쓰는 동안 알아 둔 것만). */
+    static String city(ShellCore.Store st) { return FriendCore.cityNow(st.get(FriendCore.K_CITY, ""), ShellCore.lastLocAt(st), System.currentTimeMillis()); }
+    /** 처음 만난 친구: 시간에 맞는 한마디(서버 /friend/hello)를 받아 한 줄 더 건넨다. */
     private void helloLater(final int i) {
         new Thread(new Runnable() {
             @Override public void run() {
                 try {
-                    NetPost.Res r = NetPost.get(ShellCore.BOARD_BASE + FriendCore.helloPath(FriendCore.NAMES[i], FriendCore.slotOf(System.currentTimeMillis())), 12000);
+                    NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/friend/hello", FriendCore.helloBody(FriendCore.NAMES[i], FriendCore.slotOf(System.currentTimeMillis()), city(store), ""), 20000);
                     if (r.status != 200 || r.body == null) return;
                     JSONObject o = new JSONObject(r.body);
                     final String t = o.optString("t", "").trim();
@@ -443,7 +446,7 @@ public final class FriendActivity extends Activity {
                 String reply = null, left = null;
                 int code = 0;
                 try {
-                    NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/friend/chat", FriendCore.chatBody(dev, FriendCore.NAMES[i], before, s), 25000);
+                    NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/friend/chat", FriendCore.chatBody(dev, FriendCore.NAMES[i], before, s, city(store)), 25000);
                     code = r.status;
                     if (r.body != null && r.body.length() > 0) {
                         JSONObject o = new JSONObject(r.body);

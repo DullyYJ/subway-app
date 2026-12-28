@@ -4927,7 +4927,7 @@ public class ShellActivity extends Activity {
     /** 현위치의 동 이름을 모르면(처음 · 300m 넘게 움직임) 뒤에서 서버에 묻는다 — 경로가 없을 때 브리핑이 '○○동 일대'로 열린다. 실패하면 30초 뒤에 다시 시도, 이름은 저장해 다음 실행에서 바로 쓴다. */
     private void hcEnsureDong() {
         final double[] fx = hc.fix;
-        if (fx == null || hc.dongNow().length() > 0 || dongBusy) return;
+        if (fx == null || (hc.dongNow().length() > 0 && store.get(FriendCore.K_CITY, "").length() > 0) || dongBusy) return;          // s585: 시 · 군 이름도 한 번은 알아 둔다
         long now = System.currentTimeMillis();
         if (now - dongTryAt < 30000L) return;
         dongTryAt = now; dongBusy = true;
@@ -4937,7 +4937,11 @@ public class ShellActivity extends Activity {
                 String nm = "";
                 try {
                     NetPost.Res r = NetPost.get(HcardsCore.dongUrl(HomeSearchCore.DEFAULT_BASE, la, lo), 5000);
-                    if (r != null && r.status == 200 && r.body != null) nm = HcardsCore.parseDong(r.body);
+                    if (r != null && r.status == 200 && r.body != null) {
+                        nm = HcardsCore.parseDong(r.body);
+                        String ct = FriendCore.parseCity(r.body);
+                        if (ct.length() > 0) store.put(FriendCore.K_CITY, ct);                  // s585: 길동무 친구가 말할 때 쓰는 시 · 군 이름(폰에만 둔다)
+                    }
                 } catch (Throwable ignored) { }
                 final String name = nm;
                 main.post(new Runnable() { @Override public void run() {

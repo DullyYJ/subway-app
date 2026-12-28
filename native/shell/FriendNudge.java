@@ -8,16 +8,26 @@ import android.app.PendingIntent;
 import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.graphics.Bitmap;
+import android.graphics.BitmapRegionDecoder;
+import android.graphics.Canvas;
+import android.graphics.Paint;
+import android.graphics.Path;
+import android.graphics.Rect;
 import android.os.Build;
 
 import org.json.JSONObject;
+
+import java.io.InputStream;
 
 /**
  * 길동무 친구가 먼저 말 걸기 (s555 · YJ 2026-12-23 "사용자가 먼저 안들어 올때나 말을 거는 수준 · 출퇴근 시간 +30분(대중교통을 탄 시간)에 먼저 대화를 거는거야.
  * 날씨나 당일 핫한 이슈 및 안부를 전하는 거지").
  *   · 시각: 출퇴근 브리핑 설정의 출근 · 퇴근 시각 + 30분, 설정한 요일(기본 평일). 브리핑 알림을 켜지 않았어도 기본 시각(07:30 · 18:30)으로 건다.
  *   · 그 전 3시간 안에 친구 대화를 열었거나, 쉬는 날(서버가 rest=1)이거나, 친구 대화 화면에서 '먼저 말 걸기'를 껐으면 건너뛴다.
- *   · 말은 서버 GET /friend/hello(날씨 · 오늘 가벼운 소식 · 안부, 날 · 친구 · 칸마다 한 번 만들어 모두 같이 씀). 누르면 친구 대화가 열리고 그 말이 대화에 들어간다.
+ *   · 말은 서버 POST /friend/hello — 시간에 맞춘 짧은 위로 한마디(s585, YJ 2026-12-28 "전용 위로 비서 같은 느낌"). 누르면 친구 대화가 열리고 그 말이 대화에 들어간다.
+ *     위치: 앱을 쓰는 동안 알아 둔 시 · 군 이름만 보낸다(여기서 새 위치를 찾지 않는다).
+ *     학습: 어떤 말투의 알림을 눌렀는지(칸 · 말투 · 눌렀나)만 다음 번에 함께 알린다 — 누구인지 · 글 내용은 보내지 않는다.
  *   · 다음 알람은 울릴 때마다 · 재부팅 · 앱 업데이트 · 앱을 열 때 다시 건다(정확한 알람 권한은 쓰지 않는다 — 몇 분 늦어도 된다).
  */
 public final class FriendNudge extends BroadcastReceiver {
@@ -65,32 +75,62 @@ public final class FriendNudge extends BroadcastReceiver {
         try { open = Long.parseLong(st.get(FriendCore.K_OPEN, "0")); } catch (NumberFormatException e) { open = 0; }
         if (FriendCore.quiet(open, now)) return;
         int fi = FriendCore.pick(st.get(FriendCore.K_CUR, ""), now);
-        String name = FriendCore.NAMES[fi], text = null;
+        String name = FriendCore.NAMES[fi], text = null, style = "", log = st.get(FriendCore.K_LOG, "");
         try {
-            NetPost.Res r = NetPost.get(ShellCore.BOARD_BASE + FriendCore.helloPath(name, slot), 15000);
+            NetPost.Res r = NetPost.post(ShellCore.BOARD_BASE + "/friend/hello", FriendCore.helloBody(name, slot, FriendActivity.city(st), log), 20000);
             if (r.status == 200 && r.body != null) {
                 JSONObject o = new JSONObject(r.body);
+                if (o.optBoolean("ok", false)) { log = FriendCore.logSent(log); st.put(FriendCore.K_LOG, log); }
                 if (o.optInt("rest", 0) == 1) return;                       // 쉬는 날 — 출퇴근 말 걸기는 건너뛴다
-                if (o.optBoolean("ok", false)) text = o.optString("t", "").trim();
+                if (o.optBoolean("ok", false)) { text = o.optString("t", "").trim(); style = o.optString("st", ""); }
             }
         } catch (Throwable ignored) { }
         if (text == null || text.length() == 0) return;                   // 못 받았으면 조용히(엉뚱한 말을 지어내지 않는다)
-        show(c, name, text);
+        if (show(c, fi, name, text)) st.put(FriendCore.K_LOG, FriendCore.logAdd(log, slot, style));
     }
 
-    private static void show(Context c, String name, String text) {
+    /** 알림에 붙일 친구 얼굴(웃는 자세 칸의 얼굴 자리 · 친구 색 동그라미). 못 읽으면 null. */
+    private static Bitmap face(Context c, int i) {
+        InputStream in = null;
+        try {
+            in = c.getAssets().open("chars3d/" + Chars.file(FriendCore.IDS[i] + "_pose") + ".webp");
+            BitmapRegionDecoder d = BitmapRegionDecoder.newInstance(in, false);
+            if (d == null) return null;
+            int[] f = FriendCore.FACE[i][1];
+            float k = d.getWidth() / 4f / 256f;
+            int half = Math.round(f[3] * k * .56f), cx = Math.round(((f[0] % 4) * 256 + f[1]) * k), cy = Math.round(((f[0] / 4) * 256 + f[2]) * k);
+            Bitmap b = d.decodeRegion(new Rect(Math.max(0, cx - half), Math.max(0, cy - half), Math.min(d.getWidth(), cx + half), Math.min(d.getHeight(), cy + half)), null);
+            d.recycle();
+            if (b == null) return null;
+            Bitmap out = Bitmap.createBitmap(192, 192, Bitmap.Config.ARGB_8888);
+            Canvas cv = new Canvas(out);
+            Paint p = new Paint(Paint.ANTI_ALIAS_FLAG | Paint.FILTER_BITMAP_FLAG);
+            Path circle = new Path();
+            circle.addCircle(96, 96, 96, Path.Direction.CW);
+            cv.clipPath(circle);
+            cv.drawColor(FriendCore.theme(i)[4]);
+            cv.drawBitmap(b, null, new Rect(0, 0, 192, 192), p);
+            b.recycle();
+            return out;
+        } catch (Throwable t) { return null; }
+        finally { try { if (in != null) in.close(); } catch (Throwable ignored) { } }
+    }
+
+    private static boolean show(Context c, int fi, String name, String text) {
         NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
-        if (nm == null) return;
+        if (nm == null || (Build.VERSION.SDK_INT >= 24 && !nm.areNotificationsEnabled())) return false;          // 알림이 꺼져 있으면 보낸 것으로 세지 않는다
         if (Build.VERSION.SDK_INT >= 26) {
             NotificationChannel ch = new NotificationChannel(CH, "길동무 친구", NotificationManager.IMPORTANCE_DEFAULT);
             ch.setDescription("출퇴근길에 길동무 친구가 먼저 안부를 전해요");
             nm.createNotificationChannel(ch);
         }
-        Intent it = FriendActivity.intent(c, name, text).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        Intent it = FriendActivity.intent(c, name, text).putExtra(FriendActivity.EX_NUDGE, true).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         PendingIntent p = PendingIntent.getActivity(c, NOTI_ID, it, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(c, CH) : new Notification.Builder(c);
         b.setSmallIcon(android.R.drawable.ic_dialog_email).setContentTitle(name).setContentText(text)
             .setStyle(new Notification.BigTextStyle().bigText(text)).setAutoCancel(true).setContentIntent(p);
-        try { nm.notify(NOTI_ID, b.build()); } catch (Throwable ignored) { }
+        Bitmap fc = face(c, fi);
+        if (fc != null) b.setLargeIcon(fc);
+        try { nm.notify(NOTI_ID, b.build()); return true; } catch (Throwable ignored) { return false; }
     }
 }

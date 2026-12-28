@@ -457,6 +457,10 @@ public final class ShellCore {
             return (la == 0 && lo == 0) || Math.abs(la) > 90 || Math.abs(lo) > 180 ? null : new double[] { la, lo };
         } catch (Exception e) { return null; }
     }
+    /** 마지막 위치를 안 시각(ms) · 모르면 0. */
+    public static long lastLocAt(Store st) {
+        try { String[] p = st.get(K_LASTLOC, "").split(","); return p.length < 3 ? 0L : Long.parseLong(p[2]); } catch (Exception e) { return 0L; }
+    }
     /** maxAgeMs 안에 안 마지막 위치(없거나 오래됐으면 null) — 첫 화면을 위치 대기 없이 그리는 데만 쓴다(새 위치가 오면 곧바로 바로잡는다). */
     public static double[] lastLocFresh(Store st, long maxAgeMs, long now) {
         try {
