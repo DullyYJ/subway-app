@@ -29,7 +29,21 @@ public final class FriendJvmTest {
         for (int i = 0; i < 20; i++) h.add(new String[] { i % 2 == 0 ? "1" : "0", "말" + i + "\"따옴", "0" });
         String b = FriendCore.chatBody("abcdef0123456789", "챙", h, "안녕\n하세요");
         ok(b.startsWith("{\"dev\":\"abcdef0123456789\",\"f\":\"챙\",\"h\":[[1,\"말8\\\"따옴\"]") && b.endsWith(",\"t\":\"안녕\\n하세요\"}"), "보낼 본문: 최근 12줄 · 따옴표 이스케이프");
-        ok(FriendCore.helloPath("두덩", "am").equals("/friend/hello?f=%EB%91%90%EB%8D%A9&slot=am"), "인사 주소");
+        ok(FriendCore.chatBody("abcdef0123456789", "챙", null, "날씨 어때", "경기 수원").endsWith(",\"t\":\"날씨 어때\",\"r\":\"경기 수원\"}"), "s585 대화 본문에 시 · 군 이름");
+        // s585 위치는 시 · 군 이름까지만 · 알림 기록
+        ok(FriendCore.cityOf("인천광역시", "서구").equals("인천") && FriendCore.cityOf("경기도", "수원시 영통구").equals("경기 수원") && FriendCore.cityOf("강원특별자치도", "고성군").equals("강원 고성")
+            && FriendCore.cityOf("전북특별자치도", "전주시 완산구").equals("전북 전주") && FriendCore.cityOf("전라남도", "여수시").equals("전남 여수") && FriendCore.cityOf("충청남도", "천안시 동남구").equals("충남 천안")
+            && FriendCore.cityOf("세종특별자치시", "").equals("세종") && FriendCore.cityOf("제주특별자치도", "서귀포시").equals("제주") && FriendCore.cityOf("인천", "서구").equals("인천") && FriendCore.cityOf("경기", "").equals("") && FriendCore.cityOf(null, null).equals(""), "시 · 군 이름");
+        ok(FriendCore.parseCity("{\"documents\":[{\"region_type\":\"B\",\"region_1depth_name\":\"인천광역시\",\"region_2depth_name\":\"서구\",\"region_3depth_name\":\"당하동\"}]}").equals("인천") && FriendCore.parseCity("{}").equals("") && FriendCore.parseCity(null).equals(""), "카카오 답에서 시 · 군");
+        long nw = kst(2026, 12, 28, 8, 0);
+        ok(FriendCore.cityNow("인천", nw - 3600000L, nw).equals("인천") && FriendCore.cityNow("인천", nw - 4 * 86400000L, nw).equals("") && FriendCore.cityNow("인천", 0, nw).equals(""), "사흘 넘게 묵은 위치는 쓰지 않는다");
+        String lg = FriendCore.logAdd("", "am", "listen");
+        ok(lg.equals("am,listen,0,0") && FriendCore.logOpen(lg).equals("am,listen,1,0") && FriendCore.logOpen(FriendCore.logOpen(lg)).equals("am,listen,1,0"), "누르면 한 번만 적는다");
+        String l2 = FriendCore.logAdd(FriendCore.logSent(FriendCore.logOpen(lg)), "pm", "care_mon3");
+        ok(l2.equals("am,listen,1,1;pm,care_mon3,0,0") && FriendCore.logSent(l2).equals("am,listen,1,1;pm,care_mon3,0,1") && FriendCore.logOpen(FriendCore.logSent(l2)).endsWith("care_mon3,0,1"), "이미 알린 줄은 바꾸지 않는다 " + l2);
+        ok(FriendCore.helloBody("챙", "pm", "인천", l2).equals("{\"f\":\"챙\",\"slot\":\"pm\",\"r\":\"인천\",\"log\":[[\"am\",\"listen\",1,0],[\"pm\",\"care_mon3\",0,1]]}"), "인사 본문 " + FriendCore.helloBody("챙", "pm", "인천", l2));
+        for (int i = 0; i < 60; i++) l2 = FriendCore.logAdd(l2, "am", "ask");
+        ok(l2.split(";").length == FriendCore.LOG_MAX && FriendCore.logAdd(l2, "am", "").equals(l2) && FriendCore.logAdd(null, "am", "a;b").equals(""), "최근 40개만");
         ok(FriendCore.NAMES.length == 8 && FriendCore.IDS.length == 8 && FriendCore.ABOUT.length == 8, "8명");
         // s561 친구마다 테마
         boolean distinct = true;
