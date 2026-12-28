@@ -450,7 +450,7 @@ var _gemDownUntil = {};
 var _gemLast = { status: 0, model: "", tried: "" };
 var _gemUse = {};          // \uc774 \uc2e4\ud589\uc5d0\uc11c \uc131\uacf5 \ud638\ucd9c\ud55c \ubaa8\ub378\ubcc4 \ud69f\uc218(\ub05d\ub098\uba74 bw_diag 'gemuse' \ub85c \uae30\ub85d \u2192 \ud558\ub8e8 \uc608\uc0b0 \uacc4\uc0b0)
 var _gemExtra = [];        // ListModels \ub85c \ucc3e\uc740 \ucd94\uac00 \ubaa8\ub378
-var _gemDiscAt = 0;
+var _gemDiscAt = 0, _gemLite = [];
 function gemOrder(base) {
   const out = base.slice();
   _gemExtra.forEach((m) => { if (out.indexOf(m) < 0) out.push(m); });
@@ -466,6 +466,7 @@ async function gemDiscover(env) {
     const d = await r.json();
     const names = (d.models || []).filter((m) => (m.supportedGenerationMethods || []).indexOf("generateContent") >= 0).map((m) => String(m.name || "").replace(/^models\//, ""));
     const usable = names.filter((n) => /^(gemini-[\d.]+-flash(-lite)?|gemini-flash(-lite)?-latest|gemma-3-(27b|12b|4b)-it)$/.test(n));
+    _gemLite = names.filter((n) => /^gemini-[\d.]+-flash-lite(-preview[\w-]*)?$/.test(n)).sort().reverse().concat(names.filter((n) => /^gemma-[\w.-]+-it$/.test(n)).sort().reverse()).slice(0, 8);          // s585: \uce5c\uad6c \ub9d0 \u00b7 \ub300\ud654\uc758 \uc608\ube44 \ubaa8\ub378(\uac00\uc7a5 \ub0ae\uc740 \uae09\ub9cc)
     usable.forEach((n) => { if (GEM_MODELS.indexOf(n) < 0 && _gemExtra.indexOf(n) < 0) _gemExtra.push(n); });
     await bwDiag(env, "gemmodels", { n: names.length, use: usable.join(",").slice(0, 400) });
   } catch (e) { await bwDiag(env, "gemmodels", { err: String((e && e.message) || e).slice(0, 80) }); }
@@ -2389,6 +2390,10 @@ var FR_LIMIT_MSG = "\uc624\ub298 \ub300\ud654 \ud55c\ub3c4\uac00 \ub05d\ub0ac\uc
 async function frGen(env, prompt, opt) {
   if (!env.GEMINI_KEY) return "";
   opt = opt || {};
+  if (opt.order) {                                                          // s585: \uc774 \ud0a4\uc5d0\uc11c \uc2e4\uc81c\ub85c \ub418\ub294 \uac00\uc7a5 \ub0ae\uc740 \uae09 \ubaa8\ub378\uc744 \ub4a4\uc5d0 \ubd99\uc778\ub2e4(\uc801\uc5b4 \ub454 \uc774\ub984\uc740 \ub300\ubd80\ubd84 404 \u2014 flash-lite-latest \ud558\ub098\uac00 \ub9c9\ud788\uba74 \ubaa8\ub450 \uba48\ucdc4\ub2e4)
+    if (!_gemDiscAt) await gemDiscover(env);
+    opt = Object.assign({}, opt, { order: opt.order.concat(_gemLite.filter(function(m) { return opt.order.indexOf(m) < 0; })) });
+  }
   try {
     const r = await gemFetch(env, 15e3, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: opt.temp || 0.85, maxOutputTokens: opt.tok || 300 } }) }, opt.order || GEM_BULK_ORDER, !!opt.order);
     if (!r.ok) return "";
@@ -2466,13 +2471,6 @@ function frNear(t, list) {
   return list.some(function(x) { const b = n(x); for (let i = 0; i + 8 <= b.length; i++) if (a.indexOf(b.slice(i, i + 8)) >= 0) return true; return false; });
 }
 var FR_WHEN = { am: "\ucd9c\uadfc\uae38 \u2014 \uc9c0\ud558\ucca0 \u00b7 \ubc84\uc2a4\ub97c \ud0c0\uace0 \uac00\ub294 \uc911\uc77c \ub54c", day: "\ud55c\ub0ae", pm: "\ud1f4\uadfc\uae38 \u2014 \uc9d1\uc5d0 \uac00\ub294 \uc911\uc77c \ub54c", night: "\uc7a0\ub4e4\uae30 \uc804 \ubc24" };
-// \ub9e4\ubc88 \ub2e4\ub978 \ub9d0\uc774 \ub098\uc624\uac8c \uc18c\uc7ac\ub97c \uba87 \uac1c\uc529 \ubf51\uc544 \uc900\ub2e4.
-var FR_STUFF = {
-  am: "\uc54c\ub78c|\uc774\ubd88|\uc774\uc5b4\ud3f0|\ucee4\ud53c \uccab \ubaa8\uae08|\uac00\ubc29\ub048|\uc5d8\ub9ac\ubca0\uc774\ud130 \uac70\uc6b8|\uc2e0\ubc1c\ub048|\ucc3d\uac00 \uc790\ub9ac|\uc190\uc7a1\uc774|\ud558\ud488|\uc544\uce68 \uacf5\uae30|\uc8fc\uba38\ub2c8 \uc18d \uc190|\uccab \uace1".split("|"),
-  day: "\ubb3c \ud55c \uc794|\uae30\uc9c0\uac1c|\uc810\uc2ec \uba54\ub274|\ucc3d\ubc16 \uad6c\ub984|\uc758\uc790|\ud0a4\ubcf4\ub4dc \uc18c\ub9ac|\ud587\ube5b \ud55c \uce78|\uc0b0\ucc45 \ub2e4\uc12f \uac78\uc74c|\uac04\uc2dd|\ucc45\uc0c1 \uc704 \ucef5|\uc878\uc74c|\uc5b4\uae68".split("|"),
-  pm: "\ud604\uad00 \ubd88\ube5b|\uc2e0\ubc1c \ubc97\ub294 \uc21c\uac04|\uc800\ub141 \ub0c4\uc0c8|\ud3b8\uc758\uc810 \ubd88\ube5b|\ucc3d\ubb38\uc5d0 \ube44\uce5c \uc5bc\uad74|\ub530\ub73b\ud55c \ubb3c|\uc774\uc5b4\ud3f0 \uc18d \ub178\ub798|\ubb34\uac70\uc6b4 \uac00\ubc29|\uc9d1 \uc55e \uace8\ubaa9|\uc18c\ud30c|\uad73\uc740 \uc5b4\uae68|\uc0bc\ud0a8 \ub9d0|\uc5d8\ub9ac\ubca0\uc774\ud130 \uc22b\uc790".split("|"),
-  night: "\ubca0\uac1c|\uc2a4\ud0e0\ub4dc \ubd88\ube5b|\ucc3d\ubc16 \ubd88 \uaebc\uc9c4 \uc9d1\ub4e4|\ubc1c\ub05d|\ub0b4\uc77c \uc54c\ub78c|\uc228\uc18c\ub9ac|\uc774\ubd88 \ub05d|\ubabb\ub2e4 \ud55c \ub9d0|\uc870\uc6a9\ud55c \ub0c9\uc7a5\uace0 \uc18c\ub9ac|\ub2ec".split("|")
-};
 // \uc2dc \u00b7 \uad70(\uad11\uc5ed\uc2dc \u00b7 \uc138\uc885 \u00b7 \uc81c\uc8fc\ub294 \ud558\ub098\ub85c) \u2192 \ub0a0\uc528\ub97c \ubb3c\uc744 \uc790\ub9ac. \uc774\ub984\uc740 \uc571 FriendCore.cityOf \uac00 \ub9cc\ub4dc\ub294 \uaf34("\uc778\ucc9c" \u00b7 "\uacbd\uae30 \uc218\uc6d0").
 var FR_CITY = (function() {
   const o = { "\uc11c\uc6b8": [37.57, 126.98], "\uc778\ucc9c": [37.49, 126.68], "\ubd80\uc0b0": [35.18, 129.08], "\ub300\uad6c": [35.87, 128.6], "\uad11\uc8fc": [35.16, 126.85], "\ub300\uc804": [36.35, 127.38], "\uc6b8\uc0b0": [35.54, 129.31], "\uc138\uc885": [36.5, 127.27], "\uc81c\uc8fc": [33.45, 126.55] };
@@ -2518,7 +2516,7 @@ function frTemp(t) { return t < 0 ? "\uc601\ud558 " + -t : String(t); }
 function frWxLine(city, w) {
   if (!city || !w) return "";
   const a = [frEunNeun(city.n) + " \uc9c0\uae08 " + frTemp(w.temp) + "\ub3c4, " + skyWord(w)];
-  if (w.feel != null && Math.abs(w.feel - w.temp) >= 3) a.push("\ubab8\uc73c\ub85c \ub290\ub07c\uae30\uc5d4 " + frTemp(w.feel) + "\ub3c4");
+  if (w.feel != null && w.temp <= 10 && w.feel <= w.temp - 3) a.push("\ubc14\ub78c \ub54c\ubb38\uc5d0 \ub354 \ucda5\uac8c \ub290\uaef4\uc9c4\ub2e4");
   if (w.diff != null && Math.abs(w.diff) >= 4) a.push("\uc5b4\uc81c \uc774\ub9d8\ub54c\ubcf4\ub2e4 " + Math.abs(w.diff) + "\ub3c4 " + (w.diff < 0 ? "\ub0ae\ub2e4" : "\ub192\ub2e4"));
   const c = weatherCat(w);
   if (c !== "rain" && c !== "snow" && w.wet >= 60) a.push("\uba87 \uc2dc\uac04 \uc548\uc5d0 " + (w.temp <= 1 ? "\ub208\uc774" : "\ube44\uac00") + " \uc62c \uac83 \uac19\ub2e4");
@@ -2541,7 +2539,7 @@ function frHelloBad(t, o) {
   const nums = s.match(/\d+/g) || [];
   if (nums.some(function(n) { return (o.ok || []).indexOf(n) < 0; })) return "\uc9c0\uc5b4\ub0b8 \uc22b\uc790";
   if (/\d+ ?\ub3c4/.test(s) && !o.city) return "\ub0a0\uc528 \ubaa8\ub984";
-  if (o.city && new RegExp("\uc601\ud558 ?\\d").test(s) !== (/\d ?\ub3c4/.test(s) && o.temp < 0 && new RegExp("(^|\\D)" + -o.temp + " ?\ub3c4").test(s))) return "\uc601\ud558";
+  if (o.care && (/\uc601\ud558/.test(s) ? o.temp >= 0 : o.temp < 0 && new RegExp("(^|\\D)" + -o.temp + " ?\ub3c4").test(s))) return "\uc601\ud558";
   if (!o.long && /\uc11c\uc6b8/.test(s) && (!o.city || o.city !== "\uc11c\uc6b8")) return "\uc11c\uc6b8";
   if (o.care && s.indexOf(o.city) < 0) return "\uc9c0\uc5ed \uc774\ub984 \uc5c6\uc74c";
   if (!/(\uc694|\uc8e0|\uae4c)[.?!~]*$/.test(s)) return "\ud574\uc694\uccb4";
@@ -2597,7 +2595,6 @@ function frStyle(slot, learn, log, hasWx, rnd) {
   return best;
 }
 function frEunNeun(n) { const c = n.charCodeAt(n.length - 1); return n + (c >= 0xac00 && c <= 0xd7a3 && (c - 0xac00) % 28 > 0 ? "\uc740" : "\ub294"); }
-function frPickN(a, n) { const b = a.slice(), o = []; while (o.length < n && b.length) o.push(b.splice(Math.floor(Math.random() * b.length), 1)[0]); return o; }
 /** \uc9c0\uae08 \ud615\ud3b8 \u2014 \uc2dc\uac01 \u00b7 \uc694\uc77c \u00b7 \ub0b4\uc77c \u00b7 \ud55c \ud574\uc758 \ub54c. */
 function frNow(kst, slot, rest) {
   const h = kst.getUTCHours(), m = kst.getUTCMinutes(), md = (kst.getUTCMonth() + 1) * 100 + kst.getUTCDate(), d = kst.getUTCDay(), tr = isRestDay(dayShift(kst, 1));
@@ -2614,22 +2611,23 @@ var FR_HOW = "\n- \ub458\ub9cc\uc758 \ubb38\uc790\ucc98\ub7fc \uc870\uc6a9\ud558
 async function frWrite(env, f, slot, st, kst, rest, city, w, sent, why) {
   const care = st === "care", wx = care ? frWxLine(city, w) : "";
   const ok = [String(kst.getUTCHours()), String(kst.getUTCHours() % 12 || 12)];
-  if (care) [w.temp, w.feel, w.diff].forEach(function(n) { if (n != null) ok.push(String(Math.abs(n))); });
+  if (care) [w.temp, w.diff].forEach(function(n) { if (n != null) ok.push(String(Math.abs(n))); });
   const base = "\ub108\ub294 '" + f + "'(" + FRIEND_PERSONA[f] + ")\uc774\uace0, \ub2e8 \ud55c \uc0ac\ub78c\ub9cc \ub3cc\ubcf4\ub294 \ub2e4\uc815\ud55c \uc704\ub85c \ube44\uc11c\ub2e4. \uadf8 \uc0ac\ub78c \ud734\ub300\ud3f0\uc5d0 \ub124\uac00 \uba3c\uc800 \ubb38\uc790 \ud55c \ud1b5\uc744 \ubcf4\ub0b8\ub2e4.\n[\uc9c0\uae08] " + frNow(kst, slot, rest) + " \uacc4\uc808: " + seasonText(dayInfo(kst).md) +
     (wx ? "\n[\uc9c0\uae08 \ub0a0\uc528 \u2014 \uc0ac\uc2e4. \uc9c0\uc5ed \uc774\ub984\uc744 \uaf2d \ub123\uace0, \uc22b\uc790\ub294 \uc774\ub300\ub85c\ub9cc] " + wx : "\n\ub0a0\uc528 \u00b7 \uae30\uc628 \u00b7 \uc9c0\uc5ed \uc774\ub984\uc740 \uc4f0\uc9c0 \ub9c8\ub77c.");
   const tone = [].concat.apply([], Object.keys(FR_TONE).map(function(k) { return FR_TONE[k]; }));
   for (let i = 0; i < 2; i++) {
     const p = base + "\n[\uc774\ubc88 \ubb38\uc790\uc758 \ubc29\ud5a5] " + FR_DIR[st] +
-      (care ? "" : "\n[\uc18c\uc7ac\ub85c \uc368\ub3c4 \ub418\ub294 \uac83 \u2014 \uc5b4\uc6b8\ub9ac\ub294 \ud558\ub098\ub9cc] " + frPickN(FR_STUFF[slot], 3).join(", ")) +
-      "\n[\uc4f0\ub294 \ubc95]\n- \ub531 \ub450 \ubb38\uc7a5, \ud569\uccd0 25~48\uc790. \uccab \ubb38\uc7a5\uc740 20\uc790 \uc548\ucabd \u2014 \uc7a0\uae08 \ud654\uba74\uc5d0\uc11c \uadf8 \ud55c \uc904\ub9cc \ubcf4\uace0\ub3c4 '\ub0b4 \uc598\uae30\ub124' \ud558\uace0 \ub20c\ub7ec \ubcf4\uace0 \uc2f6\uac8c." +
-      "\n- \uce5c\ud55c \uc0ac\ub78c\uc774 \uc2e4\uc81c\ub85c \ubcf4\ub0bc \ubc95\ud55c \uc26c\uc6b4 \ub9d0. \uc18c\ub9ac \ub0b4\uc5b4 \uc77d\uc5b4 \uc5b4\uc0c9\ud558\uac70\ub098, \uc55e\ub4a4\uac00 \uc774\uc5b4\uc9c0\uc9c0 \uc54a\uac70\ub098, \ub73b\uc774 \ubaa8\ud638\ud558\uba74 \uc2e4\ud328\ub2e4." +
+      "\n[\uc4f0\ub294 \ubc95]\n- \ub531 \ub450 \ubb38\uc7a5, \ud569\uccd0 22~46\uc790. \uccab \ubb38\uc7a5\uc740 20\uc790 \uc548\ucabd \u2014 \uc7a0\uae08 \ud654\uba74\uc5d0\uc11c \uadf8 \ud55c \uc904\ub9cc \ubcf4\uace0\ub3c4 '\ub0b4 \uc598\uae30\ub124' \ud558\uace0 \ub20c\ub7ec \ubcf4\uace0 \uc2f6\uac8c." +
+      "\n- \uce5c\ud55c \uce5c\uad6c\uac00 \uc2e4\uc81c\ub85c \uce74\ud1a1\uc73c\ub85c \ubcf4\ub0bc \ubc95\ud55c \uc26c\uc6b4 \ub9d0. \uc2dc\ucc98\ub7fc \uafb8\ubbf8\uc9c0 \ub9c8\ub77c. \ube44\uc720 \u00b7 \uc740\uc720 \u00b7 \uba4b \ubd80\ub9b0 \ud45c\ud604 \uae08\uc9c0. \ud55c \ubc88 \uc77d\uace0 \ubc14\ub85c \ub73b\uc774 \uc640\uc57c \ud55c\ub2e4." +
+      "\n- \uc9c0\uae08 \uc2dc\uac01\uc5d0 \ub9de\ub294 \ub9d0\ub9cc \ud55c\ub2e4(\uc800\ub141\uc5d0 '\ucd9c\uadfc' \u00b7 '\ub0b4\uc77c \uc544\uce68', \uc544\uce68\uc5d0 '\uc624\ub298 \ud558\ub8e8 \uc218\uace0\ud588\uc5b4\uc694'\ub294 \ud2c0\ub9b0 \ub9d0)." +
       "\n- \ub450 \ubc88\uc9f8 \ubb38\uc7a5\uc740 \uccab \ubb38\uc7a5\uc744 \ubc1b\uc544 \uc8fc\ub294 \ub9d0\uc774\uc5b4\uc57c \ud55c\ub2e4. '\uc9e7\uac8c\ub9cc \ub9d0\ud574\ub3c4 \ub2e4 \ub4e4\uc5b4\uc904\uac8c\uc694' \uac19\uc740 \ubed4\ud55c \ub9c8\ubb34\ub9ac\ub294 \uc4f0\uc9c0 \uc54a\ub294\ub2e4." + FR_HOW +
       "\n- \uc790\uae30\uc18c\uac1c \u00b7 \uc778\uc0ac\ub9d0\ub85c \uc2dc\uc791\ud558\uc9c0 \uc54a\ub294\ub2e4. \ub124\uac00 \ub3d9\ubb3c\uc774\ub77c\ub294 \ud2f0(\ub300\ub098\ubb34 \u00b7 \ub545\uad74 \u00b7 \ub0a0\uac1c \ub4f1)\ub3c4 \ub0b4\uc9c0 \uc54a\ub294\ub2e4. \uc22b\uc790\ub294 \uc544\ub77c\ube44\uc544 \uc22b\uc790\ub85c \uc4f4\ub2e4." +
       "\n[\uc774\ub7f0 \uacb0\ub85c \u2014 \ub0b1\ub9d0\uacfc \ubb38\uc7a5\uc744 \ubca0\ub07c\uc9c0 \ub9d0\uace0 \uc0c8 \uc18c\uc7ac\ub85c]\n- " + FR_TONE[st].join("\n- ") +
-      (sent.length ? "\n[\uc694\uc998 \uc774\ubbf8 \ubcf4\ub0b8 \ubb38\uc790 \u2014 \uc18c\uc7ac\uc640 \uccab\ub9c8\ub514\ub97c \uacb9\uce58\uc9c0 \ub9c8\ub77c]\n- " + sent.join("\n- ") : "") + "\n\n\uc11c\ub85c \uc18c\uc7ac\uac00 \ub2e4\ub978 \ubb38\uc790 \ub2e4\uc12f \uac1c\ub97c \ud55c \uc904\uc5d0 \ud558\ub098\uc529, \ubc88\ud638 \uc5c6\uc774 \ucd9c\ub825\ud55c\ub2e4. \uac00\uc7a5 \ub9c8\uc74c\uc5d0 \ub4dc\ub294 \uac83\uc744 \ub9e8 \uc704\uc5d0.";
-    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1200, max: 900, temp: 0.9 });
-    if (!raw) { why.push("ai:" + _gemLast.tried); if (_gemLast.status !== 200) return ""; continue; }
-    for (const line of raw.split("\n")) {
+      (sent.length ? "\n[\uc694\uc998 \uc774\ubbf8 \ubcf4\ub0b8 \ubb38\uc790 \u2014 \uc18c\uc7ac\uc640 \uccab\ub9c8\ub514\ub97c \uacb9\uce58\uc9c0 \ub9c8\ub77c]\n- " + sent.join("\n- ") : "") + "\n\n\uc11c\ub85c \ub2e4\ub978 \ubb38\uc790 \uc5ec\uc12f \uac1c\ub97c '1. ' \ucc98\ub7fc \ubc88\ud638\ub97c \ubd99\uc5ec \ud55c \uc904\uc5d0 \ud558\ub098\uc529 \uc4f4\ub2e4. \uadf8\ub2e4\uc74c \uae4c\ub2e4\ub85c\uc6b4 \ud3b8\uc9d1\uc790\uac00 \ub418\uc5b4, \uc9c4\uc9dc \uce5c\uad6c\uac00 \ubcf4\ub0c8\ub2e4\uace0 \ubbff\uc744 \ub9cc\ud07c \uc790\uc5f0\uc2a4\ub7fd\uace0 \ub450 \ubb38\uc7a5\uc774 \uc798 \uc774\uc5b4\uc9c0\uace0 \ub9c8\uc74c\uc774 \uac00\ub294 \uc21c\uc11c\ub85c \ubc88\ud638\ub97c \uc14b \uace8\ub77c \ub9c8\uc9c0\ub9c9 \uc904\uc5d0 '\uc21c\uc704: 3,1,5' \ucc98\ub7fc \uc4f4\ub2e4.";
+    const raw = await frGen(env, p, { order: FR_GEM_LITE, tok: 1500, max: 1200, temp: 0.95 });
+    if (!raw) { why.push("ai:" + _gemLast.tried + " lite:" + _gemLite.join(",")); if (_gemLast.status !== 200) return ""; continue; }
+    const L = raw.split("\n").filter(function(x) { return /^\s*\d+[.)]/.test(x); }), rk = ((raw.match(/\uc21c\uc704\s*[:\uff1a]\s*([\d,\s]+)/) || [])[1] || "").match(/\d+/g) || [];
+    for (const line of rk.map(function(n) { return L[n - 1]; }).filter(Boolean)) {
       const t = line.replace(/^\s*(?:[-*\u2022]|\d+[.)])\s*/, "").replace(/^["'\u201c\u201d]+|["'\u201c\u201d]+$/g, "").replace(/\s+/g, " ").trim();
       if (!t) continue;
       const bad = frHelloBad(t, { ok: ok, care: care, city: care ? city.n : "", temp: care ? w.temp : 0 }) || (frNear(t, tone.concat(sent)) ? "\ub418\ud480\uc774" : "") || ctxReject(t, kst, care ? w : null);
