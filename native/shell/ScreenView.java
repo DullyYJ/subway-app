@@ -2177,6 +2177,13 @@ public class ScreenView extends View {
     private boolean tmFolRunning;
     private static final long TM_FOL_PAUSE_MS = 10000L;
     private int tmMe(List<TileMapCore.Pin> ps) { for (int i = 0; i < ps.size(); i++) if ("m".equals(ps.get(i).k)) return i; return -1; }
+    /** s587: 지난 경로를 보는 지도(내 위치 점 · 고른 핀이 없다)는 출발 · 도착 핀만이 아니라 지나간 길 전체가 보이게 맞춘다. */
+    private List<TileMapCore.Pin> tmFitPins(ScreenCore.Item it) {
+        if (!it.on || it.ti >= 0 || tmPath.length < 4 || tmMe(tmPins) >= 0) return tmPins;
+        List<TileMapCore.Pin> fl = new ArrayList<TileMapCore.Pin>(tmPins);
+        for (int q = 0; q + 1 < tmPath.length; q += 2) { if (Double.isNaN(tmPath[q])) continue; TileMapCore.Pin pp = new TileMapCore.Pin(); pp.la = tmPath[q]; pp.lo = tmPath[q + 1]; fl.add(pp); }
+        return fl;
+    }
     /** 따라가기 지도의 값이 바뀌었다(가족구성원이 움직였다) — 줌과 손으로 옮긴 자리는 그대로 두고, 내 위치 점만 지금 보이는 자리에서 새 자리로 보낸다. */
     private void tmFollowUpdate(ScreenCore.Item it) {
         List<TileMapCore.Pin> np = TileMapCore.parsePins(it.value);
@@ -2258,11 +2265,12 @@ public class ScreenView extends View {
             tmPins = TileMapCore.parsePins(it.value);
             tmPath = TileMapCore.parsePath(it.path);
             tmView = new TileMapCore.View(pw, ph);
-            tmView.fit(tmPins, Math.round(34f * dpr), 3, 17);
+            List<TileMapCore.Pin> fitPs = tmFitPins(it);
+            tmView.fit(fitPs, Math.round(34f * dpr), 3, 17);
             if (it.fpad > 0f && !it.on) {                                               // 웹 fitBounds(점들, {padding, maxZoom}) — 정수 배율(Leaflet zoomSnap 1), 핀 하나면 setView(17)
                 double kk = Math.log(dpr) / Math.log(2.0), mz = (it.fzmax > 0f ? it.fzmax : 17.0) + kk;
                 List<TileMapCore.Pin> fl = new ArrayList<TileMapCore.Pin>(tmPins);
-                for (int q = 0; q + 1 < tmPath.length; q += 2) { TileMapCore.Pin pp = new TileMapCore.Pin(); pp.la = tmPath[q]; pp.lo = tmPath[q + 1]; fl.add(pp); }
+                for (int q = 0; q + 1 < tmPath.length; q += 2) { TileMapCore.Pin pp = new TileMapCore.Pin(); pp.la = tmPath[q]; pp.lo = tmPath[q + 1]; if (!Double.isNaN(pp.la)) fl.add(pp); }
                 tmView.fit(fl, Math.round(it.fpad * dpr), 1.0 + kk, mz);
                 if (fl.size() == 1) tmView.zoom = 17.0 + kk;
                 else tmView.zoom = Math.min(mz, Math.max(1.0 + kk, Math.floor(tmView.zoom - kk + 1e-6) + kk));
@@ -2275,8 +2283,8 @@ public class ScreenView extends View {
             vecFresh = true;
             if (vecHost != null && it.on) {                                         // 웹과 같은 맞춤: 핀이 하나면 17배율 · 여럿이면 여백 36px · 최대 17 · 정수 배율(Leaflet zoomSnap 1)
                 double kk = Math.log(dpr) / Math.log(2.0);
-                tmView.fit(tmPins, Math.round(36f * dpr), 1.0 + kk, 17.0 + kk);
-                if (tmPins.size() == 1) tmView.zoom = 17.0 + kk;
+                tmView.fit(fitPs, Math.round(36f * dpr), 1.0 + kk, 17.0 + kk);
+                if (fitPs.size() == 1) tmView.zoom = 17.0 + kk;
                 else tmView.zoom = Math.max(1.0 + kk, Math.floor(tmView.zoom - kk + 1e-6) + kk);
             }
             tmFolCam = it.fol && it.on;

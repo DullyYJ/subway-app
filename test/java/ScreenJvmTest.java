@@ -989,6 +989,11 @@ public class ScreenJvmTest {
             ok(ti.kind == ScreenCore.K_TMAP && pth.length == 6 && Math.abs(pth[2] - 37.4985) < 1e-9 && ti.fpad == 46f && ti.fzmax == 18f && !ti.on, "tmap: 걷는 길 · 맞춤 여백/최대 배율 · 끌 수 없는 지도");
             ok(tp2.size() == 2 && "b".equals(tp2.get(0).k) && "도착".equals(tp2.get(0).n) && "a".equals(tp2.get(1).k), "tmap: 출발/도착 핀 종류");
         } catch (Exception ex) { ok(false, "tmap 길 읽기: " + ex); }
+        try {          // s587: 끊긴 길 — 토막 사이는 NaN(선을 긋지 않는다)
+            ScreenCore.Screen sg = ScreenCore.load("{\"ok\":true,\"v\":1,\"screen\":\"x\",\"head\":[],\"body\":[{\"t\":\"tmap\",\"h\":250,\"live\":1,\"line\":[[37.5,127],[37.6,127]],\"segs\":[[[37.5,127],[37.501,127]],[[37.55,127.1]],[[37.6,127.2],[37.601,127.2]]],\"pts\":[{\"la\":37.5,\"lo\":127,\"k\":\"s\"}]}]}");
+            double[] sp = TileMapCore.parsePath(ScreenCore.layout(sg, 384f, M).body[0].path);
+            ok(sp.length == 14 && Double.isNaN(sp[4]) && Double.isNaN(sp[8]) && !Double.isNaN(sp[6]) && sp[0] == 37.5 && sp[12] == 37.601, "tmap: segs 토막 사이는 끊김(NaN) · line 대신 쓴다");
+        } catch (Exception ex) { ok(false, "tmap 끊긴 길 읽기: " + ex); }
         for (String bad2 : new String[] { "{\"t\":\"tmap\",\"pts\":[{\"la\":37,\"lo\":127}],\"line\":[[37]]}", "{\"t\":\"tmap\",\"pts\":[{\"la\":37,\"lo\":127}],\"line\":[[95,1]]}", "{\"t\":\"tmap\",\"pts\":[{\"la\":37,\"lo\":127}],\"line\":\"x\"}" }) {
             boolean thr = false;
             try { ScreenCore.load("{\"ok\":true,\"v\":1,\"screen\":\"x\",\"head\":[],\"body\":[" + bad2 + "]}"); } catch (ScreenCore.ParseError e) { thr = true; } catch (Exception e) { thr = true; }

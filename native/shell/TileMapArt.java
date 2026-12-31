@@ -63,7 +63,8 @@ final class TileMapArt {
         for (int i = 0; i < n; i++) {
             double[] sc = vw.toScreen(path[i * 2], path[i * 2 + 1]);
             xs[i] = (float) sc[0]; ys[i] = (float) sc[1];
-            if (i == 0) PT.moveTo(xs[i], ys[i]); else PT.lineTo(xs[i], ys[i]);
+            if (Double.isNaN(path[i * 2])) continue;                                  // s587: 끊긴 곳
+            if (i == 0 || Double.isNaN(path[i * 2 - 2])) PT.moveTo(xs[i], ys[i]); else PT.lineTo(xs[i], ys[i]);
         }
         P.setStyle(Paint.Style.STROKE); P.setColor(C_ROUTE); P.setAlpha(242); P.setStrokeWidth(4f * dpr);
         P.setStrokeCap(Paint.Cap.ROUND); P.setStrokeJoin(Paint.Join.ROUND);
@@ -74,7 +75,7 @@ final class TileMapArt {
         double total = 0; double[] seg = new double[Math.max(0, n - 1)];
         for (int i = 0; i < n - 1; i++) {
             double dy = (path[i * 2 + 2] - path[i * 2]) * 111320.0, dx = (path[i * 2 + 3] - path[i * 2 + 1]) * 111320.0 * Math.cos(Math.toRadians(path[i * 2]));
-            seg[i] = Math.sqrt(dx * dx + dy * dy); total += seg[i];
+            seg[i] = Double.isNaN(dy) || Double.isNaN(dx) ? 0 : Math.sqrt(dx * dx + dy * dy); total += seg[i];
         }
         if (total < 12) return;
         double step = Math.max(45.0, total / 8.0), acc = 0, nextAt = step * 0.5; int made = 0;
@@ -95,7 +96,14 @@ final class TileMapArt {
         PT.rewind();
         for (int i = 0; i < n; i++) {
             double[] sc = vw.toScreen(path[i * 2], path[i * 2 + 1]);
-            if (i == 0) PT.moveTo((float) sc[0], (float) sc[1]); else PT.lineTo((float) sc[0], (float) sc[1]);
+            if (Double.isNaN(path[i * 2])) continue;                                  // s587: 끊긴 곳 — 앞뒤 토막을 곧은 선으로 잇지 않는다
+            boolean head = i == 0 || Double.isNaN(path[i * 2 - 2]);
+            if (head) PT.moveTo((float) sc[0], (float) sc[1]); else PT.lineTo((float) sc[0], (float) sc[1]);
+            if (head && (i == n - 1 || Double.isNaN(path[i * 2 + 2]))) {              // 홀로 떨어진 점은 점으로
+                P.setPathEffect(null); P.setStyle(Paint.Style.FILL);
+                P.setColor(C_WHITE); P.setAlpha(230); cv.drawCircle((float) sc[0], (float) sc[1], 5f * dpr, P);
+                P.setColor(C_ROUTE); P.setAlpha(255); cv.drawCircle((float) sc[0], (float) sc[1], 3.5f * dpr, P);
+            }
         }
         P.setStyle(Paint.Style.STROKE); P.setStrokeCap(Paint.Cap.ROUND); P.setStrokeJoin(Paint.Join.ROUND); P.setPathEffect(null);
         P.setColor(C_WHITE); P.setAlpha(200); P.setStrokeWidth(7f * dpr); cv.drawPath(PT, P);

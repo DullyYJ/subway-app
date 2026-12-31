@@ -878,6 +878,22 @@ public final class ScreenCore {
                 }
                 n.path = lb.toString();
             }
+            if (m.get("segs") != null) {                                                                        // s587: 끊긴 길(토막들) — 토막 사이는 'NaN,NaN' 으로 표시해 선을 긋지 않는다. 점 하나짜리 토막은 점으로 그린다. 있으면 line 대신 쓴다
+                StringBuilder sb = new StringBuilder(); int sc0 = 0;
+                for (Object so : asArr(m.get("segs"), "tmap.segs")) {
+                    if (sb.length() > 0) sb.append(";NaN,NaN");
+                    for (Object lo0 : asArr(so, "tmap.segs 토막")) {
+                        List<Object> pr = asArr(lo0, "tmap.segs 점");
+                        if (pr.size() < 2 || !(pr.get(0) instanceof Number) || !(pr.get(1) instanceof Number)) throw new ParseError("tmap: 길의 점이 올바르지 않다");
+                        if (++sc0 > 800) throw new ParseError("tmap: 길의 점이 너무 많다");
+                        double lla = ((Number) pr.get(0)).doubleValue(), llo = ((Number) pr.get(1)).doubleValue();
+                        if (!(Math.abs(lla) <= 85) || !(Math.abs(llo) <= 180)) throw new ParseError("tmap: 길의 점 범위");
+                        if (sb.length() > 0) sb.append(';');
+                        sb.append(lla).append(',').append(llo);
+                    }
+                }
+                if (sb.length() > 0) n.path = sb.toString();
+            }
             StringBuilder pv = new StringBuilder();
             int pc = 0;
             for (Object po : asArr(m.get("pts"), "tmap.pts")) {

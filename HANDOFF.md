@@ -5098,3 +5098,9 @@ YJ: "빠진것도 해줘" (s553 에서 빠진 두 가지)
 - 고민 묻기 frFollow: 앱이 다음 날(~사흘) 저녁, 살펴보지 않은 대화 최근 16줄을 보내면 topic · done · time 을 판단해 한 번만 묻는다. t = 잠금 화면(무슨 일인지 드러내지 않음 — frLeak) · c = 대화 화면. fu=1 이면 폰이 fr_fu_<친구> 에 적고 다시 보내지 않는다. 위험한 이야기(FR_CRISIS)는 AI 없이 정해 둔 말 + 109. 서버에 대화를 남기지 않는다. 쉬는 날에도 이 알림만은 온다(followAt).
 - Gemini: maxOutputTokens 가 작으면(160) 빈 답이 온다. 이 키는 gemini-flash-lite-latest 만 되고 2.5-flash-lite · gemma-3 은 404 → ListModels 로 찾은 flash-lite · gemma 를 예비로 붙인다(_gemLite). 429 는 분당 한도면 40초만 쉰다(전에는 20분).
 - 말투 6가지 학습(friend_learn, 톰슨 표본) · 위치는 시 · 군 이름만(fr_city, 앱을 쓰는 동안 알아 둔 것) — Gemini 에는 이름도 주지 않고 {곳} 자리표로 쓰게 한 뒤 서버가 채운다 · 백그라운드 위치 없음 · 알림에 친구 얼굴. 시험: test/s585_friend_care.test.js.
+
+## s587 (2026-12-31) — 가족 지도: 끊긴 길을 곧은 선으로 잇지 않는다 · 지난 경로 전체가 보이게
+- YJ: "추적 경로 확인 · 실제 다닌 길로만 · 출발점 도착점을 대각선으로 가로지르게 보이면 안 돼". 기록 · 서버 쪽은 gildongmu-kids s587.
+- `tmap` 노드에 `segs`(토막들 `[[[위도,경도],…],…]`, 모두 합쳐 800점까지) — 있으면 `line` 대신 쓴다. 안에서는 토막 사이를 `NaN,NaN` 으로 두고 `TileMapArt.drawTrail` · `drawPath` 가 선을 끊는다. 점 하나짜리 토막은 점으로 그린다.
+- `ScreenView.tmFitPins`: 지난 경로를 볼 때(내 위치 점 · 고른 핀 없음) 출발 · 도착 핀만이 아니라 길 전체가 들어오게 맞춘다(전에는 돌아간 길이 화면 밖으로 나갔다).
+- 시험: `ScreenJvmTest`(segs → NaN). 기기 미확인.
