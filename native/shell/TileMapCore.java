@@ -30,8 +30,8 @@ public final class TileMapCore {
     /** 핀 하나를 글로("la,lo,k,n,name") — 화면 노드 값으로 쓴다. */
     public static String encodePin(double la, double lo, String k, String n, String name) { return encodePin(la, lo, k, n, name, "", ""); }
     public static String encodePin(double la, double lo, String k, String n, String name, String v, String g) {
-        String kk = "m".equals(k) || "f".equals(k) || "a".equals(k) || "b".equals(k) ? k : "s";
-        return la + "," + lo + "," + kk + "," + clean(n, 4) + "," + clean(name, 24) + "," + clean(v, 40) + "," + clean(g, 40);
+        String kk = "m".equals(k) || "f".equals(k) || "a".equals(k) || "b".equals(k) || "t".equals(k) ? k : "s";          // t: 지난 경로에서 그 시각에 있던 자리(s589)
+        return la + "," + lo + "," + kk + "," + clean(n, "a".equals(kk) || "b".equals(kk) || "t".equals(kk) ? 8 : 4) + "," + clean(name, 24) + "," + clean(v, 40) + "," + clean(g, 40);
     }
     /** 걷는 길 글("la,lo;la,lo…") → [la0,lo0,la1,lo1…]. 모양이 이상하면 빈 배열. */
     public static double[] parsePath(String enc) {
@@ -56,7 +56,7 @@ public final class TileMapCore {
                 Pin p = new Pin();
                 p.la = Double.parseDouble(f[0]); p.lo = Double.parseDouble(f[1]);
                 if (!(Math.abs(p.la) <= MAX_LAT) || !(Math.abs(p.lo) <= 180.0) || (p.la == 0.0 && p.lo == 0.0)) continue;
-                p.k = "m".equals(f[2]) || "f".equals(f[2]) || "a".equals(f[2]) || "b".equals(f[2]) ? f[2] : "s";
+                p.k = "m".equals(f[2]) || "f".equals(f[2]) || "a".equals(f[2]) || "b".equals(f[2]) || "t".equals(f[2]) ? f[2] : "s";
                 p.n = f.length > 3 ? f[3] : ""; p.name = f.length > 4 ? f[4] : ""; p.v = f.length > 5 ? f[5] : ""; p.g = f.length > 6 ? f[6] : "";
                 if (f.length > 7 && f[7].length() > 0) { try { int hh = Integer.parseInt(f[7].trim()); if (hh >= 0 && hh <= 359) p.h = hh; } catch (NumberFormatException e) { /* 방향을 모르면 화살표 없음 */ } }
                 out.add(p);

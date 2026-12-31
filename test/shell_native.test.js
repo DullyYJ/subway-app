@@ -1324,9 +1324,22 @@ function findAndroidJar() {
   });
   await t('s411: 지난 경로 고르기 — 누르자마자 팝업을 닫고 "불러오는 중", 답이 오면 안내를 걷고 팝업부터 걷은 뒤 허브를 다시 그린다', () => {
     const kh = fs.readFileSync(N('KidsHub.java'), 'utf8');
-    assert.ok(/a\.v\.matches\("kr\\\\\.\\\\d\{1,12\}"\) && sheetD != null && "ev"\.equals\(sheetKind\)\) \{ closeSheet\(true\); routeWait\([^;]*\); send\(a\.v, a\.id, a\.t, null, null\); return; \}/.test(kh), '경로 한 줄을 누르면 바로 닫고 보낸다');
+    assert.ok(/a\.v\.matches\("kr\\\\\.d\?\\\\d\{1,12\}"\) && sheetD != null && "ev"\.equals\(sheetKind\)\) \{ closeSheet\(true\); routeWait\([^;]*\); send\(a\.v, a\.id, a\.t, null, null\); return; \}/.test(kh), '경로 한 줄을 누르면 바로 닫고 보낸다');
     assert.ok(/"kr\.live"\.equals\(a\.v\)\) routeWait\(/.test(kh) && /private void routeWait\(String m\) \{ if \(open\) note\(m\); \}/.test(kh), '실시간으로 돌아가기도 즉시 안내');
     assert.ok(/final boolean wasShown = sheetD != null;\s*if \(close && sc != null && "kids"\.equals\(sc\.id\)[^)]*\)[^)]*\)\) closeSheet\(true\);/.test(kh) && /if \(wasShown && notice\.length\(\) > 0\) note\(notice\);/.test(kh), '허브 화면을 그리기 전에 팝업부터 걷는다');
+  });
+  await t('s589: 가족 연동 — 알림이 꺼진 폰을 서버에 알린다 · 긴급 호출은 확인할 때까지 울린다 · 확인은 갈 때까지 보낸다 · 못 보낸 글을 돌려준다 · 지난 경로 시각표', () => {
+    const kh = fs.readFileSync(N('KidsHub.java'), 'utf8'), kp = fs.readFileSync(N('KidsPush.java'), 'utf8'), art = fs.readFileSync(N('TileMapArt.java'), 'utf8'), sv = fs.readFileSync(N('ScreenView.java'), 'utf8');
+    assert.ok(/areNotificationsEnabled\(\)/.test(kp) && /getNotificationChannel\(CH_SOS\)/.test(kp) && /b\.put\("en", on \? 1 : 0\)/.test(kh) && /if \(linked\) KidsPush\.upload\(act\.getApplicationContext\(\), store\); flushAck\(\); \}/.test(kh), '앱을 열 때마다(그리고 푸시가 올 때) 알림이 켜져 있는지 확인해 바뀌었으면 알린다');
+    assert.ok(/addOnFailureListener/.test(kp) && /\+\+fails > 5/.test(kp), '푸시 토큰을 못 받으면 1분 뒤 다시');
+    assert.ok(/if \(urgent && !quiet\) n\.flags \|= Notification\.FLAG_INSISTENT;/.test(kp) && /if \(urgent && quiet\) \{ hush\(c\); b\.setGroup\("sos-quiet"\)\.setGroupAlertBehavior\(Notification\.GROUP_ALERT_SUMMARY\); \}/.test(kp) && /"callx"\.equals\(k\) && "sos"\.equals\(d\.get\("tag"\)\)\) hush\(/.test(kp), '긴급 호출만 계속 울리고, 서버가 그만하라고 하면 소리만 멈춘다');
+    assert.ok((kh.match(/if \(!quiet && "call"\.equals\((?:sheetKind|kd)\)\) KidsPush\.hush\(act\);/g) || []).length === 2 && (kh.match(/KidsPush\.hush\(act\)/g) || []).length === 4, '확인 · 닫기 · 바깥을 눌러 닫기 · 서버가 끝난 호출이라고 하면 알람을 멈춘다 — 팝업에 지도를 붙이는 조용한 갈아 끼우기에는 멈추지 않는다');
+    assert.ok(/KidsPush\.hush\(act\); ackPut\(a\.v, a\.t\); return;/.test(kh) && /store\.put\(K_ACK, new JSONObject\(\)/.test(kh) && /nap\(Math\.min\(15000L, 2000L \* fails\)\)/.test(kh), '확인은 적어 두고 갈 때까지 다시 보낸다');
+    assert.ok((kh.match(/if \(!sayBack\(v, f\)\) note\(/g) || []).length === 3 && /hubV\.setField\("khc", tx\)/.test(kh), '못 보낸 대화는 입력칸에 되돌린다');
+    assert.ok(/pill\(sheetD != null/.test(kh) && !/Toast\.makeText/.test(kh), '가족 화면 밖 · 팝업 위에서도 실패를 알린다(하단 토스트 아님)');
+    assert.ok(/"t"\.equals\(p\.k\)\) drawTime\(/.test(art) && (sv.match(/"m"\.equals\(pn\.k\) \|\| "t"\.equals\(pn\.k\)\) continue;/g) || []).length === 2, '지난 경로의 시각표: 그리기만 하고 누름을 가로채지 않는다');
+    const sc = fs.readFileSync(N('ScreenCore.java'), 'utf8'), tc = fs.readFileSync(N('TileMapCore.java'), 'utf8');
+    assert.ok(/"t"\.equals\(k\) \? k : "s"\) \+ "," \+ tmapClean\(n, "a"\.equals\(k\) \|\| "b"\.equals\(k\) \|\| "t"\.equals\(k\) \? 8 : 4\)/.test(sc) && /"t"\.equals\(f\[2\]\) \? f\[2\] : "s"/.test(tc) && /c\.setRequestProperty\("x-ui", "2"\)/.test(kh), '시각 핀(t · 09:20 출)을 읽고 여덟 글자까지 · 서버에 이 앱이 그릴 줄 안다고 알린다(x-ui 2)');
   });
   await t('s412: 가족구성원이 꾸민 친구들 모습이 부모 홈 장면에 입혀진다 — 장면 훅(기본 null) · 폰에 남긴 모습으로 켜자마자 · 조용한 푸시로 즉시 · 연결이 끊기면 원래대로', () => {
     const sc = fs.readFileSync(N('SceneCore.java'), 'utf8'), kh = fs.readFileSync(N('KidsHub.java'), 'utf8'), kp = fs.readFileSync(N('KidsPush.java'), 'utf8'), fw = fs.readFileSync(N('FriendWear.java'), 'utf8');

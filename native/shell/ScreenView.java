@@ -2385,7 +2385,7 @@ public class ScreenView extends View {
         double bd = 24f * dpr;
         for (int i = 0; i < tmPins.size(); i++) {
             TileMapCore.Pin pn = tmPins.get(i);
-            if ("m".equals(pn.k)) continue;
+            if ("m".equals(pn.k) || "t".equals(pn.k)) continue;          // s589: 시각표(t)는 누르는 것이 아니다 — 지도를 끌 수 있게
             double[] sc = tmView.toScreen(pn.la, pn.lo);
             if (Math.hypot(sc[0] - x, sc[1] - y) < bd) return true;
         }
@@ -2543,7 +2543,7 @@ public class ScreenView extends View {
         int best = -1; double bd = 24f * dpr;
         for (int i = 0; i < tmPins.size(); i++) {
             TileMapCore.Pin pn = tmPins.get(i);
-            if ("m".equals(pn.k)) continue;
+            if ("m".equals(pn.k) || "t".equals(pn.k)) continue;          // s589: 시각표(t)는 누르는 것이 아니다 — 지도를 끌 수 있게
             double[] sc = tmView.toScreen(pn.la, pn.lo);
             double dd = Math.hypot(sc[0] - lx, sc[1] - ly);
             if (dd < bd) { bd = dd; best = i; }

@@ -30,20 +30,45 @@ public final class KidsPush extends FirebaseMessagingService {
         if (st.get("kid.id", "").length() == 0) return;                     // 연결을 시도한 적 없으면 아무것도 하지 않는다
         try {
             FirebaseMessaging.getInstance().getToken().addOnSuccessListener(new com.google.android.gms.tasks.OnSuccessListener<String>() {
-                @Override public void onSuccess(String tk) { if (tk != null && tk.length() > 20) { st.put(K_FT, tk); upload(st); } }
+                @Override public void onSuccess(String tk) { fails = 0; if (tk != null && tk.length() > 20) { st.put(K_FT, tk); upload(c, st); } }
+            }).addOnFailureListener(new com.google.android.gms.tasks.OnFailureListener() {
+                @Override public void onFailure(Exception e) {                    // s589: 토큰을 한 번 못 받으면 앱을 껐다 켤 때까지 긴급 호출도 못 받았다 — 잠시 뒤 다시(다섯 번까지)
+                    if (++fails > 5) return;
+                    new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(new Runnable() { @Override public void run() { start(c, st); } }, 60000L);
+                }
             });
         } catch (Throwable ignored) { /* Firebase 설정이 없으면 푸시만 건너뛴다 */ }
     }
+    private static int fails = 0;
 
-    /** 저장된 토큰을 엔진에 올린다(연결 등록이 끝난 뒤). 올렸으면 기록해 두고 같은 토큰은 다시 보내지 않는다. */
-    static void upload(final ShellCore.Store st) {
+    /** s589: 이 폰에서 길동무 알림(또는 긴급 호출 알림)이 꺼져 있나 — 토큰은 있어도 알림이 뜨지 않아, 가족구성원에게는 '알렸어요' 라고 나오는데 부모는 모르던 일. */
+    static boolean off(Context c) {
+        try {
+            NotificationManager nm = (NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE);
+            if (nm == null) return false;
+            if (!nm.areNotificationsEnabled()) return true;
+            if (Build.VERSION.SDK_INT >= 26) { NotificationChannel ch = nm.getNotificationChannel(CH_SOS); return ch != null && ch.getImportance() == NotificationManager.IMPORTANCE_NONE; }
+            return false;
+        } catch (Throwable e) { return false; }
+    }
+
+    /** 저장된 토큰과 '알림이 켜져 있는지'를 엔진에 올린다(연결 등록이 끝난 뒤). 올렸으면 기록해 두고 둘 다 그대로면 다시 보내지 않는다. */
+    static void upload(final Context c, final ShellCore.Store st) {
         final String tk = st.get(K_FT, "");
-        if (tk.length() == 0 || tk.equals(st.get(K_FTSENT, ""))) return;
+        if (tk.length() == 0 || st.get("kid.id", "").length() == 0) return;
+        final boolean off = off(c);
+        final String sent = tk + (off ? "|0" : "|1");
+        if (sent.equals(st.get(K_FTSENT, ""))) return;
         new Thread(new Runnable() {
             @Override public void run() {
-                if (KidsHub.postFt(st, tk)) st.put(K_FTSENT, tk);
+                if (KidsHub.postFt(st, tk, !off)) st.put(K_FTSENT, sent);
             }
         }, "kids-ft").start();
+    }
+
+    /** s589: 울리고 있는 긴급 호출 알람을 멈춘다(확인했거나 팝업을 닫았다). */
+    static void hush(Context c) {
+        try { ((NotificationManager) c.getSystemService(Context.NOTIFICATION_SERVICE)).cancel("sos", 7701); } catch (Throwable ignored) { }
     }
 
     @Override public void onNewToken(String tk) {
@@ -51,7 +76,7 @@ public final class KidsPush extends FirebaseMessagingService {
             ShellCore.Store st = CommuteAlarm.store(getApplicationContext());
             st.put(K_FT, tk == null ? "" : tk);
             st.put(K_FTSENT, "");
-            if (st.get("kid.id", "").length() > 0) upload(st);
+            upload(getApplicationContext(), st);
             st.put(K_BWSENT, "");
             if ("1".equals(st.get(K_BWREG, ""))) bwUpload(st);                       // s554: 커뮤니티 답글 알림을 켜 둔 기기면 새 토큰을 다시 맡긴다
         } catch (Throwable ignored) { }
@@ -109,6 +134,7 @@ public final class KidsPush extends FirebaseMessagingService {
             if (d == null || d.isEmpty()) return;
             KidsHub h = hub;
             String k = d.get("k");
+            try { upload(getApplicationContext(), CommuteAlarm.store(getApplicationContext())); } catch (Throwable ignored) { }          // s589: 앱을 열지 않고 휴대폰 설정에서 알림을 껐다 켠 것도 푸시가 온 김에 알린다
             if ("bw".equals(k) || "bwc".equals(k)) { bwShow(getApplicationContext(), d); return; }      // s554: 커뮤니티 답글(가족 알림과 따로)
             if ("wear".equals(k)) {                                            // s412: 가족구성원이 꾸민 모습 — 알림 없이 조용히. 앱이 떠 있으면 장면에 바로, 아니면 폰에 남겨 다음에 켤 때 바로 보이게
                 String ww = d.get("w"), wc = d.get("cid");
@@ -120,6 +146,7 @@ public final class KidsPush extends FirebaseMessagingService {
                 final KidsHub hh = h;
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(new Runnable() { @Override public void run() { try { hh.refreshLink(true); } catch (Throwable ignored) { } } });
             }
+            if ("callx".equals(k) && "sos".equals(d.get("tag"))) hush(getApplicationContext());          // s589: 가족구성원이 취소했거나 다른 보호자가 확인했다 — 계속 울리던 알람을 먼저 멈춘다
             boolean urgent = "sos".equals(k);                                  // s399: 가족구성원의 긴급 호출은 화면을 보고 있어도 항상 크게 알린다
             boolean popped = h != null && h.onCallPush(d);                    // s415: 긴급 · 데리러 와줘 · 안전 도착은 앱이 앞에 있으면(어느 탭이든) 가운데 팝업으로 — 가족구성원이 취소하면 팝업도 닫힌다
             if (popped && !urgent) { cue(getApplicationContext()); return; }   // 팝업으로 보여 줬으니 알림은 생략(긴급만 알람 소리를 위해 알림도 낸다) — 대신 진동 + 알림음은 낸다
@@ -180,6 +207,10 @@ public final class KidsPush extends FirebaseMessagingService {
         b.setSmallIcon(android.R.drawable.ic_dialog_map).setContentTitle(title == null || title.length() == 0 ? "길동무" : title).setContentText(body)
                 .setStyle(new Notification.BigTextStyle().bigText(body)).setAutoCancel(true).setContentIntent(pi).setWhen(System.currentTimeMillis());
         if (Build.VERSION.SDK_INT < 26) b.setPriority(Notification.PRIORITY_HIGH).setDefaults(Notification.DEFAULT_ALL);
-        try { nm.notify(tag == null || tag.length() == 0 ? "kids" : tag, 7701, b.build()); } catch (Throwable ignored) { }
+        final boolean quiet = d != null && "1".equals(d.get("quiet"));          // s589: 10분이 지나도 아무도 안 보면 서버가 '이제 그만 울려도 된다'(quiet)고 한다 — 알림은 남고 소리만 멈춘다
+        if (urgent && quiet) { hush(c); b.setGroup("sos-quiet").setGroupAlertBehavior(Notification.GROUP_ALERT_SUMMARY); }          // 같은 알림을 고쳐 쓰기만 하면 울리던 소리가 이어진다 — 지웠다가 소리 없이(묶음 알림만 울리는 방식) 다시 올린다
+        Notification n = b.build();
+        if (urgent && !quiet) n.flags |= Notification.FLAG_INSISTENT;                    // s589: 긴급 호출은 확인하거나 닫을 때까지 계속 울린다(전에는 한 번 울리고 끝)
+        try { nm.notify(tag == null || tag.length() == 0 ? "kids" : tag, 7701, n); } catch (Throwable ignored) { }
     }
 }

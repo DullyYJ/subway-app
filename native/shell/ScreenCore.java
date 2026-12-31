@@ -385,7 +385,7 @@ public final class ScreenCore {
 
     /** 타일 지도 핀 하나를 글로 — TileMapCore.encodePin 과 같은 모양(la,lo,k,n,name; 쉼표·막대 제거). ScreenCore 는 다른 파일 없이 혼자 컴파일되어야 해서 여기에 따로 둔다. */
     private static String tmapPin(double la, double lo, String k, String n, String name, String v, String g, int h) {
-        return la + "," + lo + "," + ("m".equals(k) || "f".equals(k) || "a".equals(k) || "b".equals(k) ? k : "s") + "," + tmapClean(n, 4) + "," + tmapClean(name, 24) + "," + tmapClean(v, 40) + "," + tmapClean(g, 40) + (h >= 0 ? "," + h : "");
+        return la + "," + lo + "," + ("m".equals(k) || "f".equals(k) || "a".equals(k) || "b".equals(k) || "t".equals(k) ? k : "s") + "," + tmapClean(n, "a".equals(k) || "b".equals(k) || "t".equals(k) ? 8 : 4) + "," + tmapClean(name, 24) + "," + tmapClean(v, 40) + "," + tmapClean(g, 40) + (h >= 0 ? "," + h : "");
     }
     private static String tmapClean(String s, int max) {
         StringBuilder b = new StringBuilder();

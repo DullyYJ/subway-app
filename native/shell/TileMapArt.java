@@ -135,6 +135,22 @@ final class TileMapArt {
         P.setTypeface(ScreenView.face(false));
     }
 
+    /** s589 지난 경로의 시각표: 길 위의 작은 점 + 옆에 흰 알약 글('8:30') — 그 시각에 있던 자리. */
+    private static void drawTime(Canvas cv, float x, float y, float dpr, String label) {
+        P.setStyle(Paint.Style.FILL); P.setColor(C_WHITE); cv.drawCircle(x, y, 4.5f * dpr, P);
+        P.setColor(0xFF1A2533); cv.drawCircle(x, y, 2.8f * dpr, P);
+        if (label == null || label.length() == 0) return;
+        P.setTextSize(10f * dpr); P.setTypeface(ScreenView.face(true)); P.setTextAlign(Paint.Align.LEFT);
+        float tw = P.measureText(label), h = 15f * dpr, l = x + 7f * dpr;
+        R.set(l, y - h / 2f, l + tw + 9f * dpr, y + h / 2f);
+        P.setColor(0x33000000); R.offset(0f, 1f * dpr); cv.drawRoundRect(R, 7.5f * dpr, 7.5f * dpr, P); R.offset(0f, -1f * dpr);
+        P.setColor(0xF2FFFFFF); cv.drawRoundRect(R, 7.5f * dpr, 7.5f * dpr, P);
+        P.setColor(0xFF1A2533);
+        Paint.FontMetrics fm = P.getFontMetrics();
+        cv.drawText(label, l + 4.5f * dpr, y - (fm.ascent + fm.descent) / 2f, P);
+        P.setTypeface(ScreenView.face(false));
+    }
+
     /** 핀 · 이름표만 그린다(벡터 지도 위 투명 덮개도 같은 그림을 쓴다 — 핀 모양은 한 곳). */
     static void drawPins(Canvas cv, TileMapCore.View vw, List<TileMapCore.Pin> pins, float dpr, int focus, boolean label, long nowMs) {
         // 정류장·장소 → 고른 핀 → 내 위치 순(내 위치가 맨 위)
@@ -151,6 +167,7 @@ final class TileMapArt {
                     Bitmap ph = p.g.startsWith("kid.") ? MarkerPhoto.get(p.g.substring(4)) : null;          // 가족구성원 마커: 부모님이 사진으로 바꿔 둔 게 있으면 사진(동그란 그림)
                     if (ph != null) drawMePhoto(cv, (float) s[0], (float) s[1], dpr, nowMs, p.h, ph); else drawMe(cv, (float) s[0], (float) s[1], dpr, nowMs, p.h);
                 }
+                else if ("t".equals(p.k)) drawTime(cv, (float) s[0], (float) s[1], dpr, p.n);
                 else if ("a".equals(p.k) || "b".equals(p.k)) drawEnd(cv, (float) s[0], (float) s[1], dpr, p.n.length() > 0 ? p.n : ("a".equals(p.k) ? "출발" : "도착"), "a".equals(p.k) ? C_FROM : C_TO);
                 else drawPin(cv, (float) s[0], (float) s[1], dpr, p.n, isF);
             }

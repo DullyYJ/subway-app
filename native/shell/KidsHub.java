@@ -71,7 +71,7 @@ public final class KidsHub {
             try { super.dispatchMessage(m); } catch (Throwable e) { try { ErrLog.record(KidsHub.this.act, e, false); } catch (Throwable ignored) { } }
         }
     };
-    private final FrameLayout layer;
+    private final FrameLayout layer, wrap;
     private final ScreenView hubV, noteV;
     private final View[] slide;
     private final Runnable settingsChanged;
@@ -137,6 +137,7 @@ public final class KidsHub {
     };
 
     public KidsHub(Activity a, ShellCore.Store st, float dpr, FrameLayout wrap, View[] slide, Runnable settingsChanged) {
+        this.wrap = wrap;
         this.act = a; this.store = st; this.dpr = dpr; this.slide = slide; this.settingsChanged = settingsChanged;
         MarkerPhoto.init(a.getApplicationContext());                          // 가족구성원 마커 사진(이 폰에만 저장) 불러오기
         cid = st.get(K_CID, "");
@@ -268,7 +269,7 @@ public final class KidsHub {
     private VecMap hubVec; private boolean hubVecOn;
     private void vecOn() { if (hubVec != null && !hubVecOn) { hubVecOn = true; hubVec.onStart(); hubVec.onResume(); } }
     private void vecOff() { if (hubVec != null && hubVecOn) { hubVecOn = false; hubVec.onPause(); hubVec.onStop(); } }
-    public void resume() { paused = false; KidsPush.hub = this; if (!open) preload(); vecOn(); if (open) { startLoop(loopView()); } if (famV != null) startFam(++famEp); refreshLink(false); }
+    public void resume() { paused = false; KidsPush.hub = this; if (!open) preload(); vecOn(); if (open) { startLoop(loopView()); } if (famV != null) startFam(++famEp); refreshLink(false); if (linked) KidsPush.upload(act.getApplicationContext(), store); flushAck(); }
     public void pause() { paused = true; stopLoop(); famEp++; door.close(); vecOff(); }
     /** s385: 가족 화면(허브 아래 대화 칸 · 대화방 · 커뮤니티 가족대화)을 지금 실제로 보고 있나 — 알림은 이때만 숨긴다(다른 탭을 보고 있으면 카톡처럼 알림이 온다). */
     public boolean viewing() { return open && !paused; }
@@ -725,7 +726,7 @@ public final class KidsHub {
                         main.post(new Runnable() { @Override public void run() { if (sheetD == null) showSheet(kindOf(cs.id), cs, cj2); } });
                     }
                 }
-                if (!ensureReg()) { note("연결하지 못했어요. 잠시 뒤에 다시 해 보세요"); return; }
+                if (!ensureReg()) { if (!sayBack(v, f)) note("연결하지 못했어요. 잠시 뒤에 다시 해 보세요"); return; }
                 JSONObject b = new JSONObject();
                 b.put("v", v == null ? "" : v);
                 if (id != null && id.length() > 0) b.put("id", id);
@@ -733,9 +734,9 @@ public final class KidsHub {
                 b.put("cid", cid);
                 if (f != null) { JSONObject fo = new JSONObject(); for (Map.Entry<String, String> e : f.entrySet()) fo.put(e.getKey(), e.getValue() == null ? "" : e.getValue()); b.put("f", fo); }
                 String r = call("POST", "/p/act", b.toString(), 12000);
-                if (r == null) { note("보내지 못했어요. 연결을 확인해 주세요"); return; }
+                if (r == null) { if (!sayBack(v, f)) note("보내지 못했어요. 연결을 확인해 주세요"); return; }
                 final JSONObject o = new JSONObject(r);
-                if (!o.optBoolean("ok", false)) { note(o.optString("err", "처리하지 못했어요")); return; }
+                if (!o.optBoolean("ok", false)) { if (!sayBack(v, f)) note(o.optString("err", "처리하지 못했어요")); return; }
                 final JSONObject s = o.optJSONObject("screen");
                 final String js = s == null ? "" : fixQ(s.toString());
                 final ScreenCore.Screen sc = js.length() == 0 ? null : ScreenCore.load(js);
@@ -748,7 +749,7 @@ public final class KidsHub {
                 if (v != null && v.startsWith("kl.") && !"kl.open".equals(v) && !"kl.close".equals(v) && !"kl.scan".equals(v)) refreshLink(true);
                 main.post(new Runnable() { @Override public void run() {
                     applied[0] = true;
-                    if (v != null && (v.equals("kr.live") || v.matches("kr\\.\\d{1,12}"))) { main.removeCallbacks(noteHide); noteV.setVisibility(View.GONE); }          // 경로가 왔다 — '불러오는 중' 글을 걷는다
+                    if (v != null && (v.equals("kr.live") || v.matches("kr\\.d?\\d{1,12}"))) { main.removeCallbacks(noteHide); noteV.setVisibility(View.GONE); }          // 경로가 왔다 — '불러오는 중' 글을 걷는다
                     final boolean wasShown = sheetD != null;
                     if (close && sc != null && "kids".equals(sc.id) && (v == null || !v.endsWith(".cancel"))) closeSheet(true);          // 허브 화면을 새로 그리기 전에 팝업부터 걷는다(허브가 다시 그려지는 동안 팝업이 남아 보이지 않게)
                     if (notice.length() > 0 && sheetD == null) note(notice);          // 팝업 안의 안내는 엔진이 팝업 화면 안에 넣어 준다
@@ -774,6 +775,59 @@ public final class KidsHub {
         } });
     }
 
+    /** s589: 가족 화면 아래 대화를 못 보냈다 — 먼저 그려 둔 말풍선을 걷고 쓴 글을 입력칸에 되돌린다(전에는 글이 사라졌다). 그 대화였으면 true. */
+    private boolean sayBack(String v, Map<String, String> f) {
+        if (!"kh.say".equals(v)) return false;
+        final String tx = f == null || f.get("khc") == null ? "" : f.get("khc");
+        main.post(new Runnable() { @Override public void run() {
+            try {
+                Map<String, String> now = hubV.fields();
+                String cur = now.get("khc") == null ? "" : now.get("khc").trim();
+                if (hubPre != null && hubPreJs.length() > 0) { lastHubJson = hubPreJs; hubV.setScreen(hubPre, true); }
+                if (cur.length() == 0 && tx.length() > 0) hubV.setField("khc", tx);
+            } catch (Throwable ignored) { }
+        } });
+        note("보내지 못했어요. 쓴 글은 입력칸에 그대로 있어요");
+        return true;
+    }
+
+    // ───────── s589: 긴급 호출 · 데리러 와줘 '확인' 은 갈 때까지 보낸다 ─────────
+    private static final String K_ACK = "kid.ack";
+    private volatile boolean ackRun;
+    /** 누른 확인을 적어 두고 보낸다. 인터넷이 끊겨 있으면 이어질 때까지(앱을 다시 열 때도) 다시 보낸다 — 그동안 가족구성원 화면은 '아직 확인 전' 이다. */
+    private void ackPut(String v, String t) {
+        try { store.put(K_ACK, new JSONObject().put("v", v).put("t", t == null ? "" : t).put("cid", cid).put("at", System.currentTimeMillis()).toString()); } catch (Throwable ignored) { }
+        flushAck();
+    }
+    private void flushAck() {
+        if (ackRun || store.get(K_ACK, "").length() == 0) return;
+        ackRun = true;
+        io.execute(new Runnable() { @Override public void run() {
+            int fails = 0;
+            try {
+                while (alive) {
+                    final String js = store.get(K_ACK, "");
+                    if (js.length() == 0) return;
+                    JSONObject b = new JSONObject(js);
+                    if (System.currentTimeMillis() - b.optLong("at") > 3L * 3600000L) { store.put(K_ACK, ""); return; }          // 서버도 호출을 3시간까지만 열어 둔다
+                    b.remove("at");
+                    String r = ensureReg() ? call("POST", "/p/act", b.toString(), 12000) : null;
+                    if (r != null) {
+                        boolean ok = new JSONObject(r).optBoolean("ok", false);
+                        if (js.equals(store.get(K_ACK, ""))) store.put(K_ACK, "");
+                        if (fails > 0) note(ok ? "확인을 보냈어요" : "확인하지 못했어요. 가족 화면에서 다시 눌러 주세요");
+                        main.post(new Runnable() { @Override public void run() { if (open) fetchHub(); } });
+                        continue;                                                // 그 사이 또 누른 것이 있으면 이어서
+                    }
+                    if (++fails == 1) note("확인을 아직 보내지 못했어요. 연결되면 바로 보낼게요");
+                    if (paused && fails > 20) return;                             // 앱을 다시 열면 이어서 보낸다
+                    nap(Math.min(15000L, 2000L * fails));
+                }
+            } catch (Throwable e) { store.put(K_ACK, ""); }
+            finally { ackRun = false; }
+        } });
+    }
+
     /** 지난 경로 · 실시간 전환을 누른 즉시: 서버 답이 오기 전까지 가족 화면 위에 짧은 안내를 보인다(note 는 3초 뒤 저절로 사라지고, 답이 오면 바로 걷는다). */
     private void routeWait(String m) { if (open) note(m); }
 
@@ -788,8 +842,28 @@ public final class KidsHub {
         return "link";
     }
 
+    private android.widget.TextView pillV;
+    /** s589: 가족 화면이 아닌 곳(홈 · 팝업 위)에 잠깐 뜨는 안내 알약. 주 스레드에서 부른다. */
+    private void pill(final FrameLayout host, String m, float top) {
+        if (host == null) return;
+        if (pillV != null && pillV.getParent() instanceof ViewGroup) ((ViewGroup) pillV.getParent()).removeView(pillV);
+        int[] pal = ShellCore.palette(ShellCore.theme(store));
+        final android.widget.TextView v = new android.widget.TextView(act);
+        v.setText(m); v.setTextSize(13f); v.setTypeface(ScreenView.face(true)); v.setTextColor(pal[ScreenView.R_TEXT]); v.setGravity(Gravity.CENTER);
+        int px = Math.round(16f * dpr), py = Math.round(10f * dpr);
+        v.setPadding(px, py, px, py);
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(pal[ScreenView.R_CARD]); g.setCornerRadius(18f * dpr); g.setStroke(Math.max(1, Math.round(1.2f * dpr)), pal[ScreenView.R_GOLD]);
+        v.setBackground(g); v.setElevation(6f * dpr);
+        FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        lp.topMargin = Math.round(top); lp.leftMargin = lp.rightMargin = Math.round(12f * dpr);
+        host.addView(v, lp);
+        pillV = v;
+        main.postDelayed(new Runnable() { @Override public void run() { if (v.getParent() instanceof ViewGroup) ((ViewGroup) v.getParent()).removeView(v); if (pillV == v) pillV = null; } }, 3500L);
+    }
+
     private final Runnable noteHide = new Runnable() { @Override public void run() { noteV.setVisibility(View.GONE); } };
-    /** 가족 화면 위에 짧은 안내를 3초 띄운다(팝업이 떠 있으면 팝업 화면이 직접 보여 주므로 띄우지 않는다). */
+    /** 가족 화면 위에 짧은 안내를 3초 띄운다. 가족 화면이 아니면 화면 맨 위에, 팝업이 떠 있으면 팝업 맨 위에 같은 모양으로(하단 토스트는 쓰지 않는다). */
     private void note(final String m) {
         if (!alive || m == null || m.length() == 0) return;
         io.execute(new Runnable() { @Override public void run() {
@@ -802,7 +876,10 @@ public final class KidsHub {
                 o.put("ok", true); o.put("v", 1); o.put("screen", "note"); o.put("cover", "tab"); o.put("head", new JSONArray()); o.put("body", new JSONArray().put(p));
                 final ScreenCore.Screen sc = ScreenCore.load(o.toString());
                 main.post(new Runnable() { @Override public void run() {
-                    if (!open || sheetD != null) return;
+                    if (!open || sheetD != null) {                                       // s589: 가족 화면 밖(홈에서 긴급 호출을 확인할 때)이나 대화창 · 팝업 위에서는 이 안내가 보이지 않아 실패해도 아무 말이 없었다
+                        if (!paused) pill(sheetD != null && sheetBox instanceof FrameLayout ? (FrameLayout) sheetBox : wrap, m, sheetD != null ? 10f * dpr : ((FrameLayout.LayoutParams) layer.getLayoutParams()).topMargin + 8f * dpr);
+                        return;
+                    }
                     noteV.setScreen(sc, false);
                     noteV.setVisibility(View.VISIBLE);
                     noteV.bringToFront();
@@ -826,7 +903,7 @@ public final class KidsHub {
     /** 허브 답에 실려 온 호출 팝업 값을 맞춘다: 새 것이면(엔진이 au=1) 띄우고, 열려 있던 호출 팝업이 이제 필요 없어졌으면 닫는다. */
     private void syncCallPop(JSONObject pp) {
         lastPop = pp;
-        if (pp == null) { if (sheetD != null && "call".equals(sheetKind)) closeSheet(true); return; }
+        if (pp == null) { if (sheetD != null && "call".equals(sheetKind)) { closeSheet(true); KidsPush.hush(act); } return; }
         if (!showCallPop(pp, false) && sheetD != null && "call".equals(sheetKind) && !pp.optString("pk").equals(shownPk)) closeSheet(true);
         else if (pp.has("la") && !shownMap && sheetD != null && "call".equals(sheetKind) && pp.optString("pk").equals(shownPk)) showCallPop(pp, true);          // 열려 있는 같은 호출 팝업에 지도를 붙인다
     }
@@ -995,6 +1072,7 @@ public final class KidsHub {
             @Override public void onDismiss(android.content.DialogInterface di) {
                 if (sheetD != d) return;
                 boolean quiet = sheetQuiet;
+                if (!quiet && "call".equals(kd)) KidsPush.hush(act);
                 sheetD = null; sheetV = null; sheetKind = ""; sheetJson = ""; sheetBox = null; sheetBottom = false;
                 if ("gd".equals(kd) && !quiet && !"1".equals(store.get(K_GD, "0")) && open) { setMode(false); close(true); return; }          // s415: 확인 없이 닫으면 가족 화면에 들어가지 않는다
                 if ("place".equals(kd) && !quiet) send("kpl.cancel", "", "", null, null);      // 밖을 눌러 닫으면 쓰던 장소 초안은 버린다
@@ -1026,6 +1104,7 @@ public final class KidsHub {
     private void closeSheet(boolean quiet) {
         final Dialog d = sheetD;
         if (d == null) return;
+        if (!quiet && "call".equals(sheetKind)) KidsPush.hush(act);         // s589: 사람이 호출 팝업을 닫으면 울리던 알람도 멈춘다(확인하지 않았으면 서버가 1분 · 3분 뒤 다시 울린다). 조용한 닫기는 같은 팝업에 지도를 붙이려고 갈아 끼울 때도 오므로 멈추지 않는다
         sheetQuiet = quiet;
         final View bx = sheetBox;
         final boolean bt = sheetBottom;
@@ -1082,12 +1161,12 @@ public final class KidsHub {
             if ("kl.close".equals(a.v)) { closeSheet(false); return; }
             if ("kg.ok".equals(a.v)) { store.put(K_GD, "1"); closeSheet(false); send(a.v, a.id, a.t, null, null); return; }          // s415: 보호자 확인 — 누르자마자 팝업을 닫고 서버에는 뒤에서 보낸다
             if ("kx.ack".equals(a.v) || "kx.done".equals(a.v)) {                           // s415: 지금 가요 · 확인했어요 · 만났어요 — 서버 답을 기다리지 않고 바로 팝업을 없앤다(서버가 가족구성원에게 알림을 보낸다)
-                lastPop = null; closeSheet(false); send(a.v, a.id, a.t, null, null); return;
+                lastPop = null; closeSheet(false); KidsPush.hush(act); ackPut(a.v, a.t); return;
             }
             if ("kx.open".equals(a.v)) { JSONObject lp = lastPop; if (lp != null && showCallPop(lp, true)) return; }          // 이미 받아 둔 팝업 값이 있으면 통신 없이 바로
             if ("kpg.cancel".equals(a.v) && sheetD != null) { closeSheet(false); send(a.v, a.id, a.t, null, null); return; }          // 장소 찾기 취소도 서버 답을 기다리지 않고 바로 닫는다(초안 버리기는 뒤에서)
             if (("kpg.find".equals(a.v) || "kpg.pick".equals(a.v) || "kpg.map".equals(a.v) || "kpg.add".equals(a.v)) && sheetD != null && regFast(a)) return;          // s419: 장소 등록 — 누르는 즉시 화면이 반응한다(찾는 중 표시 · 고른 곳으로 지도 이동 · 바로 닫고 뒤에서 등록)
-            if (a.v.matches("kr\\.\\d{1,12}") && sheetD != null && "ev".equals(sheetKind)) { closeSheet(true); routeWait("\uacbd\ub85c\ub97c \ubd88\ub7ec\uc624\ub294 \uc911\uc774\uc5d0\uc694\u2026"); send(a.v, a.id, a.t, null, null); return; }          // s411: 지난 경로를 고르면 서버 답을 기다리지 않고 바로 팝업을 닫고 '불러오는 중'을 보인다(옛 모양은 답이 올 때까지 팝업이 남아 느려 보였다)
+            if (a.v.matches("kr\\.d?\\d{1,12}") && sheetD != null && "ev".equals(sheetKind)) { closeSheet(true); routeWait("\uacbd\ub85c\ub97c \ubd88\ub7ec\uc624\ub294 \uc911\uc774\uc5d0\uc694\u2026"); send(a.v, a.id, a.t, null, null); return; }          // s411: 지난 경로를 고르면 서버 답을 기다리지 않고 바로 팝업을 닫고 '불러오는 중'을 보인다(옛 모양은 답이 올 때까지 팝업이 남아 느려 보였다)
             if ("kr.live".equals(a.v)) routeWait("\uc2e4\uc2dc\uac04 \uc704\uce58\ub85c \ub3cc\uc544\uac00\ub294 \uc911\u2026");
             if ("kpl.cancel".equals(a.v) && sheetD != null && "place".equals(sheetKind)) { closeSheet(false); return; }          // s374: 취소는 서버 답을 기다리지 않고 바로 닫는다(닫히면서 초안 버리기를 뒤에서 보낸다)
             if (("kpl.t".equals(a.v) || "kpl.d".equals(a.v)) && placeLocal(a)) return;                                       // s374: 시각 · 요일 바꾸기는 통신 없이 그 자리에서 바로 고친다
@@ -1499,7 +1578,7 @@ public final class KidsHub {
             c.setReadTimeout(readMs);
             c.setRequestMethod(method);
             c.setInstanceFollowRedirects(false);
-            if (id != null && id.length() > 0) { c.setRequestProperty("x-id", id); c.setRequestProperty("x-sec", sec); }
+            if (id != null && id.length() > 0) { c.setRequestProperty("x-id", id); c.setRequestProperty("x-sec", sec); c.setRequestProperty("x-ui", "2"); }          // x-ui: 이 앱이 그릴 줄 아는 화면 규격(2 = 지난 경로의 시각 핀 — s589)
             if (isWait) waitConn = c;
             if (body != null) {
                 byte[] b = body.getBytes("UTF-8");
@@ -1532,7 +1611,7 @@ public final class KidsHub {
     }
 
     /** 푸시 토큰을 엔진에 올린다(푸시 서비스 · 앱 시작에서 부르는 정적 길). 성공하면 true. */
-    static boolean postFt(ShellCore.Store st, String tk) {
+    static boolean postFt(ShellCore.Store st, String tk, boolean on) {
         String id = st.get(K_ID, ""), sec = st.get(K_SEC, "");
         if (id.length() == 0 || sec.length() == 0) return false;
         HttpURLConnection c = null;
@@ -1543,7 +1622,7 @@ public final class KidsHub {
                 if (r == null || !new JSONObject(r).optBoolean("ok", false)) return false;
                 st.put(K_REG, "1");
             }
-            JSONObject b = new JSONObject(); b.put("tk", tk);
+            JSONObject b = new JSONObject(); b.put("tk", tk); b.put("en", on ? 1 : 0);          // en: 이 폰의 알림이 켜져 있나(s589)
             String r = httpPost("/p/ft", b.toString(), id, sec);
             return r != null && new JSONObject(r).optBoolean("ok", false);
         } catch (Throwable e) {
